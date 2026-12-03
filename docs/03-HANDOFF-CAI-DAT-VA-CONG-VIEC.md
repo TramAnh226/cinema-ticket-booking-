@@ -16,9 +16,9 @@ Chào mừng các bạn đến với dự án **Cinema Ticket Booking System**! 
 ## 2. Bước 1 — Clone Repo & Cài đặt ban đầu
 
 ```bash
-# 1. Clone repository về máy (thay <URL_REPO> bằng link GitHub của nhóm)
-git clone <URL_REPO>
-cd cinema-ticket-booking
+# 1. Clone repository về máy
+git clone https://github.com/TramAnh226/cinema-ticket-booking-.git
+cd cinema-ticket-booking-
 
 # 2. Kiểm tra đang ở nhánh main và cài toàn bộ dependencies của monorepo
 git checkout main
