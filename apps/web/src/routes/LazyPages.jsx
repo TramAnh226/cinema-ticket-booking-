@@ -1,0 +1,46 @@
+import { lazy, Suspense } from 'react';
+
+const LazyHomePage = lazy(() => import('../pages/HomePage'));
+const LazyLoginPage = lazy(() => import('../pages/LoginPage'));
+const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
+const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
+
+function PageSuspense({ children }) {
+  return (
+    <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Đang tải...</div>}>
+      {children}
+    </Suspense>
+  );
+}
+
+export function HomeRoute() {
+  return (
+    <PageSuspense>
+      <LazyHomePage />
+    </PageSuspense>
+  );
+}
+
+export function LoginRoute() {
+  return (
+    <PageSuspense>
+      <LazyLoginPage />
+    </PageSuspense>
+  );
+}
+
+export function LookupRoute() {
+  return (
+    <PageSuspense>
+      <LazyLookupPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminDashboardRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminDashboardPage />
+    </PageSuspense>
+  );
+}

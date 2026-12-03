@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { bookingReducer, initialBookingState } from '../contexts/bookingReducer';
+
+describe('bookingReducer (Flux state >= 8 cases)', () => {
+  it('1. initializes showtime and resets previous state', () => {
+    const dirty = { ...initialBookingState, selectedSeats: [{ id: 'A1' }], step: 'combos' };
+    const next = bookingReducer(dirty, { type: 'INIT_SHOWTIME', payload: { showtimeId: 'st-1' } });
+    expect(next.showtimeId).toBe('st-1');
+    expect(next.selectedSeats).toEqual([]);
+    expect(next.step).toBe('seats');
+  });
+
+  it('2. adds a seat when toggled on', () => {
+    const next = bookingReducer(initialBookingState, {
+      type: 'TOGGLE_SEAT',
+      payload: { id: 'A1', type: 'normal' },
+    });
+    expect(next.selectedSeats).toHaveLength(1);
+  });
+
+  it('3. removes a seat when toggled off', () => {
+    const withSeat = { ...initialBookingState, selectedSeats: [{ id: 'A1', type: 'normal' }] };
+    const next = bookingReducer(withSeat, { type: 'TOGGLE_SEAT', payload: { id: 'A1' } });
+    expect(next.selectedSeats).toHaveLength(0);
+  });
+
+  it('4. enforces MAX_SEATS_PER_BOOKING limit (8 seats)', () => {
+    let state = initialBookingState;
+    for (let i = 1; i <= 10; i += 1) {
+      state = bookingReducer(state, { type: 'TOGGLE_SEAT', payload: { id: `S${i}` } });
+    }
+    expect(state.selectedSeats).toHaveLength(8);
+  });
+
+  it('5. sets hold expiry timestamp', () => {
+    const next = bookingReducer(initialBookingState, {
+      type: 'SET_HOLD_EXPIRY',
+      payload: '2026-12-20T12:40:00Z',
+    });
+    expect(next.holdExpiresAt).toBe('2026-12-20T12:40:00Z');
+  });
+
+  it('6. adds and updates combo quantities', () => {
+    const next = bookingReducer(initialBookingState, {
+      type: 'SET_COMBO_QTY',
+      payload: { id: 'c1', name: 'Combo 1', unitPrice: 65000, quantity: 2 },
+    });
+    expect(next.combos.c1.quantity).toBe(2);
+  });
+
+  it('7. removes combo when quantity reaches 0', () => {
+    const withCombo = {
+      ...initialBookingState,
+      combos: { c1: { id: 'c1', name: 'Combo 1', unitPrice: 65000, quantity: 2 } },
+    };
+    const next = bookingReducer(withCombo, {
+      type: 'SET_COMBO_QTY',
+      payload: { id: 'c1', name: 'Combo 1', unitPrice: 65000, quantity: 0 },
+    });
+    expect(next.combos.c1).toBeUndefined();
+  });
+
+  it('8. sets customer info and advances step', () => {
+    const s1 = bookingReducer(initialBookingState, {
+      type: 'SET_CUSTOMER_INFO',
+      payload: { fullName: 'Anh Thư', email: 'th@example.com', phone: '0901234567' },
+    });
+    const s2 = bookingReducer(s1, { type: 'SET_STEP', payload: 'checkout' });
+    expect(s2.customerInfo.fullName).toBe('Anh Thư');
+    expect(s2.step).toBe('checkout');
+  });
+
+  it('9. resets booking cleanly', () => {
+    const dirty = { ...initialBookingState, showtimeId: 'st-1', step: 'confirmed' };
+    expect(bookingReducer(dirty, { type: 'RESET_BOOKING' })).toEqual(initialBookingState);
+  });
+});
