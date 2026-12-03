@@ -102,7 +102,7 @@ Cấu trúc chung: `<loại>/<prefix-thành-viên>-<tên-ngắn-task>` (`<loại
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Trâm Anh** | `tramanh` | `feat/tramanh-auth-rbac` | `feat/tramanh-webhook-ed25519-users` | `test/tramanh-security-audit` | `docs/tramanh-report-final` |
 | **Hoàng Nhi** | `hoangnhi` | `feat/hoangnhi-master-data` | `feat/hoangnhi-admin-showtime-ops` | `test/hoangnhi-openapi-integration` | `chore/hoangnhi-cloud-deploy` |
-| **Anh Thư** | `anhthu` | `feat/anhthu-auth-home-ui` | `feat/anhthu-search-seatmap-checkout` | `test/anhthu-rtl-perf-lighthouse` | `docs/anhthu-screenshots-demo` |
+| **Anh Thư** | `anhthu` | `feat/anhthu-movies-search-be-fe` | `feat/anhthu-seat-hold-checkout` | `test/anhthu-seat-rtl-lighthouse` | `docs/anhthu-screenshots-demo` |
 | **Trọng Hiếu** | `tronghieu` | `feat/tronghieu-showtime-seat-api` | `feat/tronghieu-booking-lookup-cancel` | `test/tronghieu-unit-playwright-e2e` | `test/tronghieu-autocannon-loadtest` |
 | **Thảo Nguyên** | `thaonguyen` | `feat/thaonguyen-soa-services` | `feat/thaonguyen-checkin-qr-ssr` | `feat/thaonguyen-analytics-explain` | `feat/thaonguyen-seed-realtime` |
 
@@ -162,10 +162,10 @@ cinema-ticket-booking/
 
 ---
 
-## 8. Bảng tóm tắt nhiệm vụ khởi động ngay trong Tuần 1
+## 8. Bảng tóm tắt nhiệm vụ khởi động ngay trong Tuần 1 (FE + BE)
 
-* **Trâm Anh:** Migrations bảng Auth (`users`, `refresh_tokens`, `cinema_staff_assignments`) + API Auth/RBAC (`register`, `verify-email`, `login`, `refresh`, `logout`, `authorize`, `scopeToCinema`).
-* **Hoàng Nhi:** Bật Branch Protection trên GitHub (`main` requires PR + CI), tạo migrations & CRUD API + Seed cho Cụm rạp, Phòng chiếu/Ghế, Phim, Thể loại, Bảng giá, Combo.
-* **Anh Thư:** Dựng giao diện Auth + Trang chủ danh sách phim + Bộ component shadcn/ui responsive 360/768/1280px.
-* **Trọng Hiếu:** Kiểm chéo các PR Tuần 1 hỗ trợ Hoàng Nhi; viết migrations bảng Suất chiếu & Đặt vé (`showtimes`, `seat_holds`, `bookings`, `booking_seats`, `booking_combos`, `processed_webhook_events`) + API Lịch chiếu & Trạng thái ghế.
-* **Thảo Nguyên:** Hoàn thiện DB + luồng giả lập `services/payment` (HMAC webhook) và DB + Nodemailer/Mailpit cho `services/notification` (Ed25519).
+* **Trâm Anh:** **BE** migrations Auth (`users`, `refresh_tokens`, `cinema_staff_assignments`) + API Auth/RBAC; **FE** trang Đăng nhập, Đăng ký, Xác thực email nối `AuthContext` (JWT lưu RAM).
+* **Hoàng Nhi:** Bật Branch Protection trên GitHub (`main` requires PR + CI); **BE** migrations, CRUD API + Seed cho Cụm rạp, Phòng chiếu/Ghế, Bảng giá, Combo; **FE** khung Admin + trang Cụm rạp/Phòng chiếu cơ bản.
+* **Anh Thư:** **BE** migrations, CRUD API + Seed cho Thể loại & Phim + API Tìm kiếm Autocomplete/Lọc phim; **FE** layout responsive mobile-first, bộ component shadcn/ui cơ bản, Trang chủ & Tìm kiếm phim.
+* **Trọng Hiếu:** Kiểm chéo các PR Tuần 1 hỗ trợ Hoàng Nhi; **BE** migrations Suất chiếu & Đặt vé + API Lịch chiếu & Trạng thái ghế (`< 100ms`); **FE** trang Chi tiết phim hiển thị lịch chiếu.
+* **Thảo Nguyên:** Hoàn thiện DB + giao diện giả lập `services/payment` (HMAC webhook) và DB + Nodemailer/Mailpit cho `services/notification` (Ed25519).
