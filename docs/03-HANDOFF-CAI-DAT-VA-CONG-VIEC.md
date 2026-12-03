@@ -91,8 +91,9 @@ npm run build
 
 > **Quy tắc vàng:**
 > * **KHÔNG push trực tiếp lên `main`**. Mọi thay đổi đều phải đi qua nhánh riêng + Pull Request.
-> * **Trâm Anh (Leader)** điều phối và giải đáp kỹ thuật, **không thực hiện merge code**.
-> * **Hoàng Nhi (PR Reviewer chính)** chịu trách nhiệm review PR, kiểm tra GitHub Actions CI xanh và bấm **Squash and merge** (hoặc Merge) vào `main`.
+> * **Trâm Anh (Leader)** điều phối tiến độ, kiến trúc và giải đáp kỹ thuật chung.
+> * **Trọng Hiếu (PR Co-Reviewer)** kiểm tra chéo logic, test case và tiêu chuẩn code trên PR trước khi merge (riêng PR của Trọng Hiếu do Hoàng Nhi trực tiếp review).
+> * **Hoàng Nhi (PR Maintainer chính)** review cuối cùng, kiểm tra GitHub Actions CI xanh và bấm **Squash and merge** (hoặc Merge) vào `main`.
 
 ### Quy trình tạo nhánh & gửi PR chuẩn cho mỗi đầu việc:
 ```bash
@@ -115,7 +116,7 @@ git rebase origin/main   # hoặc git merge origin/main
 # 5. Chạy kiểm tra ở mục 4 (lint, test, openapi, build) rồi push nhánh
 git push -u origin feat/tenban-ten-task
 ```
-6. Mở **Pull Request** trên GitHub nhắm vào `main`, điền đầy đủ checklist trong template và tag **Hoàng Nhi** làm Reviewer.
+6. Mở **Pull Request** trên GitHub nhắm vào `main`, điền đầy đủ checklist trong template và tag **Trọng Hiếu** (kiểm chéo) cùng **Hoàng Nhi** (review & merge).
 
 ---
 
@@ -153,5 +154,5 @@ cinema-ticket-booking/
 * **Trâm Anh:** Migrations bảng Auth (`users`, `refresh_tokens`, `cinema_staff_assignments`) + API Auth/RBAC (`register`, `verify-email`, `login`, `refresh`, `logout`, `authorize`, `scopeToCinema`).
 * **Hoàng Nhi:** Bật Branch Protection trên GitHub (`main` requires PR + CI), tạo migrations & CRUD API + Seed cho Cụm rạp, Phòng chiếu/Ghế, Phim, Thể loại, Bảng giá, Combo.
 * **Anh Thư:** Dựng giao diện Auth + Trang chủ danh sách phim + Bộ component shadcn/ui responsive 360/768/1280px.
-* **Trọng Hiếu:** Migrations bảng Suất chiếu & Đặt vé (`showtimes`, `seat_holds`, `bookings`, `booking_seats`, `booking_combos`, `processed_webhook_events`) + API Lịch chiếu & Trạng thái ghế.
+* **Trọng Hiếu:** Kiểm chéo các PR Tuần 1 hỗ trợ Hoàng Nhi; viết migrations bảng Suất chiếu & Đặt vé (`showtimes`, `seat_holds`, `bookings`, `booking_seats`, `booking_combos`, `processed_webhook_events`) + API Lịch chiếu & Trạng thái ghế.
 * **Thảo Nguyên:** Hoàn thiện DB + luồng giả lập `services/payment` (HMAC webhook) và DB + Nodemailer/Mailpit cho `services/notification` (Ed25519).
