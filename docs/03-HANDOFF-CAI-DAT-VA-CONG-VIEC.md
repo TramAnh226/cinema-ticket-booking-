@@ -87,13 +87,26 @@ npm run build
 
 ---
 
-## 5. Quy trình Git & Phân quyền Review/Merge Code
+## 5. Quy trình Git, Tên nhánh chuẩn & Phân quyền Review/Merge
 
 > **Quy tắc vàng:**
 > * **KHÔNG push trực tiếp lên `main`**. Mọi thay đổi đều phải đi qua nhánh riêng + Pull Request.
 > * **Trâm Anh (Leader)** điều phối tiến độ, kiến trúc và giải đáp kỹ thuật chung.
 > * **Trọng Hiếu (PR Co-Reviewer)** kiểm tra chéo logic, test case và tiêu chuẩn code trên PR trước khi merge (riêng PR của Trọng Hiếu do Hoàng Nhi trực tiếp review).
 > * **Hoàng Nhi (PR Maintainer chính)** review cuối cùng, kiểm tra GitHub Actions CI xanh và bấm **Squash and merge** (hoặc Merge) vào `main`.
+
+### Quy định tên nhánh cố định của 5 thành viên:
+Cấu trúc chung: `<loại>/<prefix-thành-viên>-<tên-ngắn-task>` (`<loại>` gồm: `feat`, `fix`, `test`, `docs`, `chore`). Mỗi tuần tách nhánh mới từ `main` mới nhất; sau khi PR được merge vào `main` thì xóa nhánh cũ để tránh xung đột.
+
+| Thành viên | Prefix nhánh cố định | Nhánh Tuần 1 | Nhánh Tuần 2 | Nhánh Tuần 3 | Nhánh Tuần 4 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Trâm Anh** | `tramanh` | `feat/tramanh-auth-rbac` | `feat/tramanh-webhook-ed25519-users` | `test/tramanh-security-audit` | `docs/tramanh-report-final` |
+| **Hoàng Nhi** | `hoangnhi` | `feat/hoangnhi-master-data` | `feat/hoangnhi-admin-showtime-ops` | `test/hoangnhi-openapi-integration` | `chore/hoangnhi-cloud-deploy` |
+| **Anh Thư** | `anhthu` | `feat/anhthu-auth-home-ui` | `feat/anhthu-search-seatmap-checkout` | `test/anhthu-rtl-perf-lighthouse` | `docs/anhthu-screenshots-demo` |
+| **Trọng Hiếu** | `tronghieu` | `feat/tronghieu-showtime-seat-api` | `feat/tronghieu-booking-lookup-cancel` | `test/tronghieu-unit-playwright-e2e` | `test/tronghieu-autocannon-loadtest` |
+| **Thảo Nguyên** | `thaonguyen` | `feat/thaonguyen-soa-services` | `feat/thaonguyen-checkin-qr-ssr` | `feat/thaonguyen-analytics-explain` | `feat/thaonguyen-seed-realtime` |
+
+*(Nếu phát sinh task nhỏ hoặc sửa lỗi giữa tuần, dùng đúng prefix của mình, ví dụ: `fix/anhthu-seatmap-mobile`, `fix/tronghieu-seat-lock`).*
 
 ### Quy trình tạo nhánh & gửi PR chuẩn cho mỗi đầu việc:
 ```bash

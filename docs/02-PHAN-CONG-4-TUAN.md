@@ -10,13 +10,15 @@
 
 ## Bảng phân công tổng quát theo thành viên
 
-| Thành viên | Vai trò chính | Phân hệ sở hữu (Ownership) |
-| :--- | :--- | :--- |
-| **Trâm Anh** | **Leader** | Auth/RBAC nâng cao (`JWT`, `Refresh Rotation`, `authorize`, `scopeToCinema`), Webhook HMAC receiver, Security Audit & Test Matrix (mục 3.1), Tổng hợp OpenAPI & Báo cáo PDF |
-| **Hoàng Nhi** | **PR Maintainer chính** + Quản trị & Vận hành | Review cuối & Merge toàn bộ PR vào `main`, CRUD Cụm rạp/Phòng/Ghế/Phim/Bảng giá/Combo, Lập lịch & Vận hành Suất chiếu, `DataTable` + Deploy Cloud & `docker compose up` |
-| **Anh Thư** | Frontend Core & Checkout UX | Trang chủ, Tìm kiếm Autocomplete & Bộ lọc URL, Chi tiết phim, Luồng Checkout Flux (`Context + useReducer`), `SeatMap` trực quan & đồng bộ ghế, Responsive 360/768/1280 + Lighthouse + RTL tests |
-| **Trọng Hiếu** | **PR Co-Reviewer (Kiểm chéo)** + Đặt vé, Giữ ghế & E2E | Kiểm chéo & rà soát PR trước khi Hoàng Nhi merge; DB & API Suất chiếu, Giữ ghế TTL + DB lock (`SELECT FOR UPDATE`), Quy tắc ghế lẻ & tính giá, Tra cứu & Hủy vé (Guest/Customer), Lịch sử đặt vé, Playwright E2E (5 luồng) & Load test `autocannon` |
-| **Thảo Nguyên** | SOA Services, Soát vé & Thống kê | Toàn bộ `services/payment` (UI giả lập + HMAC), toàn bộ `services/notification` (Ed25519 + QR + Mailpit), Staff Soát vé check-in, SSR `/share/movies/:slug` + đo CSR vs SSR, Dashboard Recharts & `EXPLAIN ANALYZE` |
+| Thành viên | Prefix nhánh | Vai trò chính | Phân hệ sở hữu (Ownership) |
+| :--- | :--- | :--- | :--- |
+| **Trâm Anh** | `tramanh` | **Leader** | Auth/RBAC nâng cao (`JWT`, `Refresh Rotation`, `authorize`, `scopeToCinema`), Webhook HMAC receiver, Security Audit & Test Matrix (mục 3.1), Tổng hợp OpenAPI & Báo cáo PDF |
+| **Hoàng Nhi** | `hoangnhi` | **PR Maintainer chính** + Quản trị & Vận hành | Review cuối & Merge toàn bộ PR vào `main`, CRUD Cụm rạp/Phòng/Ghế/Phim/Bảng giá/Combo, Lập lịch & Vận hành Suất chiếu, `DataTable` + Deploy Cloud & `docker compose up` |
+| **Anh Thư** | `anhthu` | Frontend Core & Checkout UX | Trang chủ, Tìm kiếm Autocomplete & Bộ lọc URL, Chi tiết phim, Luồng Checkout Flux (`Context + useReducer`), `SeatMap` trực quan & đồng bộ ghế, Responsive 360/768/1280 + Lighthouse + RTL tests |
+| **Trọng Hiếu** | `tronghieu` | **PR Co-Reviewer (Kiểm chéo)** + Đặt vé, Giữ ghế & E2E | Kiểm chéo & rà soát PR trước khi Hoàng Nhi merge; DB & API Suất chiếu, Giữ ghế TTL + DB lock (`SELECT FOR UPDATE`), Quy tắc ghế lẻ & tính giá, Tra cứu & Hủy vé (Guest/Customer), Lịch sử đặt vé, Playwright E2E (5 luồng) & Load test `autocannon` |
+| **Thảo Nguyên** | `thaonguyen` | SOA Services, Soát vé & Thống kê | Toàn bộ `services/payment` (UI giả lập + HMAC), toàn bộ `services/notification` (Ed25519 + QR + Mailpit), Staff Soát vé check-in, SSR `/share/movies/:slug` + đo CSR vs SSR, Dashboard Recharts & `EXPLAIN ANALYZE` |
+
+> *Quy ước tên nhánh: `<feat|fix|test|docs|chore>/<prefix>-<ten-task>` (chi tiết tên nhánh từng tuần xem tại [03-HANDOFF-CAI-DAT-VA-CONG-VIEC.md](03-HANDOFF-CAI-DAT-VA-CONG-VIEC.md)).*
 
 ---
 
