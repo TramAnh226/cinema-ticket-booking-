@@ -1,9 +1,14 @@
-import { Film, Search, Ticket, User } from 'lucide-react';
+import { Film, Moon, Search, Sun, Ticket, User } from 'lucide-react';
+import { useTheme } from '@/hooks/useTheme';
 import { Link, NavLink, Outlet } from 'react-router';
+import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 
 export function RootLayout() {
+  const { theme, setTheme } = useTheme();
+  const isDark = theme === 'dark';
+  const themeLabel = isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
   const navClass = ({ isActive }) =>
     cn(
       'flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors sm:px-3 sm:text-sm',
@@ -23,7 +28,7 @@ export function RootLayout() {
       </a>
 
       <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-2 px-4 py-3 sm:px-6 md:grid-cols-[1fr_auto_auto] md:gap-4">
           <Link
             to="/"
             className="flex min-h-11 w-fit items-center gap-2 rounded-md text-lg font-bold tracking-tight"
@@ -33,7 +38,7 @@ export function RootLayout() {
           </Link>
 
           <nav
-            className="grid grid-cols-3 gap-1 sm:gap-2 md:flex md:items-center"
+            className="col-span-2 row-start-2 grid grid-cols-3 gap-1 sm:gap-2 md:col-span-1 md:col-start-2 md:row-start-1 md:flex md:items-center"
             aria-label="Điều hướng chính"
           >
             <NavLink to="/" end className={navClass}>
@@ -49,6 +54,16 @@ export function RootLayout() {
               <span>Đăng nhập</span>
             </NavLink>
           </nav>
+          <Button
+            className="col-start-2 row-start-1 md:col-start-3"
+            variant="ghost"
+            size="icon"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+          >
+            {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+          </Button>
         </div>
       </header>
 
@@ -65,7 +80,7 @@ export function RootLayout() {
         <p className="mt-2">Đồ án môn Phát triển Ứng dụng Web</p>
       </footer>
 
-      <Toaster theme="dark" />
+      <Toaster />
     </div>
   );
 }
