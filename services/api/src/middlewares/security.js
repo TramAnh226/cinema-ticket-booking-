@@ -43,15 +43,20 @@ export const globalRateLimiter = rateLimit({
   },
 });
 
-export const sensitiveAuthRateLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 10,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: {
-    error: { code: 'RATE_LIMITED', message: 'Thao tác quá nhanh, vui lòng chờ 1 phút' },
-  },
-});
+export function createSensitiveAuthRateLimiter({ max } = {}) {
+  const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : 10);
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: resolvedMax,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+      error: { code: 'RATE_LIMITED', message: 'Thao tác quá nhanh, vui lòng chờ 1 phút' },
+    },
+  });
+}
+
+export const sensitiveAuthRateLimiter = createSensitiveAuthRateLimiter();
 
 /**
  * Bảo vệ CSRF cho các endpoint dựa trên cookie (/auth/refresh, /auth/logout):

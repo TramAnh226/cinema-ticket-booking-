@@ -26,6 +26,14 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Vui lòng nhập mật khẩu').max(72),
 });
 
+export const verifyEmailSchema = z.object({
+  token: z.string().trim().min(16, 'Token xác thực không hợp lệ').max(256),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().email('Email không hợp lệ').toLowerCase(),
+});
+
 export const guestCheckoutInfoSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
   email: z.string().trim().email('Email nhận vé không hợp lệ').toLowerCase(),

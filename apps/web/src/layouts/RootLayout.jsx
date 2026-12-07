@@ -1,12 +1,15 @@
-import { Film, Moon, Search, Sun, Ticket, User } from 'lucide-react';
+import { Film, LogOut, Moon, Search, Sun, Ticket, User } from 'lucide-react';
 import { useTheme } from '@/hooks/useTheme';
 import { Link, NavLink, Outlet } from 'react-router';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
 
 export function RootLayout() {
   const { theme, setTheme } = useTheme();
+  const auth = useOptionalAuth();
   const isDark = theme === 'dark';
   const themeLabel = isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
   const navClass = ({ isActive }) =>
@@ -17,6 +20,11 @@ export function RootLayout() {
         ? 'bg-primary text-primary-foreground hover:bg-primary-hover'
         : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
     );
+
+  const handleLogout = async () => {
+    await auth?.logout();
+    toast.success('Đã đăng xuất');
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -49,10 +57,22 @@ export function RootLayout() {
               <Ticket className="size-4 shrink-0" aria-hidden="true" />
               <span>Tra cứu vé</span>
             </NavLink>
-            <NavLink to="/login" className={navClass}>
-              <User className="size-4 shrink-0" aria-hidden="true" />
-              <span>Đăng nhập</span>
-            </NavLink>
+            {auth?.isAuthenticated ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className={navClass({ isActive: false })}
+                title={`Đăng xuất (${auth.user?.fullName || auth.user?.email || ''})`}
+              >
+                <LogOut className="size-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{auth.user?.fullName || 'Đăng xuất'}</span>
+              </button>
+            ) : (
+              <NavLink to="/login" className={navClass}>
+                <User className="size-4 shrink-0" aria-hidden="true" />
+                <span>Đăng nhập</span>
+              </NavLink>
+            )}
           </nav>
           <Button
             className="col-start-2 row-start-1 md:col-start-3"

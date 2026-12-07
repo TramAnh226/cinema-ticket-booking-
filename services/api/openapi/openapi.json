@@ -76,6 +76,31 @@
           "password"
         ]
       },
+      "VerifyEmailRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "ResendVerificationRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
       "LoginRequest": {
         "type": "object",
         "properties": {
@@ -92,6 +117,89 @@
         "required": [
           "email",
           "password"
+        ]
+      },
+      "SafeUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "staff",
+              "manager",
+              "admin"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "emailVerifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cinemaIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "email",
+          "phone",
+          "role",
+          "isActive",
+          "emailVerifiedAt",
+          "cinemaIds"
+        ]
+      },
+      "AuthSessionResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/SafeUser"
+          }
+        },
+        "required": [
+          "accessToken",
+          "user"
+        ]
+      },
+      "MessageResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ]
       }
     },
@@ -142,13 +250,109 @@
         },
         "responses": {
           "201": {
-            "description": "Đăng ký thành công, chờ xác thực email"
+            "description": "Đăng ký thành công, chờ xác thực email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "user": {
+                      "$ref": "#/components/schemas/SafeUser"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "user"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Dữ liệu đầu vào không hợp lệ"
           },
           "409": {
             "description": "Email đã tồn tại"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn thao tác"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "operationId": "verifyEmail",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Xác thực email tài khoản bằng token",
+        "security": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Xác thực email thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Token xác thực không hợp lệ hoặc hết hạn"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn thao tác"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/resend-verification": {
+      "post": {
+        "operationId": "resendVerificationEmail",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Gửi lại email xác thực tài khoản",
+        "security": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendVerificationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Yêu cầu gửi lại email xác thực đã được tiếp nhận",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Email không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn thao tác"
           }
         }
       }
@@ -172,13 +376,79 @@
         },
         "responses": {
           "200": {
-            "description": "Đăng nhập thành công"
+            "description": "Đăng nhập thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Sai thông tin đăng nhập"
           },
+          "403": {
+            "description": "Tài khoản chưa xác thực email hoặc đã bị khóa"
+          },
           "429": {
             "description": "Vượt quá giới hạn đăng nhập"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "refreshAccessToken",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Xoay vòng Refresh Token cookie để cấp Access Token mới",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Cấp lại Access Token và xoay vòng Refresh Token thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refresh token thiếu, hết hạn hoặc bị tái sử dụng"
+          },
+          "403": {
+            "description": "Origin hoặc Referer không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn thao tác"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logoutUser",
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Đăng xuất và thu hồi họ Refresh Token hiện tại",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Đăng xuất thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin hoặc Referer không hợp lệ"
           }
         }
       }
@@ -197,7 +467,22 @@
         ],
         "responses": {
           "200": {
-            "description": "Thông tin người dùng đang đăng nhập"
+            "description": "Thông tin người dùng đang đăng nhập",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/SafeUser"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "description": "Access token không hợp lệ hoặc hết hạn"

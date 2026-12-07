@@ -10,13 +10,12 @@ import {
   buildCorsMiddleware,
   buildHelmetMiddleware,
   globalRateLimiter,
-  sensitiveAuthRateLimiter,
-  verifyCookieOrigin,
 } from './middlewares/security.js';
 import { buildOpenApiDocument } from './openapi/spec.js';
+import { createAuthRouter } from './routes/auth.routes.js';
 import shareRoutes from './routes/share.routes.js';
 
-export function createApp() {
+export function createApp(options = {}) {
   const app = express();
   const openApiDoc = buildOpenApiDocument();
 
@@ -49,16 +48,19 @@ export function createApp() {
   // SSR share route (mục 1, 2.3 & 4.1)
   app.use('/share', shareRoutes);
 
-  // Skeleton v1 endpoints để nhóm mở rộng từ Tuần 1-2
+  // API v1
   const v1 = express.Router();
   v1.get('/ping', (_req, res) => {
     res.json({ ok: true, version: 'v1' });
   });
-  v1.post('/auth/refresh', verifyCookieOrigin, sensitiveAuthRateLimiter, (_req, res) => {
-    res.status(501).json({
-      error: { code: 'NOT_IMPLEMENTED', message: 'Endpoint sẽ được triển khai ở Giai đoạn 1' },
-    });
-  });
+  v1.use(
+    '/auth',
+    createAuthRouter({
+      authRepo: options.authRepo,
+      notificationClient: options.notificationClient,
+      authRateLimitMax: options.authRateLimitMax,
+    }),
+  );
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler);

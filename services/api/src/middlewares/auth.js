@@ -57,7 +57,7 @@ export function authorize(...allowedRoles) {
  * Trả 404 cho tài nguyên thuộc cụm rạp khác để tránh lộ sự tồn tại (IDOR).
  */
 export function scopeToCinema(getCinemaIdFromReq) {
-  return (req, _res, next) => {
+  return async (req, _res, next) => {
     if (!req.user) {
       return next(new AppError(401, 'UNAUTHORIZED', 'Chưa xác thực'));
     }
@@ -65,10 +65,14 @@ export function scopeToCinema(getCinemaIdFromReq) {
       return next();
     }
 
-    const targetCinemaId = getCinemaIdFromReq(req);
-    if (!targetCinemaId || !req.user.cinemaIds.includes(targetCinemaId)) {
-      return next(new AppError(404, 'NOT_FOUND', 'Không tìm thấy tài nguyên'));
+    try {
+      const targetCinemaId = await Promise.resolve(getCinemaIdFromReq(req));
+      if (!targetCinemaId || !req.user.cinemaIds.includes(targetCinemaId)) {
+        return next(new AppError(404, 'NOT_FOUND', 'Không tìm thấy tài nguyên'));
+      }
+      return next();
+    } catch (err) {
+      return next(err);
     }
-    return next();
   };
 }

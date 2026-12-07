@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react';
 
 const LazyHomePage = lazy(() => import('../pages/HomePage'));
 const LazyLoginPage = lazy(() => import('../pages/LoginPage'));
+const LazyRegisterPage = lazy(() => import('../pages/RegisterPage'));
+const LazyVerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage'));
 const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
 
@@ -25,6 +27,22 @@ export function LoginRoute() {
   return (
     <PageSuspense>
       <LazyLoginPage />
+    </PageSuspense>
+  );
+}
+
+export function RegisterRoute() {
+  return (
+    <PageSuspense>
+      <LazyRegisterPage />
+    </PageSuspense>
+  );
+}
+
+export function VerifyEmailRoute() {
+  return (
+    <PageSuspense>
+      <LazyVerifyEmailPage />
     </PageSuspense>
   );
 }
