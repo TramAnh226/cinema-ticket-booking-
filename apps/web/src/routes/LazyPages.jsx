@@ -7,7 +7,7 @@ const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'))
 
 function PageSuspense({ children }) {
   return (
-    <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Đang tải...</div>}>
+    <Suspense fallback={<div className="py-12 text-center text-sm text-muted-foreground">Đang tải...</div>}>
       {children}
     </Suspense>
   );
