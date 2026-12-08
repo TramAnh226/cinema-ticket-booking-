@@ -12,10 +12,10 @@ import {
   globalRateLimiter,
 } from './middlewares/security.js';
 import { buildOpenApiDocument } from './openapi/spec.js';
-import v1Routes from './routes/api/v1.routes.js';
+import { createV1Router } from './routes/api/v1.routes.js';
 import shareRoutes from './routes/share.routes.js';
 
-export function createApp() {
+export function createApp(options = {}) {
   const app = express();
   const openApiDoc = buildOpenApiDocument();
 
@@ -36,7 +36,7 @@ export function createApp() {
   app.use('/share', shareRoutes);
 
   // RESTful API v1
-  app.use('/api/v1', v1Routes);
+  app.use('/api/v1', createV1Router(options));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

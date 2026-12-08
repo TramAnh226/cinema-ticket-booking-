@@ -1,7 +1,13 @@
 import './extendZod.js';
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
-import { loginSchema, registerSchema } from '@cinema/shared';
+import {
+  loginSchema,
+  registerSchema,
+  resendVerificationSchema,
+  ROLES,
+  verifyEmailSchema,
+} from '@cinema/shared';
 import { env } from '../config/env.js';
 
 export function buildOpenApiDocument() {
@@ -23,7 +29,41 @@ export function buildOpenApiDocument() {
   );
 
   const RegisterRequest = registry.register('RegisterRequest', registerSchema);
+  const VerifyEmailRequest = registry.register('VerifyEmailRequest', verifyEmailSchema);
+  const ResendVerificationRequest = registry.register(
+    'ResendVerificationRequest',
+    resendVerificationSchema,
+  );
   const LoginRequest = registry.register('LoginRequest', loginSchema);
+
+  const SafeUserResponse = registry.register(
+    'SafeUser',
+    z.object({
+      id: z.string().uuid(),
+      fullName: z.string(),
+      email: z.string().email(),
+      phone: z.string().nullable(),
+      role: z.enum([ROLES.CUSTOMER, ROLES.STAFF, ROLES.MANAGER, ROLES.ADMIN]),
+      isActive: z.boolean(),
+      emailVerifiedAt: z.string().nullable(),
+      cinemaIds: z.array(z.string().uuid()),
+    }),
+  );
+
+  const AuthSessionResponse = registry.register(
+    'AuthSessionResponse',
+    z.object({
+      accessToken: z.string(),
+      user: SafeUserResponse,
+    }),
+  );
+
+  const MessageResponse = registry.register(
+    'MessageResponse',
+    z.object({
+      message: z.string(),
+    }),
+  );
 
   registry.registerPath({
     method: 'get',
@@ -52,9 +92,57 @@ export function buildOpenApiDocument() {
       body: { content: { 'application/json': { schema: RegisterRequest } } },
     },
     responses: {
-      201: { description: 'Đăng ký thành công, chờ xác thực email' },
+      201: {
+        description: 'Đăng ký thành công, chờ xác thực email',
+        content: {
+          'application/json': {
+            schema: z.object({ message: z.string(), user: SafeUserResponse }),
+          },
+        },
+      },
       400: { description: 'Dữ liệu đầu vào không hợp lệ' },
       409: { description: 'Email đã tồn tại' },
+      429: { description: 'Vượt quá giới hạn thao tác' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/verify-email',
+    operationId: 'verifyEmail',
+    tags: ['Auth'],
+    summary: 'Xác thực email tài khoản bằng token',
+    security: [],
+    request: {
+      body: { content: { 'application/json': { schema: VerifyEmailRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'Xác thực email thành công',
+        content: { 'application/json': { schema: MessageResponse } },
+      },
+      400: { description: 'Token xác thực không hợp lệ hoặc hết hạn' },
+      429: { description: 'Vượt quá giới hạn thao tác' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/resend-verification',
+    operationId: 'resendVerificationEmail',
+    tags: ['Auth'],
+    summary: 'Gửi lại email xác thực tài khoản',
+    security: [],
+    request: {
+      body: { content: { 'application/json': { schema: ResendVerificationRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'Yêu cầu gửi lại email xác thực đã được tiếp nhận',
+        content: { 'application/json': { schema: MessageResponse } },
+      },
+      400: { description: 'Email không hợp lệ' },
+      429: { description: 'Vượt quá giới hạn thao tác' },
     },
   });
 
@@ -69,9 +157,47 @@ export function buildOpenApiDocument() {
       body: { content: { 'application/json': { schema: LoginRequest } } },
     },
     responses: {
-      200: { description: 'Đăng nhập thành công' },
+      200: {
+        description: 'Đăng nhập thành công',
+        content: { 'application/json': { schema: AuthSessionResponse } },
+      },
       401: { description: 'Sai thông tin đăng nhập' },
+      403: { description: 'Tài khoản chưa xác thực email hoặc đã bị khóa' },
       429: { description: 'Vượt quá giới hạn đăng nhập' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/refresh',
+    operationId: 'refreshAccessToken',
+    tags: ['Auth'],
+    summary: 'Xoay vòng Refresh Token cookie để cấp Access Token mới',
+    security: [],
+    responses: {
+      200: {
+        description: 'Cấp lại Access Token và xoay vòng Refresh Token thành công',
+        content: { 'application/json': { schema: AuthSessionResponse } },
+      },
+      401: { description: 'Refresh token thiếu, hết hạn hoặc bị tái sử dụng' },
+      403: { description: 'Origin hoặc Referer không hợp lệ' },
+      429: { description: 'Vượt quá giới hạn thao tác' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/auth/logout',
+    operationId: 'logoutUser',
+    tags: ['Auth'],
+    summary: 'Đăng xuất và thu hồi họ Refresh Token hiện tại',
+    security: [],
+    responses: {
+      200: {
+        description: 'Đăng xuất thành công',
+        content: { 'application/json': { schema: MessageResponse } },
+      },
+      403: { description: 'Origin hoặc Referer không hợp lệ' },
     },
   });
 
@@ -83,7 +209,14 @@ export function buildOpenApiDocument() {
     summary: 'Lấy thông tin người dùng hiện tại',
     security: [{ bearerAuth: [] }],
     responses: {
-      200: { description: 'Thông tin người dùng đang đăng nhập' },
+      200: {
+        description: 'Thông tin người dùng đang đăng nhập',
+        content: {
+          'application/json': {
+            schema: z.object({ user: SafeUserResponse }),
+          },
+        },
+      },
       401: { description: 'Access token không hợp lệ hoặc hết hạn' },
     },
   });

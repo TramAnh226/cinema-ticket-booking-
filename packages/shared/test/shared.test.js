@@ -6,9 +6,11 @@ import {
   formatVND,
   loginSchema,
   registerSchema,
+  resendVerificationSchema,
   SEAT_TYPES,
   validateRowSingleSeatRule,
   validateSeatSelection,
+  verifyEmailSchema,
 } from '../src/index.js';
 
 describe('formatters (Intl + Asia/Ho_Chi_Minh)', () => {
@@ -130,5 +132,13 @@ describe('Zod schemas', () => {
     expect(loginSchema.safeParse({ email: 'TEST@MAIL.COM', password: '123' }).data.email).toBe(
       'test@mail.com',
     );
+  });
+
+  it('validates verifyEmailSchema and resendVerificationSchema', () => {
+    expect(verifyEmailSchema.safeParse({ token: 'a'.repeat(32) }).success).toBe(true);
+    expect(verifyEmailSchema.safeParse({ token: 'short' }).success).toBe(false);
+    expect(
+      resendVerificationSchema.safeParse({ email: 'USER@EXAMPLE.COM' }).data.email,
+    ).toBe('user@example.com');
   });
 });
