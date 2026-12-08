@@ -10,6 +10,8 @@ Xử lý xác thực/phân quyền (JWT + Refresh token rotation), quản lý c�
 * `/api/v1/auth/*`, `/api/v1/movies/*`, `/api/v1/showtimes/*`, `/api/v1/bookings/*`, `/api/v1/admin/*`, `/api/v1/webhooks/payment`
 
 ## Bảng dữ liệu (`cinema_core`)
+Migration và seed danh mục phim: xem [hướng dẫn catalog và bàn giao suất chiếu](src/db/README.md).
+
 `users`, `refresh_tokens`, `cinema_staff_assignments`, `cinemas`, `screens`, `seats`, `genres`, `movies`, `movie_genres`, `pricing_rules`, `combos`, `showtimes`, `seat_holds`, `bookings`, `booking_seats`, `booking_combos`, `processed_webhook_events`.
 
 ## Cấu trúc thư mục (`src/` theo MVC)
