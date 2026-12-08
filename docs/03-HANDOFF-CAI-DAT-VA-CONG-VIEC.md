@@ -146,6 +146,20 @@ cinema-ticket-booking/
 └── docs/                     # Tổng quan hệ thống, Phân công 4 tuần, Handoff
 ```
 
+### Quy ước kiến trúc MVC trong `services/*/src` (theo slide Tuần 09 & 10)
+```text
+src/
+├── server.js          # Đọc cấu hình cổng, gọi app.listen
+├── app.js             # Lắp ráp middleware chung + mount routes + errorHandler
+├── config/            # Biến môi trường, logger
+├── db/                # Kết nối Knex (1 pool dùng chung), migrations, seeds
+├── middlewares/       # Auth/RBAC, validate, security, errorHandler
+├── routes/            # Ánh xạ URL -> middleware -> controller action (v1.routes.js, share.routes.js...)
+├── controllers/       # Tiếp nhận req, gọi model/service, trả res (controllers/api/* cho REST JSON)
+├── models/            # Truy vấn Knex & quy tắc thực thể (không đụng req/res/status)
+└── services/          # (Tùy chọn) Nghiệp vụ phối hợp nhiều model hoặc gọi dịch vụ ngoài
+```
+
 ---
 
 ## 7. Tài khoản Demo dự kiến (sẽ được Seed ở Tuần 1–2)
