@@ -10,6 +10,12 @@ Xác thực lời gọi nội bộ bằng Service Token Ed25519 (hạn 60s, ki�
 ## Bảng dữ liệu (`cinema_notification`)
 `email_logs`.
 
+## Cấu trúc thư mục (`src/` theo MVC)
+* `routes/` — Ánh xạ endpoint (`api/v1.routes.js`)
+* `controllers/` — Controller xử lý request/response (`system.controller.js`, `api/notification.controller.js`)
+* `models/` — Truy vấn Knex cho `cinema_notification`
+* `services/` — Tạo QR code, render email và gửi qua Nodemailer/Mailpit
+
 ## Kiểm thử
 ```bash
 npm test --workspace=@cinema/notification

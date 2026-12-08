@@ -19,7 +19,7 @@ export function toSafeUserDto(userRow, cinemaIds = []) {
   };
 }
 
-export function createKnexAuthRepository(knex = db) {
+export function createKnexAuthModel(knex = db) {
   return {
     async findUserByEmail(email) {
       return knex('users').where({ email }).first();

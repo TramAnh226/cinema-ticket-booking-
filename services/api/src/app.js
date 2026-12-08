@@ -4,7 +4,7 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { httpLogger } from './config/logger.js';
-import { checkDbHealth } from './db/knex.js';
+import * as systemController from './controllers/system.controller.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import {
   buildCorsMiddleware,
@@ -12,7 +12,7 @@ import {
   globalRateLimiter,
 } from './middlewares/security.js';
 import { buildOpenApiDocument } from './openapi/spec.js';
-import { createAuthRouter } from './routes/auth.routes.js';
+import { createV1Router } from './routes/api/v1.routes.js';
 import shareRoutes from './routes/share.routes.js';
 
 export function createApp(options = {}) {
@@ -28,40 +28,15 @@ export function createApp(options = {}) {
   app.use(cookieParser());
   app.use(globalRateLimiter);
 
-  app.get('/health', async (req, res) => {
-    const checkDb = req.query.db === 'true';
-    const dbHealthy = checkDb ? await checkDbHealth() : null;
-    const status = checkDb && !dbHealthy ? 'degraded' : 'ok';
-    res.status(status === 'ok' ? 200 : 503).json({
-      status,
-      service: '@cinema/api',
-      ...(checkDb ? { database: dbHealthy ? 'up' : 'down' } : {}),
-      timestamp: new Date().toISOString(),
-    });
-  });
-
+  app.get('/health', systemController.getHealth);
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDoc));
-  app.get('/openapi.json', (_req, res) => {
-    res.json(openApiDoc);
-  });
+  app.get('/openapi.json', systemController.createOpenApiHandler(openApiDoc));
 
   // SSR share route (mục 1, 2.3 & 4.1)
   app.use('/share', shareRoutes);
 
-  // API v1
-  const v1 = express.Router();
-  v1.get('/ping', (_req, res) => {
-    res.json({ ok: true, version: 'v1' });
-  });
-  v1.use(
-    '/auth',
-    createAuthRouter({
-      authRepo: options.authRepo,
-      notificationClient: options.notificationClient,
-      authRateLimitMax: options.authRateLimitMax,
-    }),
-  );
-  app.use('/api/v1', v1);
+  // RESTful API v1
+  app.use('/api/v1', createV1Router(options));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

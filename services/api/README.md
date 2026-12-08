@@ -12,6 +12,14 @@ Xử lý xác thực/phân quyền (JWT + Refresh token rotation), quản lý c�
 ## Bảng dữ liệu (`cinema_core`)
 `users`, `refresh_tokens`, `cinema_staff_assignments`, `cinemas`, `screens`, `seats`, `genres`, `movies`, `movie_genres`, `pricing_rules`, `combos`, `showtimes`, `seat_holds`, `bookings`, `booking_seats`, `booking_combos`, `processed_webhook_events`.
 
+## Cấu trúc thư mục (`src/` theo MVC)
+* `routes/` — Ánh xạ URL $\rightarrow$ middleware $\rightarrow$ controller (`api/v1.routes.js`, `share.routes.js`)
+* `controllers/` — Xử lý request/response (`system.controller.js`, `share.controller.js`, `api/*.controller.js`)
+* `models/` — Truy cập dữ liệu Knex và quy tắc từng thực thể (`system.model.js`, ...)
+* `services/` — Nghiệp vụ phối hợp nhiều model hoặc gọi service ngoài
+* `middlewares/` — Xác thực JWT/RBAC, validate Zod, bảo mật, xử lý lỗi
+* `db/` — Kết nối Knex, migrations và seeds
+
 ## Kiểm thử
 ```bash
 npm test --workspace=@cinema/api

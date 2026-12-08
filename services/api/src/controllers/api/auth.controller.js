@@ -1,30 +1,16 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
-import { Router } from 'express';
-import {
-  loginSchema,
-  registerSchema,
-  resendVerificationSchema,
-  ROLES,
-  verifyEmailSchema,
-} from '@cinema/shared';
-import { env } from '../config/env.js';
-import { authenticate } from '../middlewares/auth.js';
-import { AppError } from '../middlewares/errorHandler.js';
-import {
-  createSensitiveAuthRateLimiter,
-  noStorePersonalData,
-  verifyCookieOrigin,
-} from '../middlewares/security.js';
-import { validateBody } from '../middlewares/validate.js';
-import { createKnexAuthRepository, toSafeUserDto } from '../repositories/auth.repository.js';
-import { defaultNotificationClient } from '../services/notification.client.js';
+import { ROLES } from '@cinema/shared';
+import { env } from '../../config/env.js';
+import { AppError } from '../../middlewares/errorHandler.js';
+import { createKnexAuthModel, toSafeUserDto } from '../../models/auth.model.js';
+import { defaultNotificationClient } from '../../services/notification.client.js';
 import {
   generateHexToken,
   generateOpaqueToken,
   hashToken,
   signAccessToken,
-} from '../services/token.service.js';
+} from '../../services/token.service.js';
 
 export const REFRESH_COOKIE_NAME = 'cinema_refresh_token';
 const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -55,23 +41,15 @@ function buildVerifyUrl(rawToken) {
   return `${clientBase}/verify-email?token=${encodeURIComponent(rawToken)}`;
 }
 
-export function createAuthRouter({
-  authRepo = createKnexAuthRepository(),
+export function createAuthController({
+  authModel = createKnexAuthModel(),
   notificationClient = defaultNotificationClient,
-  authRateLimitMax,
 } = {}) {
-  const router = Router();
-  const authRateLimiter = createSensitiveAuthRateLimiter({ max: authRateLimitMax });
-
-  router.post(
-    '/register',
-    authRateLimiter,
-    noStorePersonalData,
-    validateBody(registerSchema),
-    async (req, res, next) => {
+  return {
+    async register(req, res, next) {
       try {
         const { fullName, email, phone, password } = req.validatedBody;
-        const existing = await authRepo.findUserByEmail(email);
+        const existing = await authModel.findUserByEmail(email);
         if (existing) {
           return next(new AppError(409, 'EMAIL_EXISTS', 'Email đã được đăng ký'));
         }
@@ -81,7 +59,7 @@ export function createAuthRouter({
         const verifyTokenHash = hashToken(rawVerifyToken);
         const verifyExpiresAt = new Date(Date.now() + EMAIL_VERIFY_TTL_MS);
 
-        const created = await authRepo.createUser({
+        const created = await authModel.createUser({
           fullName,
           email,
           phone,
@@ -109,18 +87,12 @@ export function createAuthRouter({
         return next(err);
       }
     },
-  );
 
-  router.post(
-    '/verify-email',
-    authRateLimiter,
-    noStorePersonalData,
-    validateBody(verifyEmailSchema),
-    async (req, res, next) => {
+    async verifyEmail(req, res, next) {
       try {
         const { token } = req.validatedBody;
         const tokenHash = hashToken(token);
-        const user = await authRepo.findUserByVerifyTokenHash(tokenHash);
+        const user = await authModel.findUserByVerifyTokenHash(tokenHash);
 
         if (
           !user ||
@@ -136,7 +108,7 @@ export function createAuthRouter({
           );
         }
 
-        await authRepo.markEmailVerified(user.id);
+        await authModel.markEmailVerified(user.id);
         return res.status(200).json({
           message: 'Xác thực email thành công. Bạn có thể đăng nhập ngay bây giờ.',
         });
@@ -144,24 +116,18 @@ export function createAuthRouter({
         return next(err);
       }
     },
-  );
 
-  router.post(
-    '/resend-verification',
-    authRateLimiter,
-    noStorePersonalData,
-    validateBody(resendVerificationSchema),
-    async (req, res, next) => {
+    async resendVerification(req, res, next) {
       try {
         const { email } = req.validatedBody;
-        const user = await authRepo.findUserByEmail(email);
+        const user = await authModel.findUserByEmail(email);
 
         if (user && user.is_active && !user.email_verified_at) {
           const rawVerifyToken = generateHexToken(32);
           const verifyTokenHash = hashToken(rawVerifyToken);
           const verifyExpiresAt = new Date(Date.now() + EMAIL_VERIFY_TTL_MS);
 
-          await authRepo.updateVerifyToken(user.id, { verifyTokenHash, verifyExpiresAt });
+          await authModel.updateVerifyToken(user.id, { verifyTokenHash, verifyExpiresAt });
           await notificationClient.sendVerificationEmail({
             to: user.email,
             fullName: user.full_name,
@@ -177,17 +143,11 @@ export function createAuthRouter({
         return next(err);
       }
     },
-  );
 
-  router.post(
-    '/login',
-    authRateLimiter,
-    noStorePersonalData,
-    validateBody(loginSchema),
-    async (req, res, next) => {
+    async login(req, res, next) {
       try {
         const { email, password } = req.validatedBody;
-        const user = await authRepo.findUserByEmail(email);
+        const user = await authModel.findUserByEmail(email);
         const passwordMatch = await bcrypt.compare(
           password,
           user?.password_hash || DUMMY_PASSWORD_HASH,
@@ -203,15 +163,11 @@ export function createAuthRouter({
 
         if (!user.email_verified_at) {
           return next(
-            new AppError(
-              403,
-              'EMAIL_NOT_VERIFIED',
-              'Vui lòng xác thực email trước khi đăng nhập',
-            ),
+            new AppError(403, 'EMAIL_NOT_VERIFIED', 'Vui lòng xác thực email trước khi đăng nhập'),
           );
         }
 
-        const cinemaIds = await authRepo.getUserCinemaIds(user.id);
+        const cinemaIds = await authModel.getUserCinemaIds(user.id);
         const accessToken = await signAccessToken({
           userId: user.id,
           role: user.role,
@@ -220,11 +176,9 @@ export function createAuthRouter({
 
         const rawRefreshToken = generateOpaqueToken(48);
         const familyId = crypto.randomUUID();
-        const expiresAt = new Date(
-          Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
-        );
+        const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
 
-        await authRepo.createRefreshToken({
+        await authModel.createRefreshToken({
           id: crypto.randomUUID(),
           userId: user.id,
           tokenHash: hashToken(rawRefreshToken),
@@ -241,14 +195,8 @@ export function createAuthRouter({
         return next(err);
       }
     },
-  );
 
-  router.post(
-    '/refresh',
-    verifyCookieOrigin,
-    authRateLimiter,
-    noStorePersonalData,
-    async (req, res, next) => {
+    async refresh(req, res, next) {
       try {
         const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
         if (!rawRefreshToken) {
@@ -256,14 +204,14 @@ export function createAuthRouter({
         }
 
         const tokenHash = hashToken(rawRefreshToken);
-        const tokenRow = await authRepo.findRefreshTokenByHash(tokenHash);
+        const tokenRow = await authModel.findRefreshTokenByHash(tokenHash);
         if (!tokenRow) {
           res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieClearOptions());
           return next(new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token không hợp lệ'));
         }
 
         if (tokenRow.revoked_at) {
-          await authRepo.revokeTokenFamily(tokenRow.family_id);
+          await authModel.revokeTokenFamily(tokenRow.family_id);
           res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieClearOptions());
           return next(
             new AppError(
@@ -275,14 +223,14 @@ export function createAuthRouter({
         }
 
         if (new Date(tokenRow.expires_at).getTime() <= Date.now()) {
-          await authRepo.revokeTokenById(tokenRow.id);
+          await authModel.revokeTokenById(tokenRow.id);
           res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieClearOptions());
           return next(new AppError(401, 'REFRESH_TOKEN_EXPIRED', 'Phiên đăng nhập đã hết hạn'));
         }
 
-        const user = await authRepo.findUserById(tokenRow.user_id);
+        const user = await authModel.findUserById(tokenRow.user_id);
         if (!user || !user.is_active) {
-          await authRepo.revokeTokenFamily(tokenRow.family_id);
+          await authModel.revokeTokenFamily(tokenRow.family_id);
           res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieClearOptions());
           return next(new AppError(401, 'UNAUTHORIZED', 'Tài khoản không hợp lệ hoặc đã bị khóa'));
         }
@@ -291,7 +239,7 @@ export function createAuthRouter({
         const newExpiresAt = new Date(
           Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
         );
-        const rotated = await authRepo.rotateRefreshToken({
+        const rotated = await authModel.rotateRefreshToken({
           oldTokenId: tokenRow.id,
           newToken: {
             id: crypto.randomUUID(),
@@ -303,7 +251,7 @@ export function createAuthRouter({
         });
 
         if (!rotated) {
-          await authRepo.revokeTokenFamily(tokenRow.family_id);
+          await authModel.revokeTokenFamily(tokenRow.family_id);
           res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieClearOptions());
           return next(
             new AppError(
@@ -314,7 +262,7 @@ export function createAuthRouter({
           );
         }
 
-        const cinemaIds = await authRepo.getUserCinemaIds(user.id);
+        const cinemaIds = await authModel.getUserCinemaIds(user.id);
         const accessToken = await signAccessToken({
           userId: user.id,
           role: user.role,
@@ -330,37 +278,35 @@ export function createAuthRouter({
         return next(err);
       }
     },
-  );
 
-  router.post('/logout', verifyCookieOrigin, noStorePersonalData, async (req, res, next) => {
-    try {
-      const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
-      if (rawRefreshToken) {
-        const tokenRow = await authRepo.findRefreshTokenByHash(hashToken(rawRefreshToken));
-        if (tokenRow) {
-          await authRepo.revokeTokenFamily(tokenRow.family_id);
+    async logout(req, res, next) {
+      try {
+        const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+        if (rawRefreshToken) {
+          const tokenRow = await authModel.findRefreshTokenByHash(hashToken(rawRefreshToken));
+          if (tokenRow) {
+            await authModel.revokeTokenFamily(tokenRow.family_id);
+          }
         }
+
+        res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieClearOptions());
+        return res.status(200).json({ message: 'Đăng xuất thành công' });
+      } catch (err) {
+        return next(err);
       }
+    },
 
-      res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieClearOptions());
-      return res.status(200).json({ message: 'Đăng xuất thành công' });
-    } catch (err) {
-      return next(err);
-    }
-  });
-
-  router.get('/me', authenticate, noStorePersonalData, async (req, res, next) => {
-    try {
-      const user = await authRepo.findUserById(req.user.id);
-      if (!user || !user.is_active) {
-        return next(new AppError(401, 'UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ'));
+    async me(req, res, next) {
+      try {
+        const user = await authModel.findUserById(req.user.id);
+        if (!user || !user.is_active) {
+          return next(new AppError(401, 'UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ'));
+        }
+        const cinemaIds = await authModel.getUserCinemaIds(user.id);
+        return res.status(200).json({ user: toSafeUserDto(user, cinemaIds) });
+      } catch (err) {
+        return next(err);
       }
-      const cinemaIds = await authRepo.getUserCinemaIds(user.id);
-      return res.status(200).json({ user: toSafeUserDto(user, cinemaIds) });
-    } catch (err) {
-      return next(err);
-    }
-  });
-
-  return router;
+    },
+  };
 }
