@@ -4,11 +4,14 @@ import helmet from 'helmet';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { env } from './config/env.js';
-import { buildServiceTokenVerifier } from './middlewares/serviceAuth.js';
+import * as systemController from './controllers/system.controller.js';
+import { createV1Router } from './routes/api/v1.routes.js';
 
 export const logger = pino({ level: env.NODE_ENV === 'test' ? 'silent' : 'info' });
 
-export function createNotificationApp({ getPublicKeyPem = () => env.SERVICE_TOKEN_PUBLIC_KEY_PEM } = {}) {
+export function createNotificationApp({
+  getPublicKeyPem = () => env.SERVICE_TOKEN_PUBLIC_KEY_PEM,
+} = {}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -25,26 +28,8 @@ export function createNotificationApp({ getPublicKeyPem = () => env.SERVICE_TOKE
   app.use(helmet());
   app.use(express.json({ limit: '50kb' }));
 
-  app.get('/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      service: '@cinema/notification',
-      timestamp: new Date().toISOString(),
-    });
-  });
-
-  app.post(
-    '/api/v1/notifications/send',
-    buildServiceTokenVerifier({ getPublicKeyPem, requiredScope: 'mail:send' }),
-    (req, res) => {
-      res.status(202).json({
-        accepted: true,
-        message: 'Khung dịch vụ thông báo đã sẵn sàng (triển khai đầy đủ ở Tuần 2-3)',
-        caller: req.serviceCaller,
-        to: req.body?.to ?? null,
-      });
-    },
-  );
+  app.get('/health', systemController.getHealth);
+  app.use('/api/v1', createV1Router({ getPublicKeyPem }));
 
   return app;
 }

@@ -10,6 +10,12 @@ Khởi tạo phiên thanh toán giả lập, cho phép mô phỏng kết quả t
 ## Bảng dữ liệu (`cinema_payment`)
 `payment_transactions`, `webhook_deliveries`.
 
+## Cấu trúc thư mục (`src/` theo MVC)
+* `routes/` — Ánh xạ endpoint (`api/v1.routes.js`)
+* `controllers/` — Controller xử lý request/response (`system.controller.js`, `api/payment.controller.js`)
+* `models/` — Truy vấn Knex cho `cinema_payment`
+* `services/` — Xử lý phiên thanh toán và phát Webhook HMAC
+
 ## Kiểm thử
 ```bash
 npm test --workspace=@cinema/payment
