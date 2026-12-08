@@ -78,9 +78,33 @@ export const genreListQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
   })
   .strict();
-export const movieListQuerySchema = genreListQuerySchema.extend({
+const searchText = (min) =>
+  z
+    .string()
+    .trim()
+    .min(min)
+    .max(100)
+    .refine(
+      (value) => !/\p{Cc}/u.test(value) && value.normalize('NFD').replace(/\p{M}/gu, '').trim().length > 0,
+      'Từ khóa không hợp lệ',
+    );
+const movieFilterFields = {
   status: z.enum(['coming_soon', 'now_showing', 'ended', 'all']).optional(),
+  genreId: z.uuid().optional(),
+  ageRating: z.enum(['P', 'K', 'T13', 'T16', 'T18']).optional(),
+};
+export const movieListQuerySchema = genreListQuerySchema.extend({
+  ...movieFilterFields,
+  q: searchText(1).optional(),
+  sort: z.enum(['release_desc', 'release_asc', 'title_asc', 'title_desc']).optional(),
 });
+export const movieSuggestQuerySchema = z
+  .object({
+    ...movieFilterFields,
+    q: searchText(2),
+    limit: z.coerce.number().int().min(1).max(10).default(8),
+  })
+  .strict();
 
 export const genreResponseSchema = z.object({
   id: z.uuid(),
@@ -110,4 +134,14 @@ export const catalogPaginationSchema = z.object({
   pageSize: z.number().int().positive().max(MAX_PAGE_SIZE),
   total: z.number().int().nonnegative(),
   totalPages: z.number().int().nonnegative(),
+});
+
+export const movieSuggestionSchema = movieResponseSchema.pick({
+  id: true,
+  title: true,
+  originalTitle: true,
+  slug: true,
+  releaseDate: true,
+  posterUrl: true,
+  status: true,
 });

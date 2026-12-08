@@ -3,6 +3,7 @@ import {
   catalogIdParamsSchema,
   catalogSlugParamsSchema,
   movieListQuerySchema,
+  movieSuggestQuerySchema,
 } from '../src/index.js';
 import {
   createMovieSchema,
@@ -77,5 +78,20 @@ describe('Catalog read schemas', () => {
     expect(catalogIdParamsSchema.safeParse({ id: 'sai-id' }).success).toBe(false);
     expect(catalogSlugParamsSchema.safeParse({ slug: '../secret' }).success).toBe(false);
     expect(catalogSlugParamsSchema.parse({ slug: 'phim-2026' }).slug).toBe('phim-2026');
+  });
+});
+
+
+describe('Movie search queries', () => {
+  it('accepts trimmed search and allowlisted filters and sorts', () => {
+    const genreId = '550e8400-e29b-41d4-a716-446655440000';
+    expect(movieListQuerySchema.parse({ q: ' Dune ', genreId, ageRating: 'T16', sort: 'title_asc' }))
+      .toEqual({ page: 1, pageSize: 20, q: 'Dune', genreId, ageRating: 'T16', sort: 'title_asc' });
+  });
+  it('requires a bounded suggestion term and limit', () => {
+    expect(movieSuggestQuerySchema.parse({ q: ' Dune ' })).toEqual({ q: 'Dune', limit: 8 });
+    for (const input of [{ q: 'a' }, { q: 'ab', limit: 11 }, { q: 'a'.repeat(101) }, { q: 'ab', sort: 'unknown' }]) {
+      expect(movieSuggestQuerySchema.safeParse(input).success).toBe(false);
+    }
   });
 });
