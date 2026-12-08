@@ -9,6 +9,7 @@ const envSchema = z.object({
     .min(1)
     .default('postgresql://payment_user:payment_dev_pass@localhost:5432/cinema_payment'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+  PUBLIC_PAYMENT_URL: z.string().default('http://localhost:4001'),
   PAYMENT_API_KEY: z
     .string()
     .min(16)
