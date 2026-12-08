@@ -1,9 +1,20 @@
-import crypto from 'node:crypto';
+export function createPaymentApiController(paymentService) {
+  return {
+    async createSession(req, res, next) {
+      try {
+        const headerIdempotencyKey =
+          typeof req.headers['idempotency-key'] === 'string'
+            ? req.headers['idempotency-key'].trim()
+            : undefined;
 
-export function createSession(req, res) {
-  res.status(201).json({
-    message: 'Khung dịch vụ thanh toán giả lập đã sẵn sàng (triển khai đầy đủ ở Tuần 2-3)',
-    sessionId: crypto.randomUUID(),
-    bookingRef: req.body?.bookingRef ?? null,
-  });
+        const { created, session } = await paymentService.createSession(req.body ?? {}, {
+          headerIdempotencyKey,
+        });
+
+        res.status(created ? 201 : 200).json(session);
+      } catch (err) {
+        next(err);
+      }
+    },
+  };
 }
