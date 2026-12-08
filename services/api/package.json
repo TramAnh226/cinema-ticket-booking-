@@ -7,6 +7,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "vitest run",
+    "test:catalog:db": "node --test test/catalog.integration.js",
     "test:coverage": "vitest run --coverage",
     "openapi:export": "node src/openapi/export.js",
     "migrate": "knex migrate:latest --knexfile src/db/knexfile.js",
