@@ -208,6 +208,93 @@
           "totalPages"
         ]
       },
+      "Showtime": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "2D",
+              "3D",
+              "IMAX"
+            ]
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "ends_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "movie_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "movie_title": {
+            "type": "string"
+          },
+          "movie_slug": {
+            "type": "string"
+          },
+          "poster_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_minutes": {
+            "type": "number"
+          },
+          "age_rating": {
+            "type": "string"
+          },
+          "cinema_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cinema_name": {
+            "type": "string"
+          },
+          "cinema_address": {
+            "type": "string"
+          },
+          "cinema_city": {
+            "type": "string"
+          },
+          "screen_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "screen_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "format",
+          "starts_at",
+          "ends_at",
+          "status",
+          "movie_id",
+          "movie_title",
+          "movie_slug",
+          "poster_url",
+          "duration_minutes",
+          "age_rating",
+          "cinema_id",
+          "cinema_name",
+          "cinema_address",
+          "cinema_city",
+          "screen_id",
+          "screen_name"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -1334,6 +1421,95 @@
           },
           "404": {
             "description": "Không tìm thấy tài nguyên"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/showtimes": {
+      "get": {
+        "operationId": "listShowtimes",
+        "summary": "Danh sách suất chiếu theo rạp, ngày, định dạng và khung giờ",
+        "tags": [
+          "Showtime"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "cinemaId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true,
+            "name": "date",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2D",
+                "3D",
+                "IMAX"
+              ]
+            },
+            "required": false,
+            "name": "format",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "morning",
+                "afternoon",
+                "evening",
+                "night"
+              ]
+            },
+            "required": false,
+            "name": "timeSlot",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lấy danh sách suất chiếu thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Showtime"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số truy vấn không hợp lệ"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
