@@ -295,6 +295,52 @@
           "screen_name"
         ]
       },
+      "SeatStatus": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "row_label": {
+            "type": "string"
+          },
+          "col_number": {
+            "type": "number"
+          },
+          "seat_type": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "vip",
+              "couple"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "held",
+              "booked"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "row_label",
+          "col_number",
+          "seat_type",
+          "status",
+          "expires_at"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -1513,6 +1559,59 @@
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/showtimes/{showtimeId}/seats": {
+      "get": {
+        "operationId": "getShowtimeSeatStatuses",
+        "summary": "Lấy sơ đồ ghế và trạng thái ghế theo suất chiếu",
+        "tags": [
+          "Seat"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "showtimeId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lấy trạng thái ghế thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SeatStatus"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Showtime ID không hợp lệ"
+          },
+          "404": {
+            "description": "Không tìm thấy suất chiếu"
           },
           "500": {
             "description": "Lỗi hệ thống; không trả chi tiết SQL"
