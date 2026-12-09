@@ -20,6 +20,24 @@ const SEAT_COLUMNS = {
   isActive: 'is_active',
 };
 
+const PRICING_RULE_COLUMNS = {
+  format: 'format',
+  dayType: 'day_type',
+  basePrice: 'base_price',
+  formatSurcharge: 'format_surcharge',
+  vipMultiplier: 'vip_multiplier',
+  coupleMultiplier: 'couple_multiplier',
+};
+
+const COMBO_COLUMNS = {
+  name: 'name',
+  slug: 'slug',
+  description: 'description',
+  price: 'price',
+  imageUrl: 'image_url',
+  isActive: 'is_active',
+};
+
 function mapWriteColumns(input, columnMap) {
   return Object.fromEntries(
     Object.entries(columnMap)
@@ -63,10 +81,46 @@ function toSeatDto(row) {
   };
 }
 
+function toPricingRuleDto(row) {
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    format: row.format,
+    dayType: row.day_type,
+    basePrice: Number(row.base_price),
+    formatSurcharge: Number(row.format_surcharge),
+    vipMultiplier: Number(row.vip_multiplier),
+    coupleMultiplier: Number(row.couple_multiplier),
+  };
+}
+
+function toComboDto(row) {
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    description: row.description ?? null,
+    price: Number(row.price),
+    imageUrl: row.image_url ?? null,
+    isActive: Boolean(row.is_active),
+  };
+}
+
 export function createMasterDataModel(connection = db) {
   const cinemaFields = ['id', 'name', 'slug', 'address', 'city', 'phone', 'is_active'];
   const screenFields = ['id', 'cinema_id', 'name', 'is_active'];
   const seatFields = ['id', 'screen_id', 'row_label', 'col_number', 'seat_type', 'is_active'];
+  const pricingRuleFields = [
+    'id',
+    'format',
+    'day_type',
+    'base_price',
+    'format_surcharge',
+    'vip_multiplier',
+    'couple_multiplier',
+  ];
+  const comboFields = ['id', 'name', 'slug', 'description', 'price', 'image_url', 'is_active'];
 
   return {
     async listCinemas({ page, pageSize, city, isActive }) {
@@ -209,6 +263,87 @@ export function createMasterDataModel(connection = db) {
 
     deleteSeat(id) {
       return connection('seats').where({ id }).delete();
+    },
+
+    async listPricingRules() {
+      const rows = await connection('pricing_rules')
+        .select(pricingRuleFields)
+        .orderBy('format')
+        .orderBy('day_type');
+      return rows.map(toPricingRuleDto);
+    },
+
+    async findPricingRuleById(id) {
+      const row = await connection('pricing_rules').select(pricingRuleFields).where({ id }).first();
+      return toPricingRuleDto(row);
+    },
+
+    async createPricingRule(input) {
+      const [row] = await connection('pricing_rules')
+        .insert(mapWriteColumns(input, PRICING_RULE_COLUMNS))
+        .returning(pricingRuleFields);
+      return toPricingRuleDto(row);
+    },
+
+    async updatePricingRule(id, input) {
+      const [row] = await connection('pricing_rules')
+        .where({ id })
+        .update({
+          ...mapWriteColumns(input, PRICING_RULE_COLUMNS),
+          updated_at: connection.fn.now(),
+        })
+        .returning(pricingRuleFields);
+      return toPricingRuleDto(row);
+    },
+
+    deletePricingRule(id) {
+      return connection('pricing_rules').where({ id }).delete();
+    },
+
+    async listCombos({ page, pageSize, isActive }) {
+      const filter = (query) => {
+        query.where('is_active', isActive);
+      };
+
+      const [rows, totalRow] = await Promise.all([
+        connection('combos')
+          .select(comboFields)
+          .modify(filter)
+          .orderBy('name')
+          .orderBy('id')
+          .limit(pageSize)
+          .offset((page - 1) * pageSize),
+        connection('combos').modify(filter).count('* as total').first(),
+      ]);
+
+      return { data: rows.map(toComboDto), total: Number(totalRow.total) };
+    },
+
+    async findComboById(id) {
+      const row = await connection('combos').select(comboFields).where({ id }).first();
+      return toComboDto(row);
+    },
+
+    async createCombo(input) {
+      const [row] = await connection('combos')
+        .insert(mapWriteColumns(input, COMBO_COLUMNS))
+        .returning(comboFields);
+      return toComboDto(row);
+    },
+
+    async updateCombo(id, input) {
+      const [row] = await connection('combos')
+        .where({ id })
+        .update({
+          ...mapWriteColumns(input, COMBO_COLUMNS),
+          updated_at: connection.fn.now(),
+        })
+        .returning(comboFields);
+      return toComboDto(row);
+    },
+
+    deleteCombo(id) {
+      return connection('combos').where({ id }).delete();
     },
   };
 }
