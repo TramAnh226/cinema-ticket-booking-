@@ -1,4 +1,5 @@
 import { db } from '../db/knex.js';
+import { escapeMovieSearch, movieSearchExpression } from '../db/movie-search.js';
 
 const movieColumns = {
   title: 'title',
@@ -50,6 +51,32 @@ function toMovieDto(movie, genres) {
     status: movie.status,
     genres,
   };
+}
+
+function applyMovieFilters(query, { q, status, genreId, ageRating }, connection) {
+  if (!status) query.whereNot('status', 'ended');
+  else if (status !== 'all') query.where('status', status);
+  if (ageRating) query.where('age_rating', ageRating);
+  if (genreId) {
+    query.whereExists(connection('movie_genres').select('movie_id')
+      .whereColumn('movie_genres.movie_id', 'movies.id').where('genre_id', genreId));
+  }
+  if (q) {
+    const pattern = `%${escapeMovieSearch(q)}%`;
+    query.where((nested) => {
+      nested.whereRaw(`${movieSearchExpression('title')} LIKE ? ESCAPE '!'`, [pattern])
+        .orWhereRaw(`${movieSearchExpression('original_title')} LIKE ? ESCAPE '!'`, [pattern]);
+    });
+  }
+}
+
+function applyMovieSort(query, sort) {
+  switch (sort) {
+    case 'title_asc': return query.orderBy('title', 'asc').orderBy('id');
+    case 'title_desc': return query.orderBy('title', 'desc').orderBy('id');
+    case 'release_asc': return query.orderByRaw('movies.release_date ASC NULLS LAST, movies.id ASC');
+    default: return query.orderByRaw('movies.release_date DESC NULLS LAST, movies.id ASC');
+  }
 }
 
 export function createCatalogModel(connection = db) {
@@ -158,20 +185,38 @@ export function createCatalogModel(connection = db) {
     findGenreById(id) {
       return connection('genres').select('id', 'name', 'slug').where({ id }).first();
     },
-    async listMovies({ page, pageSize, status }) {
-      const filter = (query) => {
-        if (!status) query.whereNot('status', 'ended');
-        else if (status !== 'all') query.where('status', status);
-      };
+    async listMovies({ page, pageSize, sort, ...filters }) {
+      const filter = (query) => applyMovieFilters(query, filters, connection);
       const [rows, totalRow] = await Promise.all([
         selectMovies()
           .modify(filter)
-          .orderByRaw('movies.release_date DESC NULLS LAST, movies.id ASC')
+          .modify((query) => applyMovieSort(query, sort))
           .limit(pageSize)
           .offset((page - 1) * pageSize),
         connection('movies').modify(filter).count('* as total').first(),
       ]);
       return { data: await attachGenres(rows), total: Number(totalRow.total) };
+    },
+    async suggestMovies({ limit, ...filters }) {
+      const rows = await connection('movies')
+        .select('id', 'title', 'original_title', 'slug', 'poster_url', 'status',
+          connection.raw("to_char(release_date, 'YYYY-MM-DD') as release_date"))
+        .modify((query) => applyMovieFilters(query, filters, connection))
+        .orderByRaw(`CASE WHEN ${movieSearchExpression('title')} LIKE ? ESCAPE '!' THEN 0 ELSE 1 END`, [
+          `${escapeMovieSearch(filters.q)}%`,
+        ])
+        .orderBy('title')
+        .orderBy('id')
+        .limit(limit);
+      return rows.map((movie) => ({
+        id: movie.id,
+        title: movie.title,
+        originalTitle: movie.original_title,
+        slug: movie.slug,
+        posterUrl: movie.poster_url,
+        releaseDate: movie.release_date,
+        status: movie.status,
+      }));
     },
     async findMovieById(id) {
       return (await attachGenres(await selectMovies().where({ id })))[0];

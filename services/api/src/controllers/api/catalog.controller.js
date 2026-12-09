@@ -79,6 +79,9 @@ export function createCatalogController(model) {
     async listMovies(req, res) {
       res.json(listResponse(await model.listMovies(req.validatedQuery), req.validatedQuery));
     },
+    async suggestMovies(req, res) {
+      res.json({ data: await model.suggestMovies(req.validatedQuery) });
+    },
     async getMovie(req, res) {
       const movie = await model.findMovieById(req.validatedParams.id);
       if (!movie) throw new AppError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');

@@ -1,0 +1,34 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { MoviePoster } from '../components/MoviePoster';
+
+describe('MoviePoster component', () => {
+  it('renders a placeholder when no poster is available', () => {
+    render(<MoviePoster title="Phim mẫu" posterUrl={null} />);
+    expect(
+      screen.getByRole('img', { name: 'Chưa có ảnh áp phích cho Phim mẫu' }),
+    ).not.toHaveAttribute('src');
+  });
+  it('renders valid posters with alt text, dimensions and lazy loading', () => {
+    render(<MoviePoster title="Phim mẫu" posterUrl="/images/movies/phim-mau.webp" />);
+    const image = screen.getByRole('img');
+    expect(image).toHaveAttribute('width', '400');
+    expect(image).toHaveAttribute('height', '600');
+    expect(image).toHaveAttribute('alt', 'Áp phích phim Phim mẫu');
+    expect(image).toHaveAttribute('loading', 'lazy');
+  });
+  it('supports eager loading, image error fallback and updated poster URLs', () => {
+    const { rerender } = render(
+      <MoviePoster title="Phim mẫu" posterUrl="/images/movies/a.webp" priority />,
+    );
+    expect(screen.getByRole('img')).toHaveAttribute('loading', 'eager');
+    fireEvent.error(screen.getByRole('img'));
+    expect(screen.getByRole('img')).not.toHaveAttribute('src');
+    rerender(<MoviePoster title="Phim mẫu" posterUrl="/images/movies/b.webp" />);
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/images/movies/b.webp');
+  });
+  it('rejects poster paths outside the allowed path format', () => {
+    render(<MoviePoster title="Phim mẫu" posterUrl="/images/movies/../private.png" />);
+    expect(screen.getByRole('img')).not.toHaveAttribute('src');
+  });
+});

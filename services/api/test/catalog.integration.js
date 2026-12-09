@@ -34,11 +34,13 @@ const db = createKnex({
 // Later showtime migrations may reference movies, so applying them here would
 // make the catalog-specific down/up test fail for reasons outside this module.
 const CATALOG_MIGRATION = '202612080001_create_movie_catalog.js';
+const SEARCH_MIGRATION = '202612080002_add_movie_search_indexes.js';
 const requiredMigrations = [
   '202612070001_create_users.js',
   '202612070002_create_refresh_tokens.js',
   '202612070003_create_cinema_staff_assignments.js',
   CATALOG_MIGRATION,
+  SEARCH_MIGRATION,
 ];
 const fixture = await readCatalog();
 const app = createApp({ catalogModel: createCatalogModel(db) });
@@ -158,10 +160,12 @@ test('enforces CHECK/UNIQUE constraints even without API validation', async () =
 
 test('catalog down/up preserves auth tables and allows seeding again', async () => {
   // Roll back just the catalog migration, not migrations owned by other modules.
+  await db.migrate.down({ name: SEARCH_MIGRATION });
   await db.migrate.down({ name: CATALOG_MIGRATION });
   assert.equal(await db.schema.hasTable('movies'), false);
   assert.equal(await db.schema.hasTable('users'), true);
   await db.migrate.up({ name: CATALOG_MIGRATION });
+  await db.migrate.up({ name: SEARCH_MIGRATION });
   await seedCatalog(db, fixture);
   assert.equal(await count('movies'), 15);
 });
@@ -422,4 +426,48 @@ test('rejects deletion of in-use genres and movies referenced by simulated showt
   } finally {
     await db.schema.dropTable('catalog_showtime_refs');
   }
+});
+
+
+test('searches accented titles, combines filters, sorts and keeps pagination totals consistent', async () => {
+  await seedCatalog(db, fixture);
+  const target = await db('movies').where({ slug: 'ngay-con-con-me-2026' }).first();
+  const genre = await db('movie_genres').where({ movie_id: target.id }).first();
+  const result = await request(app).get('/api/v1/movies').query({
+    q: 'con me', genreId: genre.genre_id, ageRating: target.age_rating,
+    status: target.status, sort: 'title_asc', pageSize: 1,
+  });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.pagination.total, 1);
+  assert.equal(result.body.data[0].id, target.id);
+  const original = await request(app).get('/api/v1/movies').query({ q: 'inside out', status: 'all' });
+  assert.equal(original.status, 200);
+  assert.equal(original.body.data[0].slug, 'nhung-manh-ghep-cam-xuc-2');
+  const sorted = await request(app).get('/api/v1/movies').query({ status: 'all', sort: 'release_asc' });
+  assert.equal(sorted.status, 200);
+  const dates = sorted.body.data.map((movie) => movie.releaseDate);
+  assert.deepEqual(dates, [...dates].sort());
+});
+
+test('returns bounded suggestions and treats wildcard and injection text literally', async () => {
+  await seedCatalog(db, fixture);
+  const suggestions = await request(app).get('/api/v1/movies/suggest').query({ q: 'dune', limit: 1 });
+  assert.equal(suggestions.status, 200);
+  assert.equal(suggestions.body.data.length, 1);
+  assert.match(suggestions.body.data[0].title, /Dune/i);
+  assert.equal(Object.hasOwn(suggestions.body.data[0], 'description'), false);
+  const ended = await request(app).get('/api/v1/movies/suggest').query({ q: 'inside out' });
+  assert.equal(ended.status, 200);
+  assert.deepEqual(ended.body.data, []);
+  const all = await request(app).get('/api/v1/movies/suggest').query({ q: 'inside out', status: 'all' });
+  assert.equal(all.body.data[0].slug, 'nhung-manh-ghep-cam-xuc-2');
+  for (const q of ['%%', "' OR 1=1 --", 'not-a-real-title']) {
+    const result = await request(app).get('/api/v1/movies/suggest').query({ q });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.data, []);
+  }
+  for (const query of [{ q: 'a' }, { q: 'dune', limit: 11 }, { q: 'dune', genreId: 'bad' }]) {
+    assert.equal((await request(app).get('/api/v1/movies/suggest').query(query)).status, 400);
+  }
+  assert.equal((await request(app).get('/api/v1/movies').query({ sort: 'title; DROP TABLE movies' })).status, 400);
 });
