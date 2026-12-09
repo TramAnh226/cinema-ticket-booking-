@@ -1,4 +1,3 @@
-
 export async function up(knex) {
   await knex.schema.createTable('seat_holds', (table) => {
     table.uuid('id').primary().defaultTo(knex.raw('gen_random_uuid()'));
