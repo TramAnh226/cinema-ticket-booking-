@@ -6,6 +6,7 @@ const LazyRegisterPage = lazy(() => import('../pages/RegisterPage'));
 const LazyVerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage'));
 const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
+const LazyMovieDetailPage = lazy(() => import('../pages/MovieDetailPage'));
 
 function PageSuspense({ children }) {
   return (
@@ -59,6 +60,14 @@ export function AdminDashboardRoute() {
   return (
     <PageSuspense>
       <LazyAdminDashboardPage />
+    </PageSuspense>
+  );
+}
+
+export function MovieDetailRoute() {
+  return (
+    <PageSuspense>
+      <LazyMovieDetailPage />
     </PageSuspense>
   );
 }
