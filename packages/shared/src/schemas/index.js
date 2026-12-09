@@ -3,6 +3,7 @@ import { MAX_PAGE_SIZE } from '../constants.js';
 
 export * from './catalog.js';
 export * from './masterdata.js';
+export * from './seats.js';
 
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

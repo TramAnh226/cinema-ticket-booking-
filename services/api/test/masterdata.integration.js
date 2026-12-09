@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import createKnex from 'knex';
 import request from 'supertest';
-import { cinemaResponseSchema, screenResponseSchema } from '@cinema/shared';
+import { cinemaResponseSchema, screenResponseSchema, seatResponseSchema } from '@cinema/shared';
 import { createApp } from '../src/app.js';
 import { createMasterDataModel } from '../src/models/masterdata.model.js';
 import { signAccessToken } from '../src/services/token.service.js';
@@ -305,4 +305,212 @@ test('GET /screens, PATCH /screens/:id and DELETE /screens/:id (cascading seats)
   assert.equal(del.status, 204);
   assert.equal(await db('seats').where({ screen_id: s1.id }).first(), undefined);
   assert.equal((await authRequest('delete', `/api/v1/screens/${s1.id}`, adminToken)).status, 404);
+});
+
+test('requires authentication (401) and admin role (403) for all seat write routes', async () => {
+  const dummyId = randomUUID();
+  const routes = [
+    [
+      'post',
+      `/api/v1/screens/${dummyId}/seats`,
+      { rows: [{ rowLabel: 'A', seatCount: 2, seatType: 'normal' }] },
+    ],
+    ['patch', `/api/v1/seats/${dummyId}`, { seatType: 'vip' }],
+    ['delete', `/api/v1/seats/${dummyId}`, undefined],
+  ];
+
+  for (const [method, path, body] of routes) {
+    const noAuth = await authRequest(method, path, null).send(body);
+    assert.equal(noAuth.status, 401);
+
+    for (const token of [customerToken, staffToken, managerToken]) {
+      const forbidden = await authRequest(method, path, token).send(body);
+      assert.equal(forbidden.status, 403);
+    }
+  }
+});
+
+test('POST /screens/:id/seats batch creates seats (201) with clean DTO and persists to DB', async () => {
+  const [cinema] = await db('cinemas')
+    .insert({ name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM' })
+    .returning('*');
+  const [screen] = await db('screens')
+    .insert({ cinema_id: cinema.id, name: 'Screen 1' })
+    .returning('*');
+
+  const res = await authRequest('post', `/api/v1/screens/${screen.id}/seats`, adminToken).send({
+    rows: [
+      { rowLabel: 'A', seatCount: 3, seatType: 'normal' },
+      { rowLabel: 'B', seatCount: 2, seatType: 'vip' },
+    ],
+  });
+
+  assert.equal(res.status, 201);
+  assert.equal(res.body.data.length, 5);
+  for (const seat of res.body.data) {
+    assert.equal(seatResponseSchema.safeParse(seat).success, true);
+    assert.equal(seat.created_at, undefined);
+    assert.equal(seat.updated_at, undefined);
+  }
+
+  const dbCount = Number(
+    (await db('seats').where({ screen_id: screen.id }).count('* as total').first()).total,
+  );
+  assert.equal(dbCount, 5);
+});
+
+test('POST /screens/:id/seats returns 404 SCREEN_NOT_FOUND and 400 VALIDATION_ERROR on invalid inputs', async () => {
+  const [cinema] = await db('cinemas')
+    .insert({ name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM' })
+    .returning('*');
+  const [screen] = await db('screens')
+    .insert({ cinema_id: cinema.id, name: 'Screen 1' })
+    .returning('*');
+
+  const notFound = await authRequest('post', `/api/v1/screens/${randomUUID()}/seats`, adminToken).send({
+    rows: [{ rowLabel: 'A', seatCount: 2, seatType: 'normal' }],
+  });
+  assert.equal(notFound.status, 404);
+  assert.equal(notFound.body.error.code, 'SCREEN_NOT_FOUND');
+
+  const badUuid = await authRequest('post', '/api/v1/screens/not-a-uuid/seats', adminToken).send({
+    rows: [{ rowLabel: 'A', seatCount: 2, seatType: 'normal' }],
+  });
+  assert.equal(badUuid.status, 400);
+
+  const invalidBodies = [
+    { rows: [{ rowLabel: 'A', seatCount: 2, seatType: 'normal' }], extra: 1 },
+    {
+      rows: [
+        { rowLabel: 'A', seatCount: 2, seatType: 'normal' },
+        { rowLabel: 'A', seatCount: 3, seatType: 'vip' },
+      ],
+    },
+    { rows: [{ rowLabel: 'A', seatCount: 0, seatType: 'normal' }] },
+  ];
+  for (const body of invalidBodies) {
+    const res = await authRequest('post', `/api/v1/screens/${screen.id}/seats`, adminToken).send(body);
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+  }
+});
+
+test('POST /screens/:id/seats rolls back all inserts and returns 409 SEAT_EXISTS on duplicate seats', async () => {
+  const [cinema] = await db('cinemas')
+    .insert({ name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM' })
+    .returning('*');
+  const [screen] = await db('screens')
+    .insert({ cinema_id: cinema.id, name: 'Screen 1' })
+    .returning('*');
+
+  const first = await authRequest('post', `/api/v1/screens/${screen.id}/seats`, adminToken).send({
+    rows: [{ rowLabel: 'A', seatCount: 3, seatType: 'normal' }],
+  });
+  assert.equal(first.status, 201);
+
+  const dup = await authRequest('post', `/api/v1/screens/${screen.id}/seats`, adminToken).send({
+    rows: [{ rowLabel: 'A', seatCount: 5, seatType: 'normal' }],
+  });
+  assert.equal(dup.status, 409);
+  assert.equal(dup.body.error.code, 'SEAT_EXISTS');
+
+  const dbCount = Number(
+    (await db('seats').where({ screen_id: screen.id }).count('* as total').first()).total,
+  );
+  assert.equal(dbCount, 3);
+});
+
+test('GET /screens/:id/seats returns ordered seats publicly without leaking other screens and handles 404/400', async () => {
+  const [cinema] = await db('cinemas')
+    .insert({ name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM' })
+    .returning('*');
+  const [s1, s2] = await db('screens')
+    .insert([
+      { cinema_id: cinema.id, name: 'Screen 1' },
+      { cinema_id: cinema.id, name: 'Screen 2' },
+    ])
+    .returning('*');
+
+  await db('seats').insert([
+    { screen_id: s1.id, row_label: 'B', col_number: 2, seat_type: 'vip' },
+    { screen_id: s1.id, row_label: 'A', col_number: 2, seat_type: 'normal' },
+    { screen_id: s1.id, row_label: 'A', col_number: 1, seat_type: 'normal' },
+    { screen_id: s1.id, row_label: 'B', col_number: 1, seat_type: 'vip' },
+    { screen_id: s2.id, row_label: 'C', col_number: 1, seat_type: 'couple' },
+  ]);
+
+  const res = await request(app).get(`/api/v1/screens/${s1.id}/seats`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(
+    res.body.data.map((s) => `${s.rowLabel}${s.colNumber}`),
+    ['A1', 'A2', 'B1', 'B2'],
+  );
+
+  const notFound = await request(app).get(`/api/v1/screens/${randomUUID()}/seats`);
+  assert.equal(notFound.status, 404);
+  assert.equal(notFound.body.error.code, 'SCREEN_NOT_FOUND');
+
+  assert.equal((await request(app).get('/api/v1/screens/not-a-uuid/seats')).status, 400);
+});
+
+test('PATCH /seats/:id updates seatType/isActive, validates input (400) and handles 404 SEAT_NOT_FOUND', async () => {
+  const [cinema] = await db('cinemas')
+    .insert({ name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM' })
+    .returning('*');
+  const [screen] = await db('screens')
+    .insert({ cinema_id: cinema.id, name: 'Screen 1' })
+    .returning('*');
+  const [seat] = await db('seats')
+    .insert({ screen_id: screen.id, row_label: 'A', col_number: 1, seat_type: 'normal' })
+    .returning('*');
+
+  const upType = await authRequest('patch', `/api/v1/seats/${seat.id}`, adminToken).send({
+    seatType: 'vip',
+  });
+  assert.equal(upType.status, 200);
+  assert.equal(upType.body.data.seatType, 'vip');
+  assert.equal((await db('seats').where({ id: seat.id }).first()).seat_type, 'vip');
+
+  const upActive = await authRequest('patch', `/api/v1/seats/${seat.id}`, adminToken).send({
+    isActive: false,
+  });
+  assert.equal(upActive.status, 200);
+  assert.equal(upActive.body.data.isActive, false);
+
+  for (const invalid of [{}, { rowLabel: 'B' }, { seatType: 'invalid' }]) {
+    assert.equal(
+      (await authRequest('patch', `/api/v1/seats/${seat.id}`, adminToken).send(invalid)).status,
+      400,
+    );
+  }
+
+  const notFound = await authRequest('patch', `/api/v1/seats/${randomUUID()}`, adminToken).send({
+    seatType: 'couple',
+  });
+  assert.equal(notFound.status, 404);
+  assert.equal(notFound.body.error.code, 'SEAT_NOT_FOUND');
+});
+
+test('DELETE /seats/:id removes target seat (204), returns 404 on repeat and preserves other seats', async () => {
+  const [cinema] = await db('cinemas')
+    .insert({ name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM' })
+    .returning('*');
+  const [screen] = await db('screens')
+    .insert({ cinema_id: cinema.id, name: 'Screen 1' })
+    .returning('*');
+  const [seat1, seat2] = await db('seats')
+    .insert([
+      { screen_id: screen.id, row_label: 'A', col_number: 1, seat_type: 'normal' },
+      { screen_id: screen.id, row_label: 'A', col_number: 2, seat_type: 'normal' },
+    ])
+    .returning('*');
+
+  const del = await authRequest('delete', `/api/v1/seats/${seat1.id}`, adminToken);
+  assert.equal(del.status, 204);
+  assert.equal(await db('seats').where({ id: seat1.id }).first(), undefined);
+  assert.ok(await db('seats').where({ id: seat2.id }).first());
+
+  const repeat = await authRequest('delete', `/api/v1/seats/${seat1.id}`, adminToken);
+  assert.equal(repeat.status, 404);
+  assert.equal(repeat.body.error.code, 'SEAT_NOT_FOUND');
 });
