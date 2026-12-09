@@ -32,7 +32,7 @@ export function createPaymentModel(knexInstance = db) {
 
     async updateTransactionStatus(sessionId, { status, paidAt = null }) {
       const [row] = await knexInstance('payment_transactions')
-        .where({ session_id: sessionId })
+        .where({ session_id: sessionId, status: 'pending' })
         .update({
           status,
           paid_at: paidAt,

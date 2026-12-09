@@ -3,6 +3,7 @@ import { importPKCS8, SignJWT } from 'jose';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createNotificationApp } from '../src/app.js';
+import { loadEnv } from '../src/config/env.js';
 import { renderEmailTemplate, sanitizeHttpUrl } from '../src/services/notification.service.js';
 import { escapeHtml } from '../src/utils/emailHelpers.js';
 
@@ -166,6 +167,16 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
       expect(rendered.subject).toContain('CineVN');
       expect(rendered.html).toContain('&lt;b&gt;Nguyên&lt;/b&gt;');
       expect(() => renderEmailTemplate('unknown-template', {})).toThrow();
+    });
+
+    it('requires NOTIFICATION_DATABASE_URL in production env', () => {
+      expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
+      expect(() =>
+        loadEnv({
+          NODE_ENV: 'production',
+          NOTIFICATION_DATABASE_URL: 'postgresql://u:p@db:5432/cinema_notification',
+        }),
+      ).not.toThrow();
     });
   });
 });

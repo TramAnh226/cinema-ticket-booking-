@@ -171,11 +171,13 @@ export function createPaymentService({
         new Date(tx.expires_at).getTime() <= Date.now() ? 'expired' : parsed.data.outcome;
       const paidAt = effectiveOutcome === 'paid' ? new Date() : null;
 
-      const updatedTx =
-        (await paymentModel.updateTransactionStatus(sessionId, {
-          status: effectiveOutcome,
-          paidAt,
-        })) ?? { ...tx, status: effectiveOutcome, paid_at: paidAt };
+      const updatedTx = await paymentModel.updateTransactionStatus(sessionId, {
+        status: effectiveOutcome,
+        paidAt,
+      });
+      if (!updatedTx) {
+        return { tx, safeReturnUrl, webhookSent: false };
+      }
 
       const eventId = crypto.randomUUID();
       const eventType = OUTCOME_EVENT_MAP[effectiveOutcome];

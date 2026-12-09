@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createPaymentApp } from '../src/app.js';
-import { env } from '../src/config/env.js';
+import { env, loadEnv } from '../src/config/env.js';
 import { isAllowedReturnUrl } from '../src/services/payment.service.js';
 import { signWebhookPayload, verifyWebhookSignature } from '../src/utils/hmac.js';
 
@@ -41,7 +41,7 @@ function createInMemoryPaymentModel() {
     },
     async updateTransactionStatus(sessionId, { status, paidAt = null }) {
       const existing = transactions.get(sessionId);
-      if (!existing) return null;
+      if (!existing || existing.status !== 'pending') return null;
       const updated = { ...existing, status, paid_at: paidAt };
       transactions.set(sessionId, updated);
       if (updated.idempotency_key) {
@@ -200,6 +200,40 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
       .send({ outcome: 'failed' });
     expect(repeatRes.status).toBe(302);
     expect(webhookCalls).toHaveLength(1);
+  });
+
+  it('sends only one webhook when two /simulate requests race concurrently', async () => {
+    const createRes = await request(app)
+      .post('/api/v1/payments/sessions')
+      .set('x-api-key', env.PAYMENT_API_KEY)
+      .send({ bookingRef: 'BK-RACE', amount: 120000 });
+
+    const [resA, resB] = await Promise.all([
+      request(app)
+        .post(`/pay/${createRes.body.sessionId}/simulate`)
+        .type('form')
+        .send({ outcome: 'paid' }),
+      request(app)
+        .post(`/pay/${createRes.body.sessionId}/simulate`)
+        .type('form')
+        .send({ outcome: 'paid' }),
+    ]);
+
+    expect(resA.status).toBe(302);
+    expect(resB.status).toBe(302);
+    expect(webhookCalls).toHaveLength(1);
+  });
+
+  it('requires secrets and DB URL in production env', () => {
+    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+        PAYMENT_DATABASE_URL: 'postgresql://u:p@db:5432/cinema_payment',
+        PAYMENT_API_KEY: 'prod_payment_api_key_at_least_16_chars',
+        PAYMENT_WEBHOOK_SECRET: 'prod_webhook_secret_at_least_16_chars',
+      }),
+    ).not.toThrow();
   });
 
   it('rejects invalid outcome with 400 and unknown session with 404 on simulate', async () => {
