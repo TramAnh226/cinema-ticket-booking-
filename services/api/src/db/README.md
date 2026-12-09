@@ -22,6 +22,7 @@ npm run seed --workspace=@cinema/api
 ```
 
 - Migration: `migrations/202612080001_create_movie_catalog.js`.
+- Migration tìm kiếm: `migrations/202612080002_add_movie_search_indexes.js` (GIN trigram trên tên phim/tên gốc đã chuẩn hóa, B-tree cho ngày, tên và phân loại tuổi). PostgreSQL cần extension `pg_trgm` trong schema `public`; nếu tài khoản migration không có quyền tạo extension, quản trị DB cần cài đặt trước.
 - Seed: `seeds/020_catalog.js`.
 - Fixture: `fixtures/catalog.seed.json` (chứa 15 phim, 18 thể loại, 45 liên kết trên DB catalog mới).
 
@@ -53,7 +54,7 @@ Thời lượng lấy từ `movies.duration_minutes`; rạp, phòng, giờ chi�
 npm test --workspace=@cinema/api
 ```
 
-Bộ integration gồm 17 test Vitest + Supertest, sử dụng PostgreSQL 17 riêng. Biến `CATALOG_TEST_DATABASE_URL` phải trỏ tới DB kiểm thử có tên kết thúc `_test`. Test tạo/dọn schema ngẫu nhiên, chỉ chạy các migration auth và catalog cần thiết; không chạy trên DB phát triển hoặc production.
+Bộ integration gồm 19 test Vitest + Supertest, sử dụng PostgreSQL 17 riêng. Biến `CATALOG_TEST_DATABASE_URL` phải trỏ tới DB kiểm thử có tên kết thúc `_test`. Test tạo/dọn schema ngẫu nhiên, chỉ chạy các migration auth, catalog và tìm kiếm cần thiết; không chạy trên DB phát triển hoặc production.
 
 Ví dụ PowerShell với PostgreSQL test đang chạy tại cổng 55432 (thay mật khẩu bằng mật khẩu của container test):
 
@@ -63,6 +64,6 @@ npm run test:catalog:db --workspace=@cinema/api
 npm run test:coverage:db --workspace=@cinema/api
 ```
 
-Bộ test kiểm tra seed chạy lại, constraint, rollback, CRUD, phân trang, DATE/timezone, RBAC và lỗi HTTP. Kiểm thử FK suất chiếu sử dụng bảng mô phỏng; migration và FK suất chiếu thực tế cần kiểm thử sau khi tích hợp module.
+Bộ test kiểm tra seed chạy lại, constraint, rollback, CRUD, tìm kiếm/lọc/gợi ý, phân trang, DATE/timezone, RBAC và lỗi HTTP. Kiểm thử FK suất chiếu sử dụng bảng mô phỏng; migration và FK suất chiếu thực tế cần kiểm thử sau khi tích hợp module.
 
-`npm test` không chạy suite PostgreSQL. CI cần cấp PostgreSQL test riêng, thiết lập biến môi trường trên và chạy `test:catalog:db` (hoặc `test:coverage:db` để đo coverage chung API). Không dùng database chung.
+Trên mỗi PR vào `main`, CI tự khởi động PostgreSQL 17 riêng, đặt `CATALOG_TEST_DATABASE_URL` và chạy `test:catalog:db`. Khi chạy local, dùng URL database test riêng và lệnh ở trên. Dùng `test:coverage:db` để đo coverage chung của API.

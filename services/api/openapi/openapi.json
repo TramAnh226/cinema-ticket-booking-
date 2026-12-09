@@ -208,6 +208,57 @@
           "totalPages"
         ]
       },
+      "CatalogMovieSuggestion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "coming_soon",
+              "now_showing",
+              "ended"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "originalTitle",
+          "slug",
+          "releaseDate",
+          "posterUrl",
+          "status"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -737,7 +788,7 @@
     "/api/v1/movies": {
       "get": {
         "operationId": "listMovies",
-        "summary": "Danh sách phim; mặc định không gồm phim ngừng chiếu",
+        "summary": "Tìm và lọc phim có phân trang; mặc định không gồm phim ngừng chiếu",
         "tags": [
           "Catalog"
         ],
@@ -776,6 +827,54 @@
             },
             "required": false,
             "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "genreId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "P",
+                "K",
+                "T13",
+                "T16",
+                "T18"
+              ]
+            },
+            "required": false,
+            "name": "ageRating",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "release_desc",
+                "release_asc",
+                "title_asc",
+                "title_desc"
+              ]
+            },
+            "required": false,
+            "name": "sort",
             "in": "query"
           }
         ],
@@ -999,6 +1098,109 @@
           },
           "500": {
             "description": "Lỗi hệ thống, không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/movies/suggest": {
+      "get": {
+        "operationId": "suggestMovies",
+        "summary": "Gợi ý tên phim theo từ khóa, tối đa 10 kết quả",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "coming_soon",
+                "now_showing",
+                "ended",
+                "all"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "genreId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "P",
+                "K",
+                "T13",
+                "T16",
+                "T18"
+              ]
+            },
+            "required": false,
+            "name": "ageRating",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            },
+            "required": true,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 8
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CatalogMovieSuggestion"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
           }
         }
       }

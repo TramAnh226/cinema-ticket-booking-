@@ -4,6 +4,7 @@ import {
   catalogSlugParamsSchema,
   genreListQuerySchema,
   movieListQuerySchema,
+  movieSuggestQuerySchema,
   createGenreSchema,
   updateGenreSchema,
   createMovieSchema,
@@ -20,6 +21,7 @@ export function createCatalogRouter(model = createCatalogModel()) {
   router.get('/genres', validateQuery(genreListQuerySchema), controller.listGenres);
   router.get('/genres/:id', validateParams(catalogIdParamsSchema), controller.getGenre);
   router.get('/movies', validateQuery(movieListQuerySchema), controller.listMovies);
+  router.get('/movies/suggest', validateQuery(movieSuggestQuerySchema), controller.suggestMovies);
   router.get(
     '/movies/by-slug/:slug',
     validateParams(catalogSlugParamsSchema),
