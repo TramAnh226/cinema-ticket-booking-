@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.js",
     "./constants": "./src/constants.js",
+    "./env": "./src/env.js",
     "./formatters": "./src/formatters.js",
     "./seat-rules": "./src/seat-rules.js",
     "./schemas": "./src/schemas/index.js"

@@ -1,6 +1,7 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { loadEnv } from '../src/config/env.js';
 
 describe('@cinema/api base app', () => {
   const app = createApp();
@@ -47,5 +48,35 @@ describe('@cinema/api base app', () => {
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
     expect(res.body.stack).toBeUndefined();
+  });
+
+  it('enforces real secrets & DB URL in production while keeping dev/test defaults', () => {
+    const devEnv = loadEnv({ NODE_ENV: 'development' });
+    expect(devEnv.JWT_ACCESS_SECRET).toContain('dev_jwt_access_secret');
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
+      expect(() =>
+        loadEnv({
+          NODE_ENV: 'production',
+          CORE_DATABASE_URL: 'postgresql://core_user:core_dev_pass@localhost:5432/cinema_core',
+          JWT_ACCESS_SECRET: 'prod_jwt_access_secret_at_least_32_bytes_long_98765',
+          PAYMENT_API_KEY: 'prod_payment_api_key_at_least_32_chars_long_98765',
+          PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
+        }),
+      ).toThrow(/Insecure production environment/);
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    const prodEnv = loadEnv({
+      NODE_ENV: 'production',
+      CORE_DATABASE_URL: 'postgresql://prod_core:strong_pw@db:5432/cinema_core',
+      JWT_ACCESS_SECRET: 'prod_jwt_access_secret_at_least_32_bytes_long_98765',
+      PAYMENT_API_KEY: 'prod_payment_api_key_at_least_32_chars_long_98765',
+      PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
+    });
+    expect(prodEnv.NODE_ENV).toBe('production');
   });
 });
