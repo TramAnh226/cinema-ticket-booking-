@@ -11,6 +11,23 @@ jobs:
     name: Lint, Tests, OpenAPI & Audit
     runs-on: ubuntu-latest
 
+    env:
+      CORE_TEST_DATABASE_URL: postgresql://postgres:catalog_ci_test@127.0.0.1:55432/cinema_core_test
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: cinema_core_test
+          POSTGRES_PASSWORD: catalog_ci_test
+        ports:
+          - "55432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cinema_core_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -42,6 +59,12 @@ jobs:
           JWT_ACCESS_SECRET: ci_test_jwt_access_secret_must_be_32_bytes_minimum
           PAYMENT_API_KEY: ci_test_payment_api_key_at_least_32_characters
           PAYMENT_WEBHOOK_SECRET: ci_test_webhook_secret_at_least_32_characters
+
+      - name: Run Catalog PostgreSQL Integration Tests
+        run: npm run test:catalog:db --workspace=@cinema/api
+        env:
+          NODE_ENV: test
+          CATALOG_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
 
       - name: Build Front-end SPA
         run: npm run build
