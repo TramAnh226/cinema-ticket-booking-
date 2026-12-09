@@ -35,7 +35,7 @@ export function buildCorsMiddleware() {
 
 export const globalRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 120,
+  max: env.NODE_ENV === 'test' ? 1000 : 120,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: {
