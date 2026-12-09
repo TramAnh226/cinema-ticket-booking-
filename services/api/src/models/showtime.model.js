@@ -51,8 +51,8 @@ export function createShowtimeModel(connection = db) {
           [date, startTime],
         )
         .whereRaw(
-          `st.starts_at < ((?::date + (? * INTERVAL '1 day')) + ?::time) AT TIME ZONE '${TIME_ZONE}'`,
-          [date, endDayOffset, endTime],
+        `st.starts_at < ((?::date + ?::int) + ?::time) AT TIME ZONE '${TIME_ZONE}'`,
+        [date, endDayOffset, endTime],
         );
 
       if (cinemaId) {
