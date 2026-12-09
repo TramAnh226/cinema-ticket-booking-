@@ -16,7 +16,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:17
         env:
           POSTGRES_DB: cinema_core_test
           POSTGRES_PASSWORD: catalog_ci_test
