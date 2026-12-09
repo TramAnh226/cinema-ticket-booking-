@@ -141,6 +141,7 @@ test('returns showtimes within the requested Vietnam calendar date', async () =>
   const returnedIds = response.body.data.map((item) => item.id);
   const allIds = await db('showtimes')
     .where('starts_at', '<', '2026-12-21T00:00:00+07:00')
+    .orderBy('starts_at', 'asc')
     .pluck('id');
 
   assert.deepEqual(returnedIds, allIds);
