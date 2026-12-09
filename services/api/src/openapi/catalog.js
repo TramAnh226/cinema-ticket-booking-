@@ -1,0 +1,134 @@
+import { z } from 'zod';
+import {
+  catalogIdParamsSchema,
+  catalogSlugParamsSchema,
+  genreListQuerySchema,
+  movieListQuerySchema,
+  genreResponseSchema,
+  movieResponseSchema,
+  catalogPaginationSchema,
+  createGenreSchema,
+  updateGenreSchema,
+  createMovieSchema,
+  updateMovieSchema,
+} from '@cinema/shared';
+
+export function registerCatalogPaths(registry) {
+  const genre = registry.register('CatalogGenre', genreResponseSchema);
+  const movie = registry.register('CatalogMovie', movieResponseSchema);
+  const pagination = registry.register('CatalogPagination', catalogPaginationSchema);
+  const paths = [
+    [
+      '/genres',
+      'listGenres',
+      'Danh sách thể loại có phân trang',
+      { query: genreListQuerySchema },
+      z.object({ data: z.array(genre), pagination }),
+      false,
+    ],
+    [
+      '/genres/{id}',
+      'getGenre',
+      'Chi tiết thể loại theo ID',
+      { params: catalogIdParamsSchema },
+      z.object({ data: genre }),
+      true,
+    ],
+    [
+      '/movies',
+      'listMovies',
+      'Danh sách phim; mặc định không gồm phim ngừng chiếu',
+      { query: movieListQuerySchema },
+      z.object({ data: z.array(movie), pagination }),
+      false,
+    ],
+    [
+      '/movies/{id}',
+      'getMovie',
+      'Chi tiết phim theo ID, gồm các thể loại',
+      { params: catalogIdParamsSchema },
+      z.object({ data: movie }),
+      true,
+    ],
+    [
+      '/movies/by-slug/{slug}',
+      'getMovieBySlug',
+      'Chi tiết phim theo slug cho trang phim và SSR',
+      { params: catalogSlugParamsSchema },
+      z.object({ data: movie }),
+      true,
+    ],
+  ];
+  for (const [path, operationId, summary, request, schema, hasNotFound] of paths) {
+    registry.registerPath({
+      method: 'get',
+      path: `/api/v1${path}`,
+      operationId,
+      summary,
+      tags: ['Catalog'],
+      security: [],
+      request,
+      responses: {
+        200: { description: 'Thành công', content: { 'application/json': { schema } } },
+        400: { description: 'Tham số không hợp lệ' },
+        ...(hasNotFound ? { 404: { description: 'Không tìm thấy tài nguyên' } } : {}),
+        429: { description: 'Vượt giới hạn yêu cầu' },
+        500: { description: 'Lỗi hệ thống; không trả chi tiết SQL' },
+      },
+    });
+  }
+  for (const [resource, label, responseSchema, createSchema, updateSchema] of [
+    ['genres', 'thể loại', genre, createGenreSchema, updateGenreSchema],
+    ['movies', 'phim', movie, createMovieSchema, updateMovieSchema],
+  ]) {
+    for (const method of ['post', 'patch', 'delete']) {
+      const isCreate = method === 'post';
+      const isDelete = method === 'delete';
+      const request = {
+        ...(!isCreate ? { params: catalogIdParamsSchema } : {}),
+        ...(!isDelete
+          ? {
+              body: {
+                required: true,
+                content: { 'application/json': { schema: isCreate ? createSchema : updateSchema } },
+              },
+            }
+          : {}),
+      };
+      registry.registerPath({
+        method,
+        path: `/api/v1/${resource}${isCreate ? '' : '/{id}'}`,
+        operationId: `${method}${resource === 'movies' ? 'Movie' : 'Genre'}`,
+        tags: ['Catalog'],
+        security: [{ bearerAuth: [] }],
+        summary: `${isCreate ? 'Tạo' : isDelete ? 'Xóa' : 'Cập nhật'} ${label} — chỉ Admin`,
+        request,
+        responses: {
+          [isCreate ? 201 : isDelete ? 204 : 200]: {
+            description: 'Thành công',
+            ...(isCreate
+              ? {
+                  headers: {
+                    Location: {
+                      description: 'Đường dẫn tài nguyên vừa tạo',
+                      schema: { type: 'string' },
+                    },
+                  },
+                }
+              : {}),
+            ...(!isDelete
+              ? { content: { 'application/json': { schema: z.object({ data: responseSchema }) } } }
+              : {}),
+          },
+          400: { description: 'Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại' },
+          401: { description: 'Chưa xác thực hoặc token không hợp lệ' },
+          403: { description: 'Chỉ Admin được thay đổi danh mục' },
+          ...(!isCreate ? { 404: { description: 'Không tìm thấy tài nguyên' } } : {}),
+          409: { description: 'Slug trùng hoặc tài nguyên đang được tham chiếu' },
+          429: { description: 'Vượt giới hạn yêu cầu' },
+          500: { description: 'Lỗi hệ thống, không trả chi tiết SQL' },
+        },
+      });
+    }
+  }
+}
