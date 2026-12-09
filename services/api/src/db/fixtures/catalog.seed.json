@@ -1,0 +1,513 @@
+{
+  "dataset": "CineVN curated demo catalog",
+  "collected_on": "2026-12-08",
+  "notes": [
+    "Movie metadata selected from cinema/distributor listings; trailers are direct YouTube links identified from published listings, not playback tested.",
+    "Poster files are original local title cards for demo; not official film poster art.",
+    "Statuses are CineVN demo programming. Vietnamese theatrical release dates are preserved.",
+    "Genres remain an independent master-data dictionary."
+  ],
+  "genres": [
+    {
+      "slug": "action",
+      "name": "Hành động"
+    },
+    {
+      "slug": "adventure",
+      "name": "Phiêu lưu"
+    },
+    {
+      "slug": "animation",
+      "name": "Hoạt hình"
+    },
+    {
+      "slug": "biography",
+      "name": "Tiểu sử"
+    },
+    {
+      "slug": "comedy",
+      "name": "Hài"
+    },
+    {
+      "slug": "crime",
+      "name": "Tội phạm"
+    },
+    {
+      "slug": "drama",
+      "name": "Chính kịch"
+    },
+    {
+      "slug": "family",
+      "name": "Gia đình"
+    },
+    {
+      "slug": "fantasy",
+      "name": "Giả tưởng"
+    },
+    {
+      "slug": "history",
+      "name": "Lịch sử"
+    },
+    {
+      "slug": "horror",
+      "name": "Kinh dị"
+    },
+    {
+      "slug": "musical",
+      "name": "Nhạc kịch"
+    },
+    {
+      "slug": "mystery",
+      "name": "Bí ẩn"
+    },
+    {
+      "slug": "romance",
+      "name": "Tình cảm"
+    },
+    {
+      "slug": "sci-fi",
+      "name": "Khoa học viễn tưởng"
+    },
+    {
+      "slug": "superhero",
+      "name": "Siêu anh hùng"
+    },
+    {
+      "slug": "thriller",
+      "name": "Giật gân"
+    },
+    {
+      "slug": "war",
+      "name": "Chiến tranh"
+    }
+  ],
+  "movies": [
+    {
+      "title": "Bắt Cá Ba Tay",
+      "original_title": "Bắt Cá Ba Tay",
+      "slug": "bat-ca-ba-tay-2026",
+      "description": "Một cô gái bất ngờ được ba người yêu cũ theo đuổi cùng lúc, khiến cuộc sống tình cảm của cô trở nên rối ren.",
+      "duration_minutes": 119,
+      "director": "Như Trang",
+      "cast": "Thúy Ngân, Steven Nguyễn, Ngô Kiến Huy, Otis",
+      "country": "Việt Nam",
+      "language": "vi",
+      "age_rating": "T16",
+      "release_date": "2026-12-04",
+      "poster_url": "/images/movies/bat-ca-ba-tay-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=-DEwavDKr8w",
+      "status": "now_showing",
+      "genres": [
+        "romance",
+        "comedy"
+      ],
+      "source_urls": [
+        "https://www.metiz.vn/phim/bat-ca-ba-tay-t16.html",
+        "https://moveek.com/phim/bat-ca-ba-tay/",
+        "https://www.youtube.com/watch?v=-DEwavDKr8w"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Con Mắt Thứ Ba",
+      "original_title": "Con Mắt Thứ Ba",
+      "slug": "con-mat-thu-ba-2026",
+      "description": "Những câu chuyện tâm linh của một người dẫn podcast vô tình có liên hệ với hành vi của một kẻ sát nhân.",
+      "duration_minutes": 124,
+      "director": "Hàm Trần",
+      "cast": "Đoàn Minh Anh, Quang Tuấn, Ba Tây, Loube Nguyễn, Trần Nghĩa, Cao Thùy Linh, Gia Tuệ",
+      "country": "Việt Nam",
+      "language": "vi",
+      "age_rating": "T18",
+      "release_date": "2026-12-04",
+      "poster_url": "/images/movies/con-mat-thu-ba-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=_BHUciHkp6M",
+      "status": "now_showing",
+      "genres": [
+        "horror"
+      ],
+      "source_urls": [
+        "https://www.metiz.vn/phim/con-mat-thu-ba-t18.html",
+        "https://www.bhdstar.vn/phim/soi-chi-do",
+        "https://www.youtube.com/watch?v=_BHUciHkp6M"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Trại Giam Hạnh Phúc",
+      "original_title": "Trại Giam Hạnh Phúc",
+      "slug": "trai-giam-hanh-phuc-2026",
+      "description": "Câu chuyện về tình người và sự thay đổi của những con người sống sau song sắt.",
+      "duration_minutes": 127,
+      "director": "Trung Lùn",
+      "cast": "Tuấn Trần, Ma Ran Đô, Lương Thế Thành, Sally Hồng Anh, Khuyến Dương",
+      "country": "Việt Nam",
+      "language": "vi",
+      "age_rating": "T16",
+      "release_date": "2026-11-20",
+      "poster_url": "/images/movies/trai-giam-hanh-phuc-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=gXfaBKCL9z4",
+      "status": "now_showing",
+      "genres": [
+        "comedy",
+        "family",
+        "drama"
+      ],
+      "source_urls": [
+        "https://www.galaxycine.vn/dat-ve/trai-giam-hanh-phuc/",
+        "https://www.bhdstar.vn/lich-chieu-rap?c=bhd-star-thao-dien&date=2026-12-08",
+        "https://hoinutrithuctphcm.vn/blogs/detail/2834",
+        "https://www.youtube.com/watch?v=gXfaBKCL9z4"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Phi Vụ Bông Tuyết Vàng",
+      "original_title": "Phi Vụ Bông Tuyết Vàng",
+      "slug": "phi-vu-bong-tuyet-vang-2026",
+      "description": "Một buổi đấu giá trên du thuyền trở nên hỗn loạn khi một nhóm cướp nhắm tới báu vật bông tuyết vàng.",
+      "duration_minutes": 85,
+      "director": "Dương Khắc Linh, Phạm Hồ Sơn",
+      "cast": "Steven Nguyễn, Vân Trang, Peter Phạm, Kim Xuân, Đình Khang",
+      "country": "Việt Nam",
+      "language": "vi",
+      "age_rating": "T16",
+      "release_date": "2026-12-11",
+      "poster_url": "/images/movies/phi-vu-bong-tuyet-vang-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=I0cy_O-ltIo",
+      "status": "coming_soon",
+      "genres": [
+        "action",
+        "comedy"
+      ],
+      "source_urls": [
+        "https://www.metiz.vn/phim/phi-vu-bong-tuyet-vang-t16.html",
+        "https://vnpay.vn/ve-xem-phim/phi-vu-bong-tuyet-vang-t16-79927",
+        "https://www.youtube.com/watch?v=I0cy_O-ltIo"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Dune: Phần Hai",
+      "original_title": "Dune: Part Two",
+      "slug": "dune-phan-hai",
+      "description": "Paul Atreides tiếp tục hành trình trên hành tinh sa mạc Arrakis cùng người Fremen, đối mặt với những lựa chọn có thể thay đổi tương lai của cả đế chế.",
+      "duration_minutes": 166,
+      "director": "Denis Villeneuve",
+      "cast": "Timothée Chalamet, Zendaya, Rebecca Ferguson, Javier Bardem, Austin Butler",
+      "country": "Mỹ, Canada",
+      "language": "en",
+      "age_rating": "T16",
+      "release_date": "2024-03-01",
+      "poster_url": "/images/movies/dune-phan-hai.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=Way9Dexny3w",
+      "status": "now_showing",
+      "genres": [
+        "sci-fi",
+        "adventure",
+        "action"
+      ],
+      "source_urls": [
+        "https://moveek.com/phim/dune-2/",
+        "https://www.galaxycine.vn/dat-ve/dune-2/",
+        "https://www.legendary.com/film/dune-part-two/",
+        "https://www.youtube.com/watch?v=Way9Dexny3w"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Những mảnh ghép cảm xúc 2",
+      "original_title": "Inside Out 2",
+      "slug": "nhung-manh-ghep-cam-xuc-2",
+      "description": "Riley bước vào tuổi thiếu niên, khiến thế giới cảm xúc trong tâm trí cô bé trở nên phức tạp hơn khi những cảm xúc mới xuất hiện.",
+      "duration_minutes": 96,
+      "director": "Kelsey Mann",
+      "cast": "Amy Poehler, Maya Hawke, Phyllis Smith, Lewis Black, Tony Hale",
+      "country": "Mỹ",
+      "language": "en",
+      "age_rating": "P",
+      "release_date": "2024-06-14",
+      "poster_url": "/images/movies/nhung-manh-ghep-cam-xuc-2.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=LEjhY15eCx0",
+      "status": "ended",
+      "genres": [
+        "animation",
+        "comedy",
+        "drama",
+        "family"
+      ],
+      "source_urls": [
+        "https://moveek.com/phim/inside-out-2/",
+        "https://movies.disney.com/inside-out-2",
+        "https://www.youtube.com/watch?v=LEjhY15eCx0"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Oppenheimer",
+      "original_title": "Oppenheimer",
+      "slug": "oppenheimer",
+      "description": "Bộ phim khắc họa hành trình của nhà vật lý J. Robert Oppenheimer trong quá trình phát triển bom nguyên tử và những hệ quả mà ông đối diện.",
+      "duration_minutes": 180,
+      "director": "Christopher Nolan",
+      "cast": "Cillian Murphy, Emily Blunt, Matt Damon, Robert Downey Jr.",
+      "country": "Mỹ, Anh",
+      "language": "en",
+      "age_rating": "T18",
+      "release_date": "2023-08-11",
+      "poster_url": "/images/movies/oppenheimer.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=bK6ldnjE3Y0",
+      "status": "ended",
+      "genres": [
+        "history",
+        "biography",
+        "drama"
+      ],
+      "source_urls": [
+        "https://moveek.com/phim/oppenheimer/",
+        "https://www.universalpicturesathome.com/movies/oppenheimer",
+        "https://www.youtube.com/watch?v=bK6ldnjE3Y0"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Ngày Con Còn Mẹ",
+      "original_title": "Ngày Con Còn Mẹ",
+      "slug": "ngay-con-con-me-2026",
+      "description": "Mây từng tin rằng mẹ chỉ yêu thương anh trai. Một biến cố khiến cô hiểu lại những hy sinh của mẹ và tìm cách hàn gắn tình thân.",
+      "duration_minutes": 113,
+      "director": "Vũ Ngọc Đãng",
+      "cast": "Hồng Đào, Phương Anh Đào, Ma Ran Đô, Nguyên Thảo, Huy Anh",
+      "country": "Việt Nam",
+      "language": "vi",
+      "age_rating": "T16",
+      "release_date": "2026-11-11",
+      "poster_url": "/images/movies/ngay-con-con-me-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=gihuep9BNSg",
+      "status": "now_showing",
+      "genres": [
+        "drama",
+        "family"
+      ],
+      "source_urls": [
+        "https://www.metiz.vn/phim/ngay-con-con-me-t16.html",
+        "https://vinhcine.vn/film/ngay-con-con-me",
+        "https://www.momo.vn/cinema/ngay-con-con-me-25093",
+        "https://www.youtube.com/watch?v=gihuep9BNSg"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Wildwood: Lời Tiên Tri Của Khu Rừng",
+      "original_title": "Wildwood",
+      "slug": "wildwood-2026",
+      "description": "Prue cùng bạn bước vào khu rừng bí ẩn để cứu em trai, phát hiện một thế giới đang đứng trước xung đột.",
+      "duration_minutes": 130,
+      "director": "Travis Knight",
+      "cast": "Peyton Elizabeth Lee, Jacob Tremblay, Carey Mulligan, Mahershala Ali, Angela Bassett",
+      "country": "Hoa Kỳ",
+      "language": "en",
+      "age_rating": "T13",
+      "release_date": "2026-12-04",
+      "poster_url": "/images/movies/wildwood-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=bJQGtSeLPII",
+      "status": "now_showing",
+      "genres": [
+        "animation",
+        "adventure",
+        "fantasy"
+      ],
+      "source_urls": [
+        "https://www.metiz.vn/phim/wildwood-loi-tien-tri-cua-khu-rung-t13.html",
+        "https://www.megagscinemas.vn/phim/wildwood-loi-tien-tri-cua-khu-rung/",
+        "https://vnpay.vn/ve-xem-phim/wildwood-loi-tien-tri-cua-khu-rung-80316",
+        "https://www.youtube.com/watch?v=bJQGtSeLPII"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Người Một Nhà",
+      "original_title": "Portrait of a Family",
+      "slug": "nguoi-mot-nha-2026",
+      "description": "Sự xuất hiện của con gái riêng khiến cuộc hôn nhân của Jung-gu và Nam-mi rạn nứt. Jung-gu phải bảo vệ con khi cô bé vướng vào một vụ án ở trường.",
+      "duration_minutes": 110,
+      "director": "Lee Ji-won",
+      "cast": "Ryu Seung-ryong, Ha Ji-won, Kim Si-a, Kim Hae-sook, Kim Sun-young",
+      "country": "Hàn Quốc",
+      "language": "ko",
+      "age_rating": "T16",
+      "release_date": "2026-12-11",
+      "poster_url": "/images/movies/nguoi-mot-nha-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=TPcK1h1hYEc",
+      "status": "coming_soon",
+      "genres": [
+        "drama",
+        "crime",
+        "family"
+      ],
+      "source_urls": [
+        "https://www.metiz.vn/phim/nguoi-mot-nha-t16.html",
+        "https://vnpay.vn/ve-xem-phim/nguoi-mot-nha-t16-79925",
+        "https://www.bhdstar.vn/phim/nguoi-mot-nha",
+        "https://www.youtube.com/watch?v=TPcK1h1hYEc"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Khởi Nguyên Giáng Sinh",
+      "original_title": "Zero A.D.: The Birth of Christ",
+      "slug": "khoi-nguyen-giang-sinh-2026",
+      "description": "Mary và Joseph tìm cách bảo vệ đứa trẻ trước mối đe dọa từ vua Herod.",
+      "duration_minutes": 115,
+      "director": "Alejandro Monteverde",
+      "cast": "Deva Cassel, Sam Worthington, Gael García Bernal, Ben Mendelsohn, Jim Caviezel",
+      "country": "Hoa Kỳ",
+      "language": "en",
+      "age_rating": "T16",
+      "release_date": "2026-12-11",
+      "poster_url": "/images/movies/khoi-nguyen-giang-sinh-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=Z-FoNyOc0dU",
+      "status": "coming_soon",
+      "genres": [
+        "drama",
+        "history",
+        "thriller"
+      ],
+      "source_urls": [
+        "https://www.galaxycine.vn/dat-ve/zero-ad-the-birth-of-christ/",
+        "https://www.bhdstar.vn/phim/zero-a-d-the-birth-of-christ",
+        "https://www.metiz.vn/phim/khoi-nguyen-giang-sinh.html",
+        "https://www.youtube.com/watch?v=Z-FoNyOc0dU"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Dune: Phần Ba",
+      "original_title": "Dune: Part Three",
+      "slug": "dune-phan-ba-2026",
+      "description": "Paul Atreides đối mặt với hệ quả từ quyền lực của mình và những xung đột đe dọa tương lai đế chế.",
+      "duration_minutes": 150,
+      "director": "Denis Villeneuve",
+      "cast": "Timothée Chalamet, Zendaya, Jason Momoa, Florence Pugh, Rebecca Ferguson, Anya Taylor-Joy, Robert Pattinson, Javier Bardem",
+      "country": "Hoa Kỳ",
+      "language": "en",
+      "age_rating": "T16",
+      "release_date": "2026-12-18",
+      "poster_url": "/images/movies/dune-phan-ba-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=uJqaGLmZpGo",
+      "status": "coming_soon",
+      "genres": [
+        "sci-fi",
+        "adventure",
+        "drama"
+      ],
+      "source_urls": [
+        "https://www.venuscinema.vn/phim/dune-hanh-tinh-cat-phan-ba",
+        "https://www.bhdstar.vn/phim/dune-part-three-hanh-tinh-cat-phan-ba",
+        "https://www.dunemovie.com/trailer/",
+        "https://www.youtube.com/watch?v=uJqaGLmZpGo"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Nhà Ba Tôi Một Phòng",
+      "original_title": "A Room Called Home",
+      "slug": "nha-ba-toi-mot-phong-2026",
+      "description": "Một người cha và cô con gái trẻ sống chung trong căn nhà nhỏ, đối mặt với những khác biệt giữa hai thế hệ.",
+      "duration_minutes": 126,
+      "director": "Trường Giang",
+      "cast": "Trường Giang, Anh Tú Atus, Lê Khánh, Đoàn Minh Anh",
+      "country": "Việt Nam",
+      "language": "vi",
+      "age_rating": "K",
+      "release_date": "2026-02-17",
+      "poster_url": "/images/movies/nha-ba-toi-mot-phong-2026.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=gCmV2d_82CU",
+      "status": "ended",
+      "genres": [
+        "drama",
+        "family",
+        "comedy"
+      ],
+      "source_urls": [
+        "https://vnpay.vn/ve-xem-phim/nha-ba-toi-mot-phong-k-40918",
+        "https://www.youtube.com/watch?v=gCmV2d_82CU"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Mickey 17",
+      "original_title": "Mickey 17",
+      "slug": "mickey-17",
+      "description": "Mickey tham gia một nhiệm vụ ngoài Trái Đất với vai trò người có thể được tái tạo sau khi chết; sự xuất hiện của hai bản thể khiến cuộc sống của anh đảo lộn.",
+      "duration_minutes": 137,
+      "director": "Bong Joon-ho",
+      "cast": "Robert Pattinson, Steven Yeun, Naomi Ackie, Toni Collette, Mark Ruffalo",
+      "country": "Hoa Kỳ",
+      "language": "en",
+      "age_rating": "T18",
+      "release_date": "2025-03-14",
+      "poster_url": "/images/movies/mickey-17.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=osYpGSz_0i4",
+      "status": "ended",
+      "genres": [
+        "sci-fi",
+        "adventure",
+        "drama",
+        "comedy",
+        "action"
+      ],
+      "source_urls": [
+        "https://moveek.com/phim/mickey-17/",
+        "https://www.mickey17movie.com/",
+        "https://www.youtube.com/watch?v=osYpGSz_0i4"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    },
+    {
+      "title": "Một Bộ Phim Minecraft",
+      "original_title": "A Minecraft Movie",
+      "slug": "a-minecraft-movie",
+      "description": "Một nhóm người lạc vào thế giới hình khối kỳ lạ và phải học cách sinh tồn, sáng tạo để tìm đường trở về.",
+      "duration_minutes": 101,
+      "director": "Jared Hess",
+      "cast": "Jack Black, Jason Momoa, Emma Myers, Danielle Brooks",
+      "country": "Hoa Kỳ, Thụy Điển",
+      "language": "en",
+      "age_rating": "K",
+      "release_date": "2025-04-04",
+      "poster_url": "/images/movies/a-minecraft-movie.svg",
+      "trailer_url": "https://www.youtube.com/watch?v=wJO_vIDZn-I",
+      "status": "ended",
+      "genres": [
+        "adventure",
+        "family",
+        "comedy",
+        "action",
+        "fantasy"
+      ],
+      "source_urls": [
+        "https://moveek.com/phim/minecraft/",
+        "https://www.galaxycine.vn/dat-ve/a-minecraft-movie/",
+        "https://www.bhdstar.vn/phim/a-minecraft-movie-mot-bo-phim-minecraft/",
+        "https://www.youtube.com/watch?v=wJO_vIDZn-I"
+      ],
+      "poster_kind": "original_demo_title_card_not_official_poster",
+      "status_basis": "CineVN fictional demo programme, 2026-12-08; release_date is original Vietnamese theatrical date"
+    }
+  ]
+}
