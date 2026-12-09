@@ -208,6 +208,98 @@
           "totalPages"
         ]
       },
+      "MasterDataCinema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "address",
+          "city",
+          "phone",
+          "isActive"
+        ]
+      },
+      "MasterDataScreen": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cinemaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "cinemaId",
+          "name",
+          "isActive"
+        ]
+      },
+      "MasterDataPagination": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "pageSize": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -1334,6 +1426,771 @@
           },
           "404": {
             "description": "Không tìm thấy tài nguyên"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/cinemas": {
+      "get": {
+        "operationId": "listCinemas",
+        "summary": "Danh sách cụm rạp có phân trang và lọc theo thành phố/trạng thái",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "required": false,
+            "name": "city",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "required": false,
+            "name": "isActive",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MasterDataCinema"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/MasterDataPagination"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postCinema",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Tạo cụm rạp — chỉ Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "slug",
+                  "address",
+                  "city"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "headers": {
+              "Location": {
+                "description": "Đường dẫn tài nguyên vừa tạo",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MasterDataCinema"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi dữ liệu gốc"
+          },
+          "409": {
+            "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/cinemas/{id}": {
+      "get": {
+        "operationId": "getCinema",
+        "summary": "Chi tiết cụm rạp theo ID",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MasterDataCinema"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchCinema",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cập nhật cụm rạp — chỉ Admin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MasterDataCinema"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi dữ liệu gốc"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "409": {
+            "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteCinema",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Xóa cụm rạp — chỉ Admin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi dữ liệu gốc"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "409": {
+            "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/screens": {
+      "get": {
+        "operationId": "listScreens",
+        "summary": "Danh sách phòng chiếu có phân trang và lọc theo cụm rạp/trạng thái",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "cinemaId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "required": false,
+            "name": "isActive",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MasterDataScreen"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/MasterDataPagination"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postScreen",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Tạo phòng chiếu — chỉ Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cinemaId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "cinemaId",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "headers": {
+              "Location": {
+                "description": "Đường dẫn tài nguyên vừa tạo",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MasterDataScreen"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi dữ liệu gốc"
+          },
+          "409": {
+            "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/screens/{id}": {
+      "get": {
+        "operationId": "getScreen",
+        "summary": "Chi tiết phòng chiếu theo ID",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MasterDataScreen"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchScreen",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cập nhật phòng chiếu — chỉ Admin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MasterDataScreen"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi dữ liệu gốc"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "409": {
+            "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteScreen",
+        "tags": [
+          "MasterData"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Xóa phòng chiếu — chỉ Admin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi dữ liệu gốc"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "409": {
+            "description": "Dữ liệu trùng hoặc đang được tham chiếu"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
