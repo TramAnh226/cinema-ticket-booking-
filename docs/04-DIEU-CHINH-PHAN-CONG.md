@@ -31,16 +31,31 @@ Cả nhóm dùng một bộ quy ước API thống nhất, bám slide tuần 7, 
 | Response thành công | Một tài nguyên hoặc danh sách không phân trang: `{ data }`. Danh sách phân trang: `{ data, pagination }` gồm `page`, `pageSize` (≤ 100), `total`, `totalPages`. |
 | Response lỗi | Giữ `{ error: { code, message, details?, requestId } }`; lỗi validation trả `details.fieldErrors` để frontend hiển thị dưới từng ô nhập. |
 | HTTP status | 400: JSON sai cú pháp, params/query không hợp lệ. 422: body đọc được nhưng sai schema hoặc vi phạm quy tắc dữ liệu. 409: xung đột trạng thái. POST tạo tài nguyên: 201 + `Location`. DELETE thành công: 204, không body. Rate limit: 429 + `Retry-After`. |
-| `Idempotency-Key` | Áp dụng cho giữ ghế, tạo booking, tạo phiên thanh toán. Mỗi thao tác mới dùng một UUID, retry dùng lại key cũ. Thiếu key ở route bắt buộc: 400. Cùng key, cùng body: trả lại status và response đã lưu. Cùng key, khác body: 422. Cùng key đang xử lý: 409. Lưu key 24 giờ, phân biệt theo chủ sở hữu và thao tác, kể cả Guest. |
-| Liên dịch vụ | Webhook và notification giữ hợp đồng riêng (object trực tiếp, không bọc `data`), dùng chung định dạng lỗi ở trên; webhook chống trùng bằng `eventId`. *Đề xuất, chờ xác nhận.* |
+| `Idempotency-Key` | Áp dụng cho giữ ghế, tạo booking, tạo phiên thanh toán. Mỗi thao tác mới dùng một UUID, retry dùng lại key cũ. Thiếu key ở route bắt buộc: 400. Cùng key, cùng body: trả lại status và response đã lưu. Cùng key, khác body: 422. Cùng key đang xử lý: 409. Lưu key 24 giờ, khoá = chủ sở hữu + thao tác API + key, kể cả Guest. TTL key 24 giờ độc lập với TTL giữ ghế 10 phút; retry không gia hạn hay khôi phục hold đã hết hạn. |
+| Liên dịch vụ | Webhook và notification giữ hợp đồng riêng (object trực tiếp, không bọc `data`), dùng chung định dạng lỗi ở trên; webhook chống trùng bằng `eventId`. *Đã thống nhất; ghi rõ các ngoại lệ trong OpenAPI.* |
 
-**Cần chốt trước hết 14/12:**
+**Đã thống nhất:**
 
-- [ ] Đề không bắt buộc Problem Details (RFC 9457) nên giữ định dạng lỗi hiện tại: xác nhận lại với đề.
-- [ ] Idempotency: Core API dùng một middleware chung cho giữ ghế và booking; `services/payment` tự triển khai theo cùng quy tắc.
-- [ ] Guest xác định chủ sở hữu của key bằng gì (guest session token hoặc email + key).
-- [ ] CORS bổ sung header `Idempotency-Key` nếu frontend gửi.
+- Hợp đồng liên dịch vụ (Auth, Payment, Webhook, Notification) giữ riêng, trả object trực tiếp, dùng chung định dạng lỗi; ghi rõ ngoại lệ trong OpenAPI.
+- Idempotency: Core API dùng một middleware chung cho giữ ghế và Booking; `services/payment` tự triển khai theo cùng quy tắc. Khoá là chủ sở hữu + thao tác API + key; TTL key 24 giờ độc lập với TTL giữ ghế.
+- Guest token: backend cấp qua endpoint riêng trước khi giữ ghế (`POST /api/v1/guest-sessions`, không cần xác thực, rate limit theo IP), TTL 30 phút. Frontend gửi qua header `X-Guest-Token` và giữ trong bộ nhớ, không dùng `localStorage`; backend chỉ lưu hash, không ghi log token gốc. Chỉ tạo hold mới khi token còn tối thiểu 10 phút, nếu không trả 401 `GUEST_TOKEN_EXPIRED` để frontend xin token mới.
+- Xác định chủ sở hữu: Customer dùng `userId` từ JWT, Guest dùng token; có cả hai thì JWT được ưu tiên; JWT không hợp lệ trả 401, không hạ thành Guest.
+- Mất hoặc hết hạn phiên (F5): thông báo cho khách và cho chọn lại ghế; hold cũ tự hết hạn theo TTL, không gia hạn.
+- Chống giữ ghế ảo: rate limit theo IP và chủ sở hữu khi cấp token và giữ ghế; tối đa 8 seatId mỗi lượt; TTL hold 10 phút; tối đa một hold còn hiệu lực cho mỗi chủ sở hữu.
+- Tra cứu vé của Guest sau thanh toán tách khỏi Guest token, dùng mã đặt chỗ và thông tin xác thực riêng.
+
+**Còn cần chốt trước hết 14/12:**
+
+- [ ] Anh Thư gửi bản nháp hợp đồng giữ ghế và Hold → Booking để cả nhóm ghim.
+- [ ] Guest đăng nhập giữa Checkout: chuyển chủ sở hữu hold sang `userId` trong một thao tác ở backend (đề xuất) hay nhả hold cũ rồi giữ lại.
+- [ ] Quy tắc một hold mỗi chủ sở hữu khi đổi suất chiếu hoặc chọn lại ghế: trả 409 để frontend nhả trước (đề xuất) hay tự nhả hold cũ.
+- [ ] Trọng Hiếu: cách lưu chủ sở hữu hold trong migration; Booking nhận `holdId` và kiểm tra quyền sở hữu, hạn, suất chiếu, danh sách ghế; `Idempotency-Key` cho `POST /bookings`; thông tin xác thực bổ sung, mã lỗi và che PII khi tra cứu vé; trạng thái booking và hàm cập nhật dùng chung.
+- [ ] Thảo Nguyên: idempotency của Payment (chủ sở hữu key ở service payment, retry trả lại đúng status ban đầu, khác body 422, đang xử lý 409); webhook, notification, `eventId`, nội dung mã QR.
+- [ ] Nguyên và Hiếu: chốt endpoint và tên trường payment (`bookingRef` hay `bookingId`, `sessionId`) rồi đối chiếu code đang có.
+- [ ] Trâm Anh: xác nhận cấu trúc response Auth hiện tại; chốt header, body, cơ chế ký webhook và notification với Nguyên.
+- [ ] CORS cho phép `Idempotency-Key` và `X-Guest-Token`.
 - [ ] Sửa `validateBody` trả 422 và `errorHandler` xử lý JSON sai cú pháp (trả 400, không để 500).
+- [ ] Xác nhận với đề là không bắt buộc Problem Details (RFC 9457).
 
 ## 2. Lịch trình tổng thể mới
 
@@ -83,6 +98,8 @@ PR: `feat/tramanh-webhook-ed25519-users`, `test/tramanh-security-audit`, `docs/t
 
 *Theo Quy ước API chung (chốt 14/12):* phụ trách middleware dùng chung (`validateBody` trả 422, `errorHandler` xử lý JSON sai cú pháp trả 400, không để lọt 500), `apiClient`, CORS cho phép `Idempotency-Key`, middleware `Idempotency-Key` dùng chung trong Core API; webhook và notification dùng camelCase, 422 cho sai schema.
 
+*Bổ sung theo phương án Guest token:* cấp và xác thực Guest token (`X-Guest-Token`), middleware xác thực dùng chung nhận JWT hoặc Guest token. Làm phần chung (Guest token, idempotency, `errorHandler`) trong 13–15/12 để Anh Thư và Trọng Hiếu tích hợp sớm, webhook làm sau.
+
 ### Hoàng Nhi — PR Maintainer chính
 
 | Deadline | Công việc cần hoàn thành |
@@ -109,6 +126,8 @@ PR: `feat/anhthu-seat-hold-checkout`, `test/anhthu-seat-rtl-lighthouse`, `docs/a
 
 *Theo Quy ước API chung:* `POST /seat-holds` yêu cầu `Idempotency-Key`; response camelCase (`holdId`, `showtimeId`, `seatIds`, `expiresAt`); lỗi trả đúng 409/422/429.
 
+*Bổ sung theo phương án Guest token:* tích hợp middleware idempotency và Guest token vào API giữ/nhả ghế và frontend Checkout (gửi `X-Guest-Token` cho Guest); retry không gia hạn hold đã hết hạn.
+
 ### Trọng Hiếu — Đặt vé, Tra cứu và E2E
 
 | Deadline | Công việc cần hoàn thành |
@@ -121,6 +140,8 @@ PR: `feat/anhthu-seat-hold-checkout`, `test/anhthu-seat-rtl-lighthouse`, `docs/a
 PR: `feat/tronghieu-booking-lookup-cancel`, `test/tronghieu-unit-playwright-e2e`, `test/tronghieu-autocannon-loadtest`
 
 *Theo Quy ước API chung:* `POST /bookings` yêu cầu `Idempotency-Key` (kể cả Guest) và truyền key khi tạo phiên thanh toán; đổi response lịch chiếu và trạng thái ghế từ snake\_case sang camelCase; POST tạo tài nguyên trả 201 + `Location`.
+
+*Bổ sung theo phương án Guest token:* lưu chủ sở hữu hold (userId hoặc hash Guest token) trong migration và kiểm tra quyền sở hữu hold khi tạo Booking.
 
 ### Thảo Nguyên — SOA Services, Soát vé, SSR và Thống kê
 
