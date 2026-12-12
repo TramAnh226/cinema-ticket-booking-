@@ -57,6 +57,27 @@ Cả nhóm dùng một bộ quy ước API thống nhất, bám slide tuần 7, 
 - [ ] Sửa `validateBody` trả 422 và `errorHandler` xử lý JSON sai cú pháp (trả 400, không để 500).
 - [ ] Xác nhận với đề là không bắt buộc Problem Details (RFC 9457).
 
+### Đối chiếu với code trên `main` (13/12)
+
+Kết quả đọc code Tuần 1 trên `main`. Main chưa có migration và code cho seat-holds, bookings, webhook; phần của Hiếu và Nguyên chỉ đối chiếu được với khung hiện có.
+
+| Hạng mục | Hiện trạng trên main | Việc cần làm | Người |
+| :-- | :-- | :-- | :-- |
+| JSON sai cú pháp | `errorHandler` không nhận `entity.parse.failed`, đang trả 500 | Thêm nhánh trả 400 `MALFORMED_JSON` | Trâm Anh |
+| Validation body | `validateBody` trả 400; `details` đã là `fieldErrors` (zod `flatten()`) | Đổi `validateBody` sang 422; `validateParams` và `validateQuery` giữ 400 | Trâm Anh |
+| CORS | `allowedHeaders` thiếu `Idempotency-Key`, `X-Guest-Token`; chưa có `exposedHeaders` | Thêm hai header; expose `Location`, `Retry-After`, `x-request-id` | Trâm Anh |
+| Log | `redact` chưa ẩn `x-guest-token` | Thêm `req.headers["x-guest-token"]` | Trâm Anh |
+| Rate limit | Limiter toàn cục trả `TOO_MANY_REQUESTS`, limiter auth trả `RATE_LIMITED`, đều thiếu `requestId`; toàn cục 120 request mỗi phút mỗi IP | Thống nhất `RATE_LIMITED` qua `errorHandler`; cấu hình riêng cho môi trường test và load test (Playwright, autocannon) và cho endpoint polling ghế | Trâm Anh |
+| IP phía sau proxy | Chưa đặt `trust proxy` | Đặt trước khi deploy, nếu không rate limit theo IP sai | Trâm Anh, Hoàng Nhi |
+| Xác thực | `authenticate` bắt buộc JWT | Thêm middleware nhận JWT hoặc Guest token, và middleware bắt buộc cả hai cho `PUT /seat-holds/:id/owner` | Trâm Anh |
+| `apiClient` | Mọi 401 đều gọi refresh; chưa gắn `X-Guest-Token` | Gắn `X-Guest-Token`; không refresh khi gặp `GUEST_TOKEN_*`; giữ đúng `Idempotency-Key` khi retry | Trâm Anh |
+| Phân quyền theo rạp | `scopeToCinema` trả 404 khi sai rạp; `cinemaIds` nằm trong JWT nên đổi gán rạp có hiệu lực sau tối đa 15 phút | Ghi vào OpenAPI; Soát vé dùng đúng hành vi này | Thảo Nguyên, Trâm Anh |
+| Notification | Core gọi `POST /api/v1/notifications/send` bằng service token EdDSA 60 giây, body `{ template, to, data }`, timeout 5 giây, không retry; service mới là khung trả 202 | Thêm hàm gửi vé và gửi email hủy theo cùng cơ chế; chốt template | Trâm Anh, Thảo Nguyên |
+| Webhook | `hmac.js` ký chuỗi `timestamp.eventId.rawBody` (hex), timestamp mili giây; `express.json` toàn cục chạy trước route | Route webhook dùng `express.raw` đặt trước `express.json`; chốt tên header | Trâm Anh, Thảo Nguyên |
+| Payment | `POST /api/v1/payments/sessions` (header `x-api-key`) trả `sessionId`, `bookingRef` | Chốt `bookingRef` là `bookingId` (UUID); `bookingCode` chỉ để hiển thị | Thảo Nguyên, Trọng Hiếu |
+| Trạng thái booking | `shared`: `pending_payment`, `confirmed`, `checked_in`, `cancelled`, `expired` | Mọi tài liệu và code dùng đúng tên này | Cả nhóm |
+| Schema Guest và tra cứu | `guestCheckoutInfoSchema` bắt buộc `phone`; `bookingLookupSchema` dùng `bookingCode` (`^[A-Z0-9]{8,16}$`) và `contact` | Hiếu và Thư chốt `phone` bắt buộc hay tùy chọn; mã mẫu không dùng dấu gạch ngang | Trọng Hiếu, Anh Thư |
+
 ## 2. Lịch trình tổng thể mới
 
 | Thời gian | Giai đoạn | Nội dung chính |
