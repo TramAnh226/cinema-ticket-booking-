@@ -19,6 +19,29 @@
 - Hoàn thành tính năng trước, sau đó tập trung kiểm thử, tích hợp, triển khai.
 - **Mục tiêu nộp xong tối 23/12**; ngày 24/12 là ngày dự phòng và kiểm tra cuối.
 
+## Quy ước API chung (chốt 13–14/12)
+
+Cả nhóm dùng một bộ quy ước API thống nhất, bám slide tuần 7, 9, 10, 11 và hạn chế sửa code đã có. Trâm Anh phụ trách middleware, `apiClient` và cấu hình chung; mỗi người cập nhật schema, DTO, frontend, OpenAPI và test của module mình nếu bị ảnh hưởng.
+
+| Hạng mục | Quy ước |
+| :-- | :-- |
+| Đặt tên | JSON request/response và query params dùng camelCase; CSDL snake\_case; endpoint kebab-case; ID tài nguyên là UUID dạng chuỗi; enum giữ theo DB (ví dụ `on_sale`). |
+| Thời gian và tiền | Thời gian ISO 8601 UTC; tiền là số nguyên VNĐ. |
+| URL và DTO | Prefix `/api/v1`, endpoint dùng danh từ số nhiều; DTO chỉ trả trường công khai; OpenAPI luôn khớp code. |
+| Response thành công | Một tài nguyên hoặc danh sách không phân trang: `{ data }`. Danh sách phân trang: `{ data, pagination }` gồm `page`, `pageSize` (≤ 100), `total`, `totalPages`. |
+| Response lỗi | Giữ `{ error: { code, message, details?, requestId } }`; lỗi validation trả `details.fieldErrors` để frontend hiển thị dưới từng ô nhập. |
+| HTTP status | 400: JSON sai cú pháp, params/query không hợp lệ. 422: body đọc được nhưng sai schema hoặc vi phạm quy tắc dữ liệu. 409: xung đột trạng thái. POST tạo tài nguyên: 201 + `Location`. DELETE thành công: 204, không body. Rate limit: 429 + `Retry-After`. |
+| `Idempotency-Key` | Áp dụng cho giữ ghế, tạo booking, tạo phiên thanh toán. Mỗi thao tác mới dùng một UUID, retry dùng lại key cũ. Thiếu key ở route bắt buộc: 400. Cùng key, cùng body: trả lại status và response đã lưu. Cùng key, khác body: 422. Cùng key đang xử lý: 409. Lưu key 24 giờ, phân biệt theo chủ sở hữu và thao tác, kể cả Guest. |
+| Liên dịch vụ | Webhook và notification giữ hợp đồng riêng (object trực tiếp, không bọc `data`), dùng chung định dạng lỗi ở trên; webhook chống trùng bằng `eventId`. *Đề xuất, chờ xác nhận.* |
+
+**Cần chốt trước hết 14/12:**
+
+- [ ] Đề không bắt buộc Problem Details (RFC 9457) nên giữ định dạng lỗi hiện tại: xác nhận lại với đề.
+- [ ] Idempotency: Core API dùng một middleware chung cho giữ ghế và booking; `services/payment` tự triển khai theo cùng quy tắc.
+- [ ] Guest xác định chủ sở hữu của key bằng gì (guest session token hoặc email + key).
+- [ ] CORS bổ sung header `Idempotency-Key` nếu frontend gửi.
+- [ ] Sửa `validateBody` trả 422 và `errorHandler` xử lý JSON sai cú pháp (trả 400, không để 500).
+
 ## 2. Lịch trình tổng thể mới
 
 | Thời gian | Giai đoạn | Nội dung chính |
@@ -58,6 +81,8 @@ Các mốc là hạn hoàn thành và tạo PR, không phải thời điểm b�
 
 PR: `feat/tramanh-webhook-ed25519-users`, `test/tramanh-security-audit`, `docs/tramanh-report-final`
 
+*Theo Quy ước API chung (chốt 14/12):* phụ trách middleware dùng chung (`validateBody` trả 422, `errorHandler` xử lý JSON sai cú pháp trả 400, không để lọt 500), `apiClient`, CORS cho phép `Idempotency-Key`, middleware `Idempotency-Key` dùng chung trong Core API; webhook và notification dùng camelCase, 422 cho sai schema.
+
 ### Hoàng Nhi — PR Maintainer chính
 
 | Deadline | Công việc cần hoàn thành |
@@ -70,6 +95,8 @@ PR: `feat/tramanh-webhook-ed25519-users`, `test/tramanh-security-audit`, `docs/t
 
 PR: `feat/hoangnhi-admin-showtime-ops`, `test/hoangnhi-openapi-integration`, `chore/hoangnhi-cloud-deploy`
 
+*Theo Quy ước API chung:* rà soát CRUD và OpenAPI khớp `{ data }` / `{ data, pagination }`, camelCase, 422 cho sai schema; kiểm tra Seed và cấu trúc dữ liệu Rạp/Phòng/Suất chiếu theo quy ước đặt tên.
+
 ### Anh Thư — Phim, Tìm kiếm, Giữ ghế và Checkout
 
 | Deadline | Công việc cần hoàn thành |
@@ -79,6 +106,8 @@ PR: `feat/hoangnhi-admin-showtime-ops`, `test/hoangnhi-openapi-integration`, `ch
 | 21–23/12 | Chụp ảnh màn hình Desktop và Mobile cho tất cả chức năng đưa vào báo cáo (21–22/12 trên bản đã tích hợp); kiểm tra định dạng `Intl` (VNĐ, `Asia/Ho_Chi_Minh`) và thông báo lỗi tiếng Việt; quay Demo Video cho luồng Tìm kiếm, Đặt vé Customer và Guest Checkout + Responsive. Có thể hỗ trợ Thảo Nguyên ghép video sau khi quay xong phần của mình. |
 
 PR: `feat/anhthu-seat-hold-checkout`, `test/anhthu-seat-rtl-lighthouse`, `docs/anhthu-screenshots-demo`
+
+*Theo Quy ước API chung:* `POST /seat-holds` yêu cầu `Idempotency-Key`; response camelCase (`holdId`, `showtimeId`, `seatIds`, `expiresAt`); lỗi trả đúng 409/422/429.
 
 ### Trọng Hiếu — Đặt vé, Tra cứu và E2E
 
@@ -91,6 +120,8 @@ PR: `feat/anhthu-seat-hold-checkout`, `test/anhthu-seat-rtl-lighthouse`, `docs/a
 
 PR: `feat/tronghieu-booking-lookup-cancel`, `test/tronghieu-unit-playwright-e2e`, `test/tronghieu-autocannon-loadtest`
 
+*Theo Quy ước API chung:* `POST /bookings` yêu cầu `Idempotency-Key` (kể cả Guest) và truyền key khi tạo phiên thanh toán; đổi response lịch chiếu và trạng thái ghế từ snake\_case sang camelCase; POST tạo tài nguyên trả 201 + `Location`.
+
 ### Thảo Nguyên — SOA Services, Soát vé, SSR và Thống kê
 
 | Deadline | Công việc cần hoàn thành |
@@ -101,6 +132,8 @@ PR: `feat/tronghieu-booking-lookup-cancel`, `test/tronghieu-unit-playwright-e2e`
 | 22–23/12 | Quay Demo Video cho Soát vé Staff, Mailpit QR và Thống kê; ghép Video hoàn chỉnh ≤ 15 phút (nhận đoạn quay của các thành viên khác chậm nhất 22/12 tối). **Cuối cùng, chỉ nếu mọi thứ khác đã xanh:** nâng cấp cập nhật trạng thái ghế real-time qua WebSocket (tính năng mở rộng +10%); cắt ngay nếu trễ. |
 
 PR: `feat/thaonguyen-checkin-qr-ssr`, `feat/thaonguyen-analytics-explain`, `feat/thaonguyen-seed-realtime`
+
+*Theo Quy ước API chung:* tạo phiên thanh toán xử lý `Idempotency-Key` đủ quy tắc (retry trả lại status ban đầu, khác body trả 422, đang xử lý trả 409, lưu 24 giờ); thống nhất camelCase cho phần còn lại; webhook chống trùng bằng `eventId`.
 
 ## 5. Lưu ý quan trọng khi triển khai
 
