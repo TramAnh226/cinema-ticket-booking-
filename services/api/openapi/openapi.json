@@ -576,7 +576,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc cấu trúc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -586,6 +586,9 @@
           },
           "409": {
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "422": {
+            "description": "Vi phạm quy tắc dữ liệu phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -713,7 +716,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc cấu trúc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -726,6 +729,9 @@
           },
           "409": {
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "422": {
+            "description": "Vi phạm quy tắc dữ liệu phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -762,7 +768,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc cấu trúc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -1082,7 +1088,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc cấu trúc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -1092,6 +1098,9 @@
           },
           "409": {
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "422": {
+            "description": "Vi phạm quy tắc dữ liệu phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -1420,7 +1429,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc cấu trúc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -1433,6 +1442,9 @@
           },
           "409": {
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "422": {
+            "description": "Vi phạm quy tắc dữ liệu phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -1469,7 +1481,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc cấu trúc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
