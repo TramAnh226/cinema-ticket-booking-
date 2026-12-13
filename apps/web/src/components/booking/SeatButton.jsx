@@ -55,13 +55,13 @@ export function SeatIcon({ type = SEAT_TYPES.NORMAL, state = 'available', childr
   );
 }
 
-export function SeatButton({ label, number, type, state, onSelect }) {
+export function SeatButton({ label, number, type, state, onSelect, disabled = false }) {
   return (
     <button
       type="button"
       aria-label={`Ghế ${label}, ${seatTypes[type]}, ${seatStates[state]}`}
       aria-pressed={state === 'selected'}
-      disabled={state !== 'available' && state !== 'selected'}
+      disabled={disabled || (state !== 'available' && state !== 'selected')}
       onClick={onSelect}
       className="h-10 w-full rounded-lg px-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring enabled:cursor-pointer enabled:hover:bg-brand/10 disabled:cursor-not-allowed motion-safe:transition-transform motion-safe:enabled:hover:-translate-y-0.5 sm:h-12 sm:px-1"
     >
