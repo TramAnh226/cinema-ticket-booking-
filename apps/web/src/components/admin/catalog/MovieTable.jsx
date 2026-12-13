@@ -1,5 +1,6 @@
 import { formatDateVN } from '@cinema/shared';
-import { Eye, Trash2 } from 'lucide-react';
+import { Eye, Pencil, Trash2 } from 'lucide-react';
+import { Link, useLocation } from 'react-router';
 import { MoviePoster } from '@/components/MoviePoster';
 import { TrailerButton } from '@/components/catalog/TrailerButton';
 import { Badge } from '@/components/ui/badge';
@@ -84,6 +85,7 @@ function MovieDetails({ movie, genres, release }) {
 }
 
 export default function MovieTable({ movies, onDelete }) {
+  const { search } = useLocation();
   return (
     <table className="w-full table-fixed text-left text-sm">
       <caption className="sr-only">Danh sách phim</caption>
@@ -101,7 +103,7 @@ export default function MovieTable({ movies, onDelete }) {
           <th scope="col" className="hidden w-32 px-3 sm:table-cell">
             Trạng thái
           </th>
-          <th scope="col" className="w-24 text-center sm:w-28">
+          <th scope="col" className="w-36 text-center">
             Thao tác
           </th>
         </tr>
@@ -148,6 +150,15 @@ export default function MovieTable({ movies, onDelete }) {
               <td>
                 <div className="flex items-center justify-center">
                   <MovieDetails movie={movie} genres={genres} release={release} />
+                  <Button asChild variant="ghost" size="icon">
+                    <Link
+                      to={{ pathname: `/admin/movies/${movie.id}/edit`, search }}
+                      title="Sửa phim"
+                      aria-label={`Sửa ${movie.title}`}
+                    >
+                      <Pencil aria-hidden="true" className="size-[18px]" />
+                    </Link>
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon"

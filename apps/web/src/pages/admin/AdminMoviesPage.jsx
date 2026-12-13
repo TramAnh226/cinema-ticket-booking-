@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useLocation, useSearchParams } from 'react-router';
-import { RotateCcw } from 'lucide-react';
+import { Link, useLocation, useSearchParams } from 'react-router';
+import { Plus, RotateCcw } from 'lucide-react';
 import { MovieSearch } from '@/components/catalog/MovieSearch';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -50,6 +50,9 @@ export default function AdminMoviesPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const [deleting, setDeleting] = useState(null);
+  useEffect(() => {
+    document.scrollingElement?.scrollTo(0, 0);
+  }, []);
   const { qError, ...parsed } = readMovieFilters(params);
   const filters = { status: 'all', sort: 'release_desc', ...parsed, pageSize: 10 };
   const { page, pageSize, status, genreId, ageRating, sort, q } = filters;
@@ -73,19 +76,29 @@ export default function AdminMoviesPage() {
         <h1 id="admin-movies-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
           Quản lý phim
         </h1>
-        <Button variant="ghost" onClick={() => setParams({})}>
-          <RotateCcw aria-hidden="true" />
-          Đặt lại bộ lọc
+        <Button asChild>
+          <Link to={{ pathname: '/admin/movies/new', search: location.search }}>
+            <Plus aria-hidden="true" />
+            Thêm phim
+          </Link>
         </Button>
       </header>
       <div className="grid gap-4 rounded-xl border border-border/60 bg-card p-4 text-card-foreground shadow-sm sm:p-5">
-        <MovieSearch
-          label="Tìm theo tên phim"
-          initialValue={q}
-          resetCount={location.key}
-          filters={{ status, genreId, ageRating }}
-          onSearch={(value) => change({ q: value || undefined })}
-        />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <MovieSearch
+              label="Tìm theo tên phim"
+              initialValue={q}
+              resetCount={location.key}
+              filters={{ status, genreId, ageRating }}
+              onSearch={(value) => change({ q: value || undefined })}
+            />
+          </div>
+          <Button variant="ghost" onClick={() => setParams({})}>
+            <RotateCcw aria-hidden="true" />
+            Đặt lại bộ lọc
+          </Button>
+        </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Filter
             label="Trạng thái"
