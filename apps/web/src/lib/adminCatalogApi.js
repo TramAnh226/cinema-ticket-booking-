@@ -8,25 +8,39 @@ export function genrePageOptions(page, pageSize) {
   };
 }
 
-export function useGenreMutation() {
+export function useCatalogMutation(resource) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ method, id, values }) =>
-      apiFetch(id ? `/genres/${id}` : '/genres', {
+      apiFetch(id ? `/${resource}/${id}` : `/${resource}`, {
         method,
         body: JSON.stringify(values),
       }),
     onSuccess: (_, { method }) => {
-      const keys = method === 'POST' ? ['genres'] : ['genres', 'movies', 'movie'];
+      const keys =
+        resource === 'movies'
+          ? ['movies', 'movie', 'suggest']
+          : method === 'POST'
+            ? ['genres']
+            : ['genres', 'movies', 'movie'];
       return Promise.all(
         keys.map((key) => client.invalidateQueries({ queryKey: ['catalog', key] })),
       );
     },
     onError: (error) => {
       if (error.status === 404)
-        return client.invalidateQueries({ queryKey: ['catalog', 'genres'] });
+        return client.invalidateQueries({ queryKey: ['catalog', resource] });
     },
   });
+}
+
+export function movieError(error) {
+  if (error.code === 'RESOURCE_IN_USE')
+    return 'Phim đang được sử dụng. Hãy kiểm tra các suất chiếu liên quan trước khi xóa.';
+  if (error.status === 403) return 'Bạn không có quyền quản lý phim.';
+  if (error.status === 404) return 'Phim không còn tồn tại. Vui lòng kiểm tra lại danh sách.';
+  if (error.status === 400 || error.status === 422) return 'Vui lòng kiểm tra lại thông tin phim.';
+  return genreError(error);
 }
 
 export function genreError(error) {

@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { genreListQuerySchema } from '@cinema/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
-import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import GenreFormDialog from '@/components/admin/catalog/GenreFormDialog';
-import DeleteGenreDialog from '@/components/admin/catalog/DeleteGenreDialog';
+import CatalogPagination from '@/components/admin/catalog/CatalogPagination';
+import DeleteCatalogDialog from '@/components/admin/catalog/DeleteCatalogDialog';
 import { genrePageOptions, genreError } from '@/lib/adminCatalogApi';
 
 function GenreTable({ genres, offset, onAction }) {
@@ -135,43 +136,21 @@ export default function AdminGenresPage() {
         ) : (
           <>
             <GenreTable genres={data.data} offset={offset} onAction={setDialog} />
-            <nav
-              aria-label="Phân trang thể loại"
-              className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 bg-muted/60 px-5 py-3 text-sm tabular-nums dark:bg-background/40"
-            >
-              <span aria-live="polite">
-                {offset + 1}–{offset + data.data.length} trên {total} thể loại
-              </span>
-              <div className="flex items-center gap-3">
-                <Button
-                  size="icon"
-                  variant="outline"
-                  aria-label="Trang trước"
-                  disabled={page === 1}
-                  onClick={() => goTo(page - 1)}
-                >
-                  <ChevronLeft />
-                </Button>
-                <span>
-                  Trang {page} / {totalPages}
-                </span>
-                <Button
-                  size="icon"
-                  variant="outline"
-                  aria-label="Trang sau"
-                  disabled={page >= totalPages}
-                  onClick={() => goTo(page + 1)}
-                >
-                  <ChevronRight />
-                </Button>
-              </div>
-            </nav>
+            <CatalogPagination
+              label="thể loại"
+              page={page}
+              pageSize={pageSize}
+              count={data.data.length}
+              total={total}
+              totalPages={totalPages}
+              goTo={goTo}
+            />
           </>
         )}
       </div>
       {dialog &&
         (dialog.type === 'delete' ? (
-          <DeleteGenreDialog genre={dialog.genre} onClose={close} />
+          <DeleteCatalogDialog resource="genres" item={dialog.genre} onClose={close} />
         ) : (
           <GenreFormDialog genre={dialog.genre} onClose={close} />
         ))}

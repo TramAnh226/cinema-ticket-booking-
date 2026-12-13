@@ -9,16 +9,17 @@ import {
   AlertDialogFooter,
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
-import { genreError, useGenreMutation } from '@/lib/adminCatalogApi';
+import { genreError, movieError, useCatalogMutation } from '@/lib/adminCatalogApi';
 
-export default function DeleteGenreDialog({ genre, onClose }) {
-  const remove = useGenreMutation();
+export default function DeleteCatalogDialog({ resource, item, onClose }) {
+  const remove = useCatalogMutation(resource);
+  const label = resource === 'movies' ? 'phim' : 'thể loại';
   function confirmDelete() {
     remove.mutate(
-      { method: 'DELETE', id: genre.id },
+      { method: 'DELETE', id: item.id },
       {
         onSuccess: () => {
-          toast.success('Đã xóa thể loại');
+          toast.success(`Đã xóa ${label}`);
           onClose();
         },
       },
@@ -34,20 +35,20 @@ export default function DeleteGenreDialog({ genre, onClose }) {
     >
       <AlertDialogContent className="border border-border/50 shadow-xl">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-xl font-semibold">Xóa thể loại?</AlertDialogTitle>
+          <AlertDialogTitle className="text-xl font-semibold">Xóa {label}?</AlertDialogTitle>
           <AlertDialogDescription className="break-words">
-            Bạn sắp xóa thể loại “{genre.name}”. Thao tác này không thể hoàn tác.
+            Bạn sắp xóa {label} “{item.title ?? item.name}”. Thao tác này không thể hoàn tác.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {remove.error && (
           <p role="alert" className="text-sm text-destructive">
-            {genreError(remove.error)}
+            {resource === 'movies' ? movieError(remove.error) : genreError(remove.error)}
           </p>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={remove.isPending}>Hủy</AlertDialogCancel>
           <Button variant="destructive" disabled={remove.isPending} onClick={confirmDelete}>
-            {remove.isPending ? 'Đang xóa…' : 'Xóa thể loại'}
+            {remove.isPending ? 'Đang xóa…' : `Xóa ${label}`}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

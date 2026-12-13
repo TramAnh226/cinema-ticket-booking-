@@ -12,11 +12,11 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Field, FieldLabel, FieldDescription, FieldError } from '@/components/ui/field';
-import { genreError, useGenreMutation } from '@/lib/adminCatalogApi';
+import { genreError, useCatalogMutation } from '@/lib/adminCatalogApi';
 import { Input } from '@/components/ui/input';
 
 export default function GenreFormDialog({ genre, onClose }) {
-  const save = useGenreMutation();
+  const save = useCatalogMutation('genres');
   const {
     register,
     setError,
