@@ -14,4 +14,8 @@ Chưa gọi endpoint hoặc đọc bảng dữ liệu. Chưa gắn route, đồn
 
 ## Kiểm thử
 
+Với hàng dài, dùng `SeatRow` nhận `label` và nội dung hàng do component cha bố trí. Đặt chiều rộng tối thiểu cho khung chung các hàng để sơ đồ cuộn ngang trong SeatMap. Nhãn hàng bám bên trái khi cuộn.
+
+Kiểm tra trong trình duyệt với một hàng mẫu 30 ghế ở 360, 768 và 1280 px. Dùng Tab đến ghế cuối rồi Shift+Tab trở về đầu. Viền focus phải nằm trọn trong vùng cuộn và không bị nhãn hàng che. Chọn đủ 8 ghế, kiểm tra danh sách xuống dòng và trang không tràn ngang. RTL kiểm tra tên nhóm hàng, còn vị trí thực tế cần trình duyệt.
+
 Từ thư mục gốc chạy `npm run test -w @cinema/web -- SeatMap.test.jsx SeatSelection.test.jsx`. Dùng Tab để chuyển qua các ghế khả dụng, Enter hoặc Space để chọn và bỏ chọn. Đối chiếu nhãn ghế trên sơ đồ với danh sách sau mỗi thao tác.

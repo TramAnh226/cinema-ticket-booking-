@@ -1,9 +1,26 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SeatButton } from '../components/booking/SeatButton';
-import { SeatMap } from '../components/booking/SeatMap';
+import { SeatMap, SeatRow } from '../components/booking/SeatMap';
 
 describe('SeatMap', () => {
+  it('distinguishes the same seat number in different named rows', () => {
+    render(
+      <SeatMap>
+        {['A', 'B'].map((row) => (
+          <SeatRow key={row} label={row}>
+            <SeatButton label={row + '1'} number={1} type="normal" state="available" />
+          </SeatRow>
+        ))}
+      </SeatMap>,
+    );
+    for (const row of ['A', 'B']) {
+      expect(screen.getByRole('group', { name: 'Hàng ' + row })).toContainElement(
+        screen.getByRole('button', { name: 'Ghế ' + row + '1, Thường, Còn trống' }),
+      );
+    }
+  });
+
   it('names seats by position, type and state and lets users toggle a selection', () => {
     const toggle = vi.fn();
     const seat = (state) => (

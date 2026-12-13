@@ -62,8 +62,13 @@ export function SeatButton({ label, number, type, state, onSelect, disabled = fa
       aria-label={`Ghế ${label}, ${seatTypes[type]}, ${seatStates[state]}`}
       aria-pressed={state === 'selected'}
       disabled={disabled || (state !== 'available' && state !== 'selected')}
+      onFocus={({ currentTarget }) => {
+        if (currentTarget.matches(':focus-visible')) {
+          currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        }
+      }}
       onClick={onSelect}
-      className="h-10 w-full rounded-lg px-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring enabled:cursor-pointer enabled:hover:bg-brand/10 disabled:cursor-not-allowed motion-safe:transition-transform motion-safe:enabled:hover:-translate-y-0.5 sm:h-12 sm:px-1"
+      className="h-10 w-full scroll-m-1 rounded-lg px-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring enabled:cursor-pointer enabled:hover:aria-[pressed=false]:bg-brand/10 disabled:cursor-not-allowed motion-safe:transition-transform motion-safe:enabled:hover:-translate-y-0.5 sm:h-12 sm:px-1"
     >
       <SeatIcon type={type} state={state}>
         {number}

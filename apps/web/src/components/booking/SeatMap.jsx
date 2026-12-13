@@ -3,6 +3,25 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SeatLegend } from './SeatLegend';
 
+// The caller supplies the seat layout. Reserve space for the pinned label on focus.
+export function SeatRow({ label, children }) {
+  return (
+    <div
+      role="group"
+      aria-label={`Hàng ${label}`}
+      className="flex items-stretch gap-1 [&_button]:scroll-ms-12"
+    >
+      <span
+        aria-hidden="true"
+        className="sticky left-0 z-10 grid w-8 shrink-0 place-items-center bg-card text-xs font-semibold text-muted-foreground"
+      >
+        {label}
+      </span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
 export function SeatMap({ children, loading = false, error = false, onRetry }) {
   return (
     <section
@@ -56,7 +75,7 @@ export function SeatMap({ children, loading = false, error = false, onRetry }) {
               Màn hình
             </p>
           </div>
-          <div className="overflow-x-auto px-2 pt-2 pb-6 sm:px-6 sm:pb-9">{children}</div>
+          <div className="mx-2 overflow-x-auto pt-2 pr-1 pb-6 sm:mx-6 sm:pb-9">{children}</div>
           <SeatLegend />
         </>
       )}
