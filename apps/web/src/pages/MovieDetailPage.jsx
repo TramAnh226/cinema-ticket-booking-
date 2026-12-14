@@ -226,7 +226,7 @@ export default function MovieDetailPage() {
       </div>
 
       <section
-        id="movie-showtimes"
+        id="lich-chieu"
         aria-labelledby="showtimes-title"
         className="space-y-5 border-t border-border pt-6"
       >

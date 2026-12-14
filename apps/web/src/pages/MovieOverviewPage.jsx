@@ -131,7 +131,13 @@ export default function MovieOverviewPage() {
           </section>
         </div>
       </section>
-      <div ref={scheduleRef} id="lich-chieu" tabIndex={-1}>
+      <div
+        ref={scheduleRef}
+        id="lich-chieu"
+        tabIndex={-1}
+        role="region"
+        aria-label="Lịch chiếu"
+      >
         {movie.status === 'ended' ? (
           <section className="space-y-3 border-t border-border pt-6">
             <h2 className="text-2xl font-bold">Lịch chiếu</h2>

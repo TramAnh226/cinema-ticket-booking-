@@ -169,7 +169,7 @@ export function MovieShowtimes({ movie }) {
         !showtimeQuery.isError &&
         groupedShowtimes.length === 0 && (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Không có suất chiếu phù hợp với lựa chọn.
+            Thông tin suất chiếu đang được cập nhật.
           </p>
         )}
 
