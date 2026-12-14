@@ -1,6 +1,5 @@
-
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { CalendarDays, Clock3, Film, MapPin } from 'lucide-react';
 import { formatDateVN, formatTimeVN } from '@cinema/shared';
@@ -65,21 +64,23 @@ export default function MovieDetailPage() {
     return [...unique.values()];
   }, [allShowtimes]);
 
-  useEffect(() => {
-    setCinemaId('');
-  }, [date]);
+  const selectedCinemaId = cinemas.some(
+    (cinema) => cinema.id === cinemaId,
+  )
+    ? cinemaId
+    : '';
 
   const filteredShowtimes = useMemo(
     () =>
       allShowtimes.filter((showtime) => {
         const matchesCinema =
-          !cinemaId || showtime.cinema_id === cinemaId;
+          !selectedCinemaId || showtime.cinema_id === selectedCinemaId;
         const matchesFormat =
           !format || showtime.format === format;
 
         return matchesCinema && matchesFormat;
       }),
-    [allShowtimes, cinemaId, format],
+    [allShowtimes, selectedCinemaId, format],
   );
 
   const groupedShowtimes = useMemo(() => {
