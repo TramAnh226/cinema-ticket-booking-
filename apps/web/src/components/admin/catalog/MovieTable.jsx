@@ -91,7 +91,7 @@ export default function MovieTable({ movies, onDelete }) {
       <caption className="sr-only">Danh sách phim</caption>
       <thead className="border-b border-border/50 bg-muted dark:bg-accent/80">
         <tr>
-          <th scope="col" className="px-4 py-3.5">
+          <th scope="col" className="px-4 py-3.5 max-sm:pl-3">
             Phim
           </th>
           <th scope="col" className="hidden w-[21%] px-3 lg:table-cell">
@@ -103,7 +103,7 @@ export default function MovieTable({ movies, onDelete }) {
           <th scope="col" className="hidden w-32 px-3 sm:table-cell">
             Trạng thái
           </th>
-          <th scope="col" className="w-36 text-center">
+          <th scope="col" className="w-14 text-center text-xs sm:w-36 sm:text-sm">
             Thao tác
           </th>
         </tr>
@@ -117,8 +117,8 @@ export default function MovieTable({ movies, onDelete }) {
               key={movie.id}
               className="transition-colors hover:bg-accent/50 focus-within:bg-accent/50"
             >
-              <th scope="row" className="px-4 py-3 text-left font-normal">
-                <div className="flex items-center gap-3">
+              <th scope="row" className="py-3 pr-1.5 pl-3 text-left font-normal sm:px-4">
+                <div className="flex items-center gap-2.5 sm:gap-3">
                   <div className="w-12 shrink-0" aria-hidden="true">
                     <MoviePoster
                       posterUrl={movie.posterUrl}
@@ -148,7 +148,7 @@ export default function MovieTable({ movies, onDelete }) {
                 <Status status={movie.status} />
               </td>
               <td>
-                <div className="flex items-center justify-center">
+                <div className="flex flex-col items-center justify-center sm:flex-row">
                   <MovieDetails movie={movie} genres={genres} release={release} />
                   <Button asChild variant="ghost" size="icon">
                     <Link
@@ -165,7 +165,7 @@ export default function MovieTable({ movies, onDelete }) {
                     className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                     title="Xóa phim"
                     aria-label={`Xóa ${movie.title}`}
-                    onClick={() => onDelete(movie)}
+                    onClick={(event) => onDelete(movie, event.currentTarget)}
                   >
                     <Trash2 aria-hidden="true" className="size-[18px]" />
                   </Button>

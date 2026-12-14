@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,9 +12,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { genreError, movieError, useCatalogMutation } from '@/lib/adminCatalogApi';
 
-export default function DeleteCatalogDialog({ resource, item, onClose }) {
+export default function DeleteCatalogDialog({ resource, item, onClose, onCloseAutoFocus }) {
   const remove = useCatalogMutation(resource);
   const label = resource === 'movies' ? 'phim' : 'thể loại';
+  const cancelRef = useRef(null);
+  useEffect(() => {
+    if (remove.isError) cancelRef.current?.focus();
+  }, [remove.isError]);
+
   function confirmDelete() {
     remove.mutate(
       { method: 'DELETE', id: item.id },
@@ -33,10 +39,13 @@ export default function DeleteCatalogDialog({ resource, item, onClose }) {
         if (!open && !remove.isPending) onClose();
       }}
     >
-      <AlertDialogContent className="border border-border/50 shadow-xl">
+      <AlertDialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="border border-border/50 shadow-xl"
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="text-xl font-semibold">Xóa {label}?</AlertDialogTitle>
-          <AlertDialogDescription className="break-words">
+          <AlertDialogDescription className="[overflow-wrap:anywhere]">
             Bạn sắp xóa {label} “{item.title ?? item.name}”. Thao tác này không thể hoàn tác.
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -46,7 +55,9 @@ export default function DeleteCatalogDialog({ resource, item, onClose }) {
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={remove.isPending}>Hủy</AlertDialogCancel>
+          <AlertDialogCancel ref={cancelRef} disabled={remove.isPending}>
+            Hủy
+          </AlertDialogCancel>
           <Button variant="destructive" disabled={remove.isPending} onClick={confirmDelete}>
             {remove.isPending ? 'Đang xóa…' : `Xóa ${label}`}
           </Button>

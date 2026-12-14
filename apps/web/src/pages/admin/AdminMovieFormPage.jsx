@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useForm, useWatch, Controller } from 'react-hook-form';
@@ -96,6 +96,7 @@ function MovieForm({ movie, genres, back }) {
     control,
     setValue,
     setError,
+    setFocus,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -104,6 +105,15 @@ function MovieForm({ movie, genres, back }) {
     defaultValues: initial,
   });
   const showing = useWatch({ control, name: 'status' }) === 'now_showing';
+
+  // The fieldset is disabled until the submit promise settles.
+  const pendingFocus = useRef(null);
+  useEffect(() => {
+    if (!isSubmitting && pendingFocus.current) {
+      setFocus(pendingFocus.current);
+      pendingFocus.current = null;
+    }
+  }, [isSubmitting, setFocus]);
 
   async function submit(values) {
     const data = movie ? movieChanges(initial, values) : values;
@@ -114,21 +124,19 @@ function MovieForm({ movie, genres, back }) {
       back();
     } catch (error) {
       if (error.code === 'SLUG_EXISTS') {
-        setError(
-          'slug',
-          { message: 'Slug đã tồn tại. Vui lòng chọn slug khác.' },
-          { shouldFocus: true },
-        );
+        setError('slug', { message: 'Slug đã tồn tại. Vui lòng chọn slug khác.' });
+        pendingFocus.current = 'slug';
         return;
       }
-      let first = true;
+      let firstField;
       for (const [key, messages] of Object.entries(error.details?.fieldErrors ?? {})) {
         const message = Array.isArray(messages) ? messages[0] : messages;
         if (!Object.hasOwn(initial, key) || !message) continue;
-        setError(key, { message }, { shouldFocus: first });
-        first = false;
+        setError(key, { message });
+        firstField ??= key;
       }
-      if (first) setError('root', { message: movieError(error) });
+      if (firstField) pendingFocus.current = firstField;
+      else setError('root', { message: movieError(error) });
     }
   }
 
@@ -170,7 +178,11 @@ function MovieForm({ movie, genres, back }) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit(submit)} className="mx-auto max-w-5xl space-y-5">
+    <form
+      noValidate
+      onSubmit={(event) => handleSubmit(submit)(event)}
+      className="mx-auto max-w-5xl space-y-5"
+    >
       <Button variant="ghost" onClick={back} disabled={isSubmitting}>
         <ArrowLeft />
         Danh sách phim
@@ -264,14 +276,16 @@ function MovieForm({ movie, genres, back }) {
                     return (
                       <label
                         key={genre.id}
-                        className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-input px-3 py-2 text-sm has-checked:border-primary has-checked:bg-primary/10 focus-within:ring-2 focus-within:ring-ring"
+                        className="inline-flex min-h-9 max-w-full [overflow-wrap:anywhere] cursor-pointer items-center gap-2 rounded-lg border border-input px-3 py-2 text-sm has-checked:border-primary has-checked:bg-primary/10 focus-within:ring-2 focus-within:ring-ring"
                       >
                         <input
                           type="checkbox"
                           ref={index === 0 ? field.ref : undefined}
                           checked={checked}
                           onBlur={field.onBlur}
-                          className="accent-primary"
+                          aria-invalid={!!errors.genreIds}
+                          aria-describedby={errors.genreIds ? 'movie-genres-error' : undefined}
+                          className="shrink-0 accent-primary"
                           onChange={() =>
                             field.onChange(
                               checked

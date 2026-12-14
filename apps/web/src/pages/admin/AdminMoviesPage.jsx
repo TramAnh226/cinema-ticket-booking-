@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useCatalogDialog } from '@/components/admin/catalog/useCatalogDialog';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { Plus, RotateCcw } from 'lucide-react';
@@ -49,13 +50,14 @@ function Filter({ label, id, value, options, onChange }) {
 export default function AdminMoviesPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const [deleting, setDeleting] = useState(null);
+  const { dialog: deleting, openDialog, addRef, dialogProps } = useCatalogDialog();
   useEffect(() => {
     document.scrollingElement?.scrollTo(0, 0);
   }, []);
   const { qError, ...parsed } = readMovieFilters(params);
   const filters = { status: 'all', sort: 'release_desc', ...parsed, pageSize: 10 };
   const { page, pageSize, status, genreId, ageRating, sort, q } = filters;
+  const hasFilters = q || genreId || ageRating || status !== 'all' || sort !== 'release_desc';
   const genres = useQuery(genreListOptions());
   const movies = useQuery({ ...movieListOptions(filters), enabled: !qError });
   const rows = movies.data?.data;
@@ -77,14 +79,14 @@ export default function AdminMoviesPage() {
           Quản lý phim
         </h1>
         <Button asChild>
-          <Link to={{ pathname: '/admin/movies/new', search: location.search }}>
+          <Link ref={addRef} to={{ pathname: '/admin/movies/new', search: location.search }}>
             <Plus aria-hidden="true" />
             Thêm phim
           </Link>
         </Button>
       </header>
       <div className="grid gap-4 rounded-xl border border-border/60 bg-card p-4 text-card-foreground shadow-sm sm:p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="relative flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1">
             <MovieSearch
               label="Tìm theo tên phim"
@@ -94,10 +96,21 @@ export default function AdminMoviesPage() {
               onSearch={(value) => change({ q: value || undefined })}
             />
           </div>
-          <Button variant="ghost" onClick={() => setParams({})}>
-            <RotateCcw aria-hidden="true" />
-            Đặt lại bộ lọc
-          </Button>
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              className="max-sm:absolute max-sm:right-0 max-sm:-top-2 max-sm:h-8 max-sm:px-1 max-sm:text-brand"
+              onClick={() => {
+                setParams({});
+                document.getElementById('admin-status')?.focus();
+              }}
+            >
+              <RotateCcw aria-hidden="true" />
+              <span>
+                Đặt lại<span className="max-sm:sr-only"> bộ lọc</span>
+              </span>
+            </Button>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Filter
@@ -167,7 +180,7 @@ export default function AdminMoviesPage() {
             </div>
           ) : (
             <>
-              <MovieTable movies={rows} onDelete={setDeleting} />
+              <MovieTable movies={rows} onDelete={openDialog} />
               <CatalogPagination
                 label="phim"
                 page={page}
@@ -181,9 +194,7 @@ export default function AdminMoviesPage() {
           )}
         </div>
       )}
-      {deleting && (
-        <DeleteCatalogDialog resource="movies" item={deleting} onClose={() => setDeleting(null)} />
-      )}
+      {deleting && <DeleteCatalogDialog resource="movies" item={deleting} {...dialogProps} />}
     </section>
   );
 }

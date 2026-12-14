@@ -15,7 +15,7 @@ import { Field, FieldLabel, FieldDescription, FieldError } from '@/components/ui
 import { genreError, useCatalogMutation } from '@/lib/adminCatalogApi';
 import { Input } from '@/components/ui/input';
 
-export default function GenreFormDialog({ genre, onClose }) {
+export default function GenreFormDialog({ genre, onClose, onCloseAutoFocus }) {
   const save = useCatalogMutation('genres');
   const {
     register,
@@ -67,6 +67,7 @@ export default function GenreFormDialog({ genre, onClose }) {
       }}
     >
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         className="max-h-[90dvh] overflow-y-auto border border-border/50 shadow-xl"
         showCloseButton={!isSubmitting}
       >

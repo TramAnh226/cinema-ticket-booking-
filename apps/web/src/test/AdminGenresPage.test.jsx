@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { genreListOptions, movieDetailOptions, movieListOptions } from '../lib/catalogApi';
 import { apiFetch } from '../lib/apiClient';
 import AdminGenresPage from '../pages/admin/AdminGenresPage';
 
@@ -56,6 +57,17 @@ it('phân trang theo URL, giữ các tham số khác', async () => {
   expect(button('Trang sau')).toBeDisabled();
 });
 
+it('trả focus về nút sửa thể loại khi đóng bằng Escape', async () => {
+  const { user } = setup();
+  const edit = await screen.findByRole('button', { name: 'Sửa Hài' });
+  edit.focus();
+  await user.keyboard('{Enter}');
+  expect(nameInput()).toHaveFocus();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(edit).toHaveFocus());
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+});
+
 it('không gửi form trống hoặc slug sai', async () => {
   const { user } = setup();
   await user.click(button('Thêm thể loại'));
@@ -72,7 +84,8 @@ it('không gửi form trống hoặc slug sai', async () => {
 
 it('giữ slug tự nhập, POST đúng dữ liệu rồi tải lại danh sách', async () => {
   apiFetch.mockResolvedValueOnce(empty).mockResolvedValueOnce({ data: genre });
-  const { user } = setup();
+  const { user, client } = setup();
+  client.setQueryData(genreListOptions().queryKey, []);
   await user.click(button('Thêm thể loại'));
   await user.type(slugInput(), 'comedy');
   await user.type(nameInput(), ' Hài ');
@@ -83,6 +96,7 @@ it('giữ slug tự nhập, POST đúng dữ liệu rồi tải lại danh sách
     body: JSON.stringify({ name: 'Hài', slug: 'comedy' }),
   });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(client.getQueryState(genreListOptions().queryKey).isInvalidated).toBe(true);
 });
 
 it('chỉ PATCH tên đã sửa và làm mới dữ liệu phim liên quan', async () => {
@@ -92,7 +106,12 @@ it('chỉ PATCH tên đã sửa và làm mới dữ liệu phim liên quan', asy
     .mockResolvedValueOnce({ data: updated })
     .mockResolvedValueOnce({ ...list, data: [updated] });
   const { user, client } = setup();
-  client.setQueryData(['catalog', 'movie', 'demo'], {});
+  const queries = [
+    genreListOptions(),
+    movieListOptions({ genreId: genre.id }),
+    movieDetailOptions('demo'),
+  ];
+  for (const query of queries) client.setQueryData(query.queryKey, {});
   await user.click(await screen.findByRole('button', { name: 'Sửa Hài' }));
   expect(nameInput()).toHaveValue('Hài');
   await user.type(nameInput(), ' hước');
@@ -104,7 +123,8 @@ it('chỉ PATCH tên đã sửa và làm mới dữ liệu phim liên quan', asy
     method: 'PATCH',
     body: JSON.stringify({ name: 'Hài hước' }),
   });
-  expect(client.getQueryState(['catalog', 'movie', 'demo']).isInvalidated).toBe(true);
+  for (const query of queries)
+    expect(client.getQueryState(query.queryKey).isInvalidated).toBe(true);
 });
 
 it.each([
@@ -152,10 +172,12 @@ it('xóa dòng cuối và có thể quay về trang còn dữ liệu', async () 
     .mockResolvedValueOnce({ data: [genre], pagination: { total: 2, totalPages: 2 } })
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce({ ...empty, pagination: list.pagination });
-  const { user } = setup('?page=2&pageSize=1');
+  const { user, client } = setup('?page=2&pageSize=1');
+  client.setQueryData(genreListOptions().queryKey, [genre]);
   await user.click(await screen.findByRole('button', { name: 'Xóa Hài' }));
   await user.click(button('Xóa thể loại'));
   await user.click(await screen.findByRole('button', { name: 'Về trang 1' }));
+  expect(client.getQueryState(genreListOptions().queryKey).isInvalidated).toBe(true);
   expect(apiFetch).toHaveBeenNthCalledWith(
     2,
     '/genres/' + genre.id,

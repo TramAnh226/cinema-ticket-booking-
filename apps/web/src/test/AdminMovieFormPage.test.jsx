@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { movieDetailOptions, movieListOptions, movieSuggestOptions } from '../lib/catalogApi';
 import { apiFetch } from '../lib/apiClient';
 import AdminMovieFormPage from '../pages/admin/AdminMovieFormPage';
 
@@ -53,7 +54,9 @@ function setup(path = edit) {
 }
 
 it('gợi ý slug tiếng Việt, giữ slug nhập tay và tạo phim với nhiều thể loại', async () => {
-  const { user } = setup(list + '/new');
+  const { user, client } = setup(list + '/new');
+  const upcoming = movieListOptions({ status: 'coming_soon' });
+  client.setQueryData(upcoming.queryKey, { data: [] });
   await screen.findByText('Thông tin phim');
   await user.type(input('Tên phim'), 'Đêm ở Đà Lạt!');
   expect(input('Slug')).toHaveValue('dem-o-da-lat');
@@ -76,6 +79,7 @@ it('gợi ý slug tiếng Việt, giữ slug nhập tay và tạo phim với nhi
     status: 'coming_soon',
   });
   expect(JSON.parse(options.body)).not.toHaveProperty('posterUrl');
+  expect(client.getQueryState(upcoming.queryKey).isInvalidated).toBe(true);
 });
 
 it('không gửi form thiếu thể loại, thời lượng hoặc có trailer không phải HTTPS', async () => {
@@ -91,7 +95,12 @@ it('không gửi form thiếu thể loại, thời lượng hoặc có trailer k
 
 it('giữ slug, poster và bộ lọc, PATCH chỉ trường đã đổi, gửi null khi xóa', async () => {
   const { user, router, client } = setup(edit + '?page=2&status=all');
-  client.setQueryData(['catalog', 'suggest', 'demo'], {});
+  const detail = movieDetailOptions(movie.slug);
+  const results = movieListOptions({ q: 'phim' });
+  const suggestions = movieSuggestOptions({ q: 'phim', limit: 8 });
+  client.setQueryData(detail.queryKey, { data: movie });
+  client.setQueryData(results.queryKey, { data: [movie] });
+  client.setQueryData(suggestions.queryKey, { data: [movie] });
   await screen.findByDisplayValue(movie.title);
   expect(screen.getByRole('img')).toHaveAttribute('src', movie.posterUrl);
   await user.type(input('Tên phim'), ' 2');
@@ -109,7 +118,14 @@ it('giữ slug, poster và bộ lọc, PATCH chỉ trường đã đổi, gửi 
     releaseDate: null,
   });
   expect(router.state.location.search).toBe('?page=2&status=all');
-  expect(client.getQueryState(['catalog', 'suggest', 'demo']).isInvalidated).toBe(true);
+  const updated = { ...movie, title: 'Phim cũ 2' };
+  apiFetch.mockImplementation(async (path) => ({
+    data: path.startsWith('/movies/by-slug/') ? updated : [updated],
+  }));
+  expect((await client.fetchQuery(detail)).data.title).toBe(updated.title);
+  for (const query of [results, suggestions]) {
+    expect((await client.fetchQuery(query)).data[0].title).toBe(updated.title);
+  }
 });
 
 it('yêu cầu phân loại tuổi khi đổi sang đang chiếu', async () => {
@@ -141,6 +157,11 @@ it.each([
   expect(await screen.findByText(message)).toBeVisible();
   expect(input('Slug')).toHaveValue('slug-cu-moi');
   expect(button('Lưu thay đổi')).toBeEnabled();
+  if (error.status === 409) expect(input('Slug')).toHaveFocus();
+  if (error.status === 422) {
+    expect(input('Hài')).toHaveFocus();
+    expect(input('Hài')).toHaveAccessibleDescription(message);
+  }
 });
 
 it('không PATCH khi không đổi gì', async () => {

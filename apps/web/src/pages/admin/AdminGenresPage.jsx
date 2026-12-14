@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCatalogDialog } from '@/components/admin/catalog/useCatalogDialog';
 import { genreListQuerySchema } from '@cinema/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
@@ -58,7 +58,7 @@ function GenreTable({ genres, offset, onAction }) {
                   className="px-3 hover:bg-accent [&_svg]:size-[18px]"
                   title={`Sửa ${genre.name}`}
                   aria-label={`Sửa ${genre.name}`}
-                  onClick={() => onAction({ type: 'edit', genre })}
+                  onClick={(event) => onAction({ type: 'edit', genre }, event.currentTarget)}
                 >
                   <Pencil aria-hidden="true" />
                   <span className="hidden lg:inline">Sửa</span>
@@ -69,7 +69,7 @@ function GenreTable({ genres, offset, onAction }) {
                   className="px-3 text-destructive hover:bg-destructive/10 hover:text-destructive [&_svg]:size-[18px]"
                   title={`Xóa ${genre.name}`}
                   aria-label={`Xóa ${genre.name}`}
-                  onClick={() => onAction({ type: 'delete', genre })}
+                  onClick={(event) => onAction({ type: 'delete', genre }, event.currentTarget)}
                 >
                   <Trash2 aria-hidden="true" />
                   <span className="hidden lg:inline">Xóa</span>
@@ -87,11 +87,10 @@ export default function AdminGenresPage() {
   const [params, setParams] = useSearchParams();
   const page = genreListQuerySchema.shape.page.catch(1).parse(params.get('page'));
   const pageSize = genreListQuerySchema.shape.pageSize.catch(10).parse(params.get('pageSize'));
-  const [dialog, setDialog] = useState(null);
+  const { dialog, openDialog, addRef, dialogProps } = useCatalogDialog();
   const { data, isPending, error, refetch } = useQuery(genrePageOptions(page, pageSize));
   const offset = (page - 1) * pageSize;
   const { total, totalPages } = data?.pagination ?? {};
-  const close = () => setDialog(null);
   function goTo(nextPage, replace = false) {
     const next = new URLSearchParams(params);
     next.set('page', String(nextPage));
@@ -104,7 +103,11 @@ export default function AdminGenresPage() {
         <h1 id="genres-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
           Quản lý thể loại
         </h1>
-        <Button className="rounded-lg shadow-sm" onClick={() => setDialog({ type: 'create' })}>
+        <Button
+          ref={addRef}
+          className="rounded-lg shadow-sm"
+          onClick={(event) => openDialog({ type: 'create' }, event.currentTarget)}
+        >
           <Plus aria-hidden="true" />
           Thêm thể loại
         </Button>
@@ -135,7 +138,7 @@ export default function AdminGenresPage() {
           </div>
         ) : (
           <>
-            <GenreTable genres={data.data} offset={offset} onAction={setDialog} />
+            <GenreTable genres={data.data} offset={offset} onAction={openDialog} />
             <CatalogPagination
               label="thể loại"
               page={page}
@@ -150,9 +153,9 @@ export default function AdminGenresPage() {
       </div>
       {dialog &&
         (dialog.type === 'delete' ? (
-          <DeleteCatalogDialog resource="genres" item={dialog.genre} onClose={close} />
+          <DeleteCatalogDialog resource="genres" item={dialog.genre} {...dialogProps} />
         ) : (
-          <GenreFormDialog genre={dialog.genre} onClose={close} />
+          <GenreFormDialog genre={dialog.genre} {...dialogProps} />
         ))}
     </section>
   );
