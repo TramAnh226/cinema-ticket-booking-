@@ -1,18 +1,9 @@
-import {
-  calculateBookingTotal,
-  formatDateVN,
-  formatTimeVN,
-  formatVND,
-  SEAT_TYPES,
-} from '@cinema/shared';
+import { formatDateVN, formatTimeVN, formatVND, SEAT_TYPES } from '@cinema/shared';
 import { Armchair, CalendarDays, MapPin, Ticket } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 
-export function CheckoutSummary({ showtime, seats, combos, pricing, children }) {
-  const totals = Number.isFinite(pricing?.basePrice)
-    ? calculateBookingTotal({ ...pricing, seats, combos })
-    : null;
+export function CheckoutSummary({ showtime, seats, combos, totals, children }) {
   const normal = seats.every((seat) => seat.type === SEAT_TYPES.NORMAL);
 
   return (

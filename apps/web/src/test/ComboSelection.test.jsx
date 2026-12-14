@@ -23,9 +23,7 @@ function Fixture() {
         showtime={{ id: 'show', startsAt: '2026-12-17T13:00:00Z' }}
         pricing={{ basePrice: 75000 }}
         comboOptions={options}
-      >
-        <h2>Thông tin khách</h2>
-      </CheckoutPage>
+      />
     </>
   );
 }
@@ -67,5 +65,5 @@ it('disables increment at the quantity limit for that combo only', async () => {
 it('allows checkout without any snacks', async () => {
   const user = await setup();
   await user.click(screen.getByRole('button', { name: 'Tiếp tục không chọn bắp nước' }));
-  expect(screen.getByRole('heading', { name: 'Thông tin khách' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Thông tin người nhận vé' })).toBeVisible();
 });
