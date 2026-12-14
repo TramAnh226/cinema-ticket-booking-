@@ -225,9 +225,13 @@ export default function MovieDetailPage() {
         </div>
       </div>
 
-      <div className="space-y-5 border-t border-border pt-6">
+      <section
+        id="movie-showtimes"
+        aria-labelledby="showtimes-title"
+        className="space-y-5 border-t border-border pt-6"
+      >
         <div>
-          <h2 className="text-2xl font-bold">Lịch chiếu</h2>
+          <h2 id="showtimes-title" className="text-2xl font-bold">Lịch chiếu</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Chọn ngày, rạp và định dạng để xem các suất chiếu.
           </p>
@@ -335,7 +339,7 @@ export default function MovieDetailPage() {
             </article>
           ))}
         </div>
-      </div>
+      </section>
     </section>
   );
 }
