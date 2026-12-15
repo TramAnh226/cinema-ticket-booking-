@@ -182,7 +182,7 @@ describe('GET /api/v1/showtimes/:id', () => {
   });
 
   it('returns 404 when showtime does not exist', async () => {
-    const { app } = createTestApp();
+    const { app } = createTestApp(null);
 
     const res = await request(app).get(`/api/v1/showtimes/${showtimeId}`);
 
