@@ -6,10 +6,9 @@ const twoDecimals = (val) => Number.isFinite(val) && Math.round(val * 100) / 100
 
 const priceNumberField = z
   .number()
-  .finite('Giá phải là số hợp lệ')
+  .int('Giá phải là số nguyên VNĐ')
   .min(0, 'Giá không được âm')
-  .max(10000000, 'Giá tối đa 10.000.000')
-  .refine(twoDecimals, 'Giá tối đa 2 chữ số thập phân');
+  .max(10000000, 'Giá tối đa 10.000.000');
 
 const multiplierField = z
   .number()
@@ -50,8 +49,8 @@ export const pricingRuleResponseSchema = z
     id: z.uuid(),
     format: formatEnum,
     dayType: dayTypeEnum,
-    basePrice: z.number(),
-    formatSurcharge: z.number(),
+    basePrice: z.number().int(),
+    formatSurcharge: z.number().int(),
     vipMultiplier: z.number(),
     coupleMultiplier: z.number(),
   })
@@ -101,7 +100,7 @@ export const comboResponseSchema = z
     name: z.string(),
     slug: z.string(),
     description: z.string().nullable(),
-    price: z.number(),
+    price: z.number().int(),
     imageUrl: z.string().nullable(),
     isActive: z.boolean(),
   })

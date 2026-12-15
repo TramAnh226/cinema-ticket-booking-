@@ -45,6 +45,7 @@ const requiredMigrations = [
   '202612090004_create_pricing_rules.js',
   '202612090005_create_combos.js',
   '202612090006_add_cinema_staff_assignments_fk.js',
+  '202612100001_alter_money_columns_to_bigint.js',
 ];
 
 const app = createApp({ masterDataModel: createMasterDataModel(db) });

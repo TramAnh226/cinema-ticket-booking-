@@ -413,10 +413,10 @@
             ]
           },
           "basePrice": {
-            "type": "number"
+            "type": "integer"
           },
           "formatSurcharge": {
-            "type": "number"
+            "type": "integer"
           },
           "vipMultiplier": {
             "type": "number"
@@ -456,7 +456,7 @@
             ]
           },
           "price": {
-            "type": "number"
+            "type": "integer"
           },
           "imageUrl": {
             "type": [
@@ -2944,12 +2944,12 @@
                     ]
                   },
                   "basePrice": {
-                    "type": "number",
+                    "type": "integer",
                     "minimum": 0,
                     "maximum": 10000000
                   },
                   "formatSurcharge": {
-                    "type": "number",
+                    "type": "integer",
                     "minimum": 0,
                     "maximum": 10000000,
                     "default": 0
@@ -3056,12 +3056,12 @@
                 "type": "object",
                 "properties": {
                   "basePrice": {
-                    "type": "number",
+                    "type": "integer",
                     "minimum": 0,
                     "maximum": 10000000
                   },
                   "formatSurcharge": {
-                    "type": "number",
+                    "type": "integer",
                     "minimum": 0,
                     "maximum": 10000000
                   },
@@ -3279,7 +3279,7 @@
                     "maxLength": 1000
                   },
                   "price": {
-                    "type": "number",
+                    "type": "integer",
                     "minimum": 0,
                     "maximum": 10000000
                   },
@@ -3452,7 +3452,7 @@
                     "maxLength": 1000
                   },
                   "price": {
-                    "type": "number",
+                    "type": "integer",
                     "minimum": 0,
                     "maximum": 10000000
                   },
