@@ -307,6 +307,7 @@ test('GET /screens, PATCH /screens/:id and DELETE /screens/:id (cascading seats)
   assert.equal((await authRequest('delete', `/api/v1/screens/${s1.id}`, adminToken)).status, 404);
 });
 
+
 test('requires authentication (401) and admin role (403) for all seat write routes', async () => {
   const dummyId = randomUUID();
   const routes = [
@@ -514,3 +515,30 @@ test('DELETE /seats/:id removes target seat (204), returns 404 on repeat and pre
   assert.equal(repeat.status, 404);
   assert.equal(repeat.body.error.code, 'SEAT_NOT_FOUND');
 });
+
+test('DELETE /cinemas/:id is blocked (409 RESOURCE_IN_USE) while staff are assigned and keeps the assignment', async () => {
+  const [cinema] = await db('cinemas')
+    .insert({ name: 'Rạp Nhân viên', slug: 'rap-nhan-vien', address: '1 Test', city: 'HCM' })
+    .returning('*');
+  const [user] = await db('users')
+    .insert({
+      full_name: 'Nhân viên Test',
+      email: `staff-${randomUUID()}@example.test`,
+      password_hash: 'not-a-real-hash',
+      role: 'staff',
+    })
+    .returning('*');
+  await db('cinema_staff_assignments').insert({ user_id: user.id, cinema_id: cinema.id });
+
+  const res = await authRequest('delete', `/api/v1/cinemas/${cinema.id}`, adminToken);
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error.code, 'RESOURCE_IN_USE');
+
+  const remaining = await db('cinema_staff_assignments')
+    .where({ cinema_id: cinema.id })
+    .count('* as total')
+    .first();
+  assert.equal(Number(remaining.total), 1);
+  assert.ok(await db('cinemas').where({ id: cinema.id }).first());
+});
+
