@@ -4,6 +4,8 @@ import {
   catalogSlugParamsSchema,
   genreListQuerySchema,
   movieListQuerySchema,
+  movieSuggestQuerySchema,
+  movieSuggestionSchema,
   genreResponseSchema,
   movieResponseSchema,
   catalogPaginationSchema,
@@ -17,6 +19,7 @@ export function registerCatalogPaths(registry) {
   const genre = registry.register('CatalogGenre', genreResponseSchema);
   const movie = registry.register('CatalogMovie', movieResponseSchema);
   const pagination = registry.register('CatalogPagination', catalogPaginationSchema);
+  const suggestion = registry.register('CatalogMovieSuggestion', movieSuggestionSchema);
   const paths = [
     [
       '/genres',
@@ -37,9 +40,17 @@ export function registerCatalogPaths(registry) {
     [
       '/movies',
       'listMovies',
-      'Danh sách phim; mặc định không gồm phim ngừng chiếu',
+      'Tìm và lọc phim có phân trang; mặc định không gồm phim ngừng chiếu',
       { query: movieListQuerySchema },
       z.object({ data: z.array(movie), pagination }),
+      false,
+    ],
+    [
+      '/movies/suggest',
+      'suggestMovies',
+      'Gợi ý tên phim theo từ khóa, tối đa 10 kết quả',
+      { query: movieSuggestQuerySchema },
+      z.object({ data: z.array(suggestion) }),
       false,
     ],
     [

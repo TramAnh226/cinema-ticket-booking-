@@ -18,7 +18,6 @@ const wave=(y,col)=>p(`M0 ${y} Q130 ${y-75} 280 ${y} T600 ${y-30} V900 H0Z`,col)
 function rand(seed){let n=seed>>>0;return()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296)}
 const stars=(r,n=55,col='#fff')=>Array.from({length:n},()=>circle(Math.round(r()*600),Math.round(r()*570),(.6+r()*2).toFixed(1),col,`opacity="${(.1+r()*.5).toFixed(2)}"`)).join('');
 const ring=(x,y,r,c,w=2,op=.6)=>circle(x,y,r,'none',`stroke="${c}" stroke-width="${w}" opacity="${op}"`);
-const frame=(x,y,w,h,c)=>rect(x,y,w,h,'none',`stroke="${c}" stroke-width="2" opacity=".5"`);
 // [lines of title, top color, bottom color, accent, art function, genre label]
 const art={
 'bat-ca-ba-tay-2026': [['BẮT CÁ','BA TAY'],'#411445','#150d23','#ffb2a4',()=>`${circle(300,255,185,'#f36b8f','opacity=".25"')}${heart(300,220,2.05,'#fd90ab')}${heart(300,220,1.65,'#48152c')}${person(145,415,1.4,'#e5a1a6')}${person(300,400,1.65,'#ffe0c2')}${person(455,415,1.4,'#ad7095')}${wave(515,'#2b1637')}`,'TÌNH CẢM / HÀI'],
@@ -39,16 +38,13 @@ const art={
 };
 function render(m,i){
  const a=art[m.slug];if(!a)throw Error(`Missing artwork configuration: ${m.slug}`);
- const [lines,top,bottom,accent,illustration,genre]=a;
+ const [,top,bottom,accent,illustration]=a;
  const r=rand(927+i*127);
- const longest=Math.max(...lines.map(s=>[...s].length));
- const font=Math.min(lines.length===3?53:70, Math.floor(495/(longest*.66))); const leading=font*1.16;
- const base=690-(lines.length-1)*leading/2;
  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900" role="img" aria-label="${esc(m.title)} – ảnh minh họa demo">
 <title>${esc(m.title)} – ảnh minh họa demo</title><defs><linearGradient id="bg" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${bottom}" stop-opacity="0"/><stop offset=".55" stop-color="${bottom}" stop-opacity=".98"/><stop offset="1" stop-color="${bottom}"/></linearGradient><radialGradient id="vignette"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></radialGradient></defs>
-${rect(0,0,600,900,'url(#bg)')}${stars(r,70,accent)}${illustration()}${rect(0,0,600,900,'url(#vignette)')}${rect(0,470,600,430,'url(#fade)')}
-${frame(22,22,556,856,accent)}
-<g font-family="Arial, 'DejaVu Sans', sans-serif" text-anchor="middle"><text x="300" y="65" font-size="16" font-weight="700" letter-spacing="6" fill="#fff" opacity=".92">CINEVN · DEMO</text><text x="300" y="582" font-size="14" font-weight="700" letter-spacing="2" fill="${accent}">${esc(genre)}</text>${lines.map((s,n)=>`<text x="300" y="${(base+n*leading).toFixed(1)}" font-size="${font}" font-weight="800" letter-spacing=".8" fill="#fff8e9">${esc(s)}</text>`).join('')}<path d="M255 793H345" stroke="${accent}" stroke-width="2"/><text x="300" y="827" font-size="19" fill="${accent}">${esc(m.release_date.slice(0,4))} · ${m.duration_minutes} PHÚT · ${esc(m.age_rating)}</text><text x="300" y="856" font-size="10" letter-spacing="2.5" fill="#fff" opacity=".65">ẢNH MINH HỌA ĐỒ ÁN</text></g></svg>\n`;
+${rect(0,0,600,900,'url(#bg)')}${stars(r,70,accent)}<g transform="translate(-60 85) scale(1.2)">${illustration()}</g>${rect(0,0,600,900,'url(#vignette)')}${rect(0,730,600,170,'url(#fade)')}
+
+</svg>\n`;
 }
 // Validate every target before writing; never alter database or fixture.
 const movies=fixture.movies;

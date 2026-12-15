@@ -3,6 +3,8 @@ import { RootLayout } from './layouts/RootLayout';
 import {
   AdminDashboardRoute,
   HomeRoute,
+  MovieListRoute,
+  MovieOverviewRoute,
   LoginRoute,
   LookupRoute,
   RegisterRoute,
@@ -15,6 +17,8 @@ export const router = createBrowserRouter([
     element: <RootLayout />,
     children: [
       { index: true, element: <HomeRoute /> },
+      { path: 'movies', element: <MovieListRoute /> },
+      { path: 'movies/:slug', element: <MovieOverviewRoute /> },
       { path: 'login', element: <LoginRoute /> },
       { path: 'register', element: <RegisterRoute /> },
       { path: 'verify-email', element: <VerifyEmailRoute /> },

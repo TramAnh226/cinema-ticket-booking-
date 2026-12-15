@@ -12,11 +12,12 @@ Xử lý xác thực/phân quyền (JWT + Refresh token rotation), quản lý c�
 ### Catalog phim và thể loại
 * `GET /api/v1/genres` & `GET /api/v1/genres/:id` — Danh sách và chi tiết thể loại (công khai)
 * `GET /api/v1/movies`, `GET /api/v1/movies/:id` & `GET /api/v1/movies/by-slug/:slug` — Danh sách và chi tiết phim (công khai)
+* `GET /api/v1/movies/suggest` — Gợi ý tên phim theo từ khóa (công khai, tối đa 10 kết quả)
 * `POST /api/v1/genres` & `POST /api/v1/movies` — Tạo thể loại và phim (Admin)
 * `PATCH /api/v1/genres/:id` & `PATCH /api/v1/movies/:id` — Cập nhật thể loại và phim (Admin)
 * `DELETE /api/v1/genres/:id` & `DELETE /api/v1/movies/:id` — Xóa thể loại và phim (Admin)
 
-Danh sách hỗ trợ `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100). Danh sách phim hỗ trợ `status` (`coming_soon`, `now_showing`, `ended`, `all`); mặc định không trả phim `ended`. Chi tiết request/response và schema xem `/api-docs`. Migration, seed và tích hợp suất chiếu xem [Catalog database](src/db/README.md).
+Danh sách hỗ trợ `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100). Danh sách phim hỗ trợ `status` (`coming_soon`, `now_showing`, `ended`, `all`); mặc định không trả phim `ended`. Lọc bổ sung theo `q` (tên phim hoặc tên gốc, hỗ trợ tiếng Việt có/không dấu), `genreId`, `ageRating`, `sort` (`release_desc`, `release_asc`, `title_asc`, `title_desc`). Gợi ý dùng `q` (2–100 ký tự), `limit` (mặc định 8, tối đa 10), và các bộ lọc `status`, `genreId`, `ageRating`; mặc định bỏ phim `ended`. Bộ lọc rạp, ngày chiếu, định dạng và khung giờ thuộc API suất chiếu. Chi tiết request/response và schema xem `/api-docs`. Migration, seed và tích hợp suất chiếu xem [Catalog database](src/db/README.md).
 
 ## Bảng dữ liệu (`cinema_core`)
 `users`, `refresh_tokens`, `cinema_staff_assignments`, `cinemas`, `screens`, `seats`, `genres`, `movies`, `movie_genres`, `pricing_rules`, `combos`, `showtimes`, `seat_holds`, `bookings`, `booking_seats`, `booking_combos`, `processed_webhook_events`.
@@ -42,4 +43,4 @@ npm run test:catalog:db --workspace=@cinema/api
 npm run test:coverage:db --workspace=@cinema/api
 ```
 
-`npm test` không chạy bộ integration test PostgreSQL. CI cần cấu hình database kiểm thử riêng và chạy `test:catalog:db`. Xem [hướng dẫn kiểm thử Catalog](src/db/README.md#kiểm-thử).
+`npm test` chạy bộ test mặc định. Trên mỗi PR vào `main`, CI tự khởi động PostgreSQL 17 riêng và chạy `test:catalog:db`. Khi chạy bộ catalog ở máy local, đặt `CATALOG_TEST_DATABASE_URL` rồi dùng lệnh trên. Xem [hướng dẫn kiểm thử Catalog](src/db/README.md#kiểm-thử).
