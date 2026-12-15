@@ -39,6 +39,8 @@ describe('Pricing rule schemas', () => {
       { format: '2D', dayType: 'weekday' },
       { ...validPricingRule, basePrice: -1 },
       { ...validPricingRule, basePrice: 10000001 },
+      { ...validPricingRule, basePrice: 75000.5 },
+      { ...validPricingRule, formatSurcharge: 0.5 },
       { ...validPricingRule, basePrice: 75000.123 },
       { ...validPricingRule, basePrice: '75000' },
       { ...validPricingRule, vipMultiplier: 0 },
@@ -58,6 +60,8 @@ describe('Pricing rule schemas', () => {
       { dayType: 'weekend' },
       { extra: 1 },
       { basePrice: -100 },
+      { basePrice: 90000.5 },
+      { formatSurcharge: 0.5 },
     ]) {
       expect(updatePricingRuleSchema.safeParse(badPatch).success).toBe(false);
     }
@@ -104,6 +108,8 @@ describe('Combo schemas', () => {
       { ...validCombo, name: '   ' },
       { ...validCombo, slug: 'BAD SLUG' },
       { ...validCombo, price: -10 },
+      { ...validCombo, price: 65000.5 },
+      { ...validCombo, price: 0.5 },
       { ...validCombo, price: 10000001 },
       { ...validCombo, imageUrl: 'ftp://example.com/a.png' },
       { ...validCombo, imageUrl: `https://example.com/${'a'.repeat(2040)}` },
@@ -116,6 +122,7 @@ describe('Combo schemas', () => {
 
   it('validates updateComboSchema and comboResponseSchema', () => {
     expect(updateComboSchema.parse({ price: 70000 })).toEqual({ price: 70000 });
+    expect(updateComboSchema.safeParse({ price: 65000.5 }).success).toBe(false);
     expect(updateComboSchema.safeParse({}).success).toBe(false);
     expect(updateComboSchema.safeParse({ extra: 1 }).success).toBe(false);
 

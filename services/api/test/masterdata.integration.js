@@ -560,7 +560,9 @@ test('GET /pricing-rules returns ordered rules publicly with numeric fields and 
   for (const rule of res.body.data) {
     assert.equal(pricingRuleResponseSchema.safeParse(rule).success, true);
     assert.equal(typeof rule.basePrice, 'number');
+    assert.equal(Number.isInteger(rule.basePrice), true);
     assert.equal(typeof rule.formatSurcharge, 'number');
+    assert.equal(Number.isInteger(rule.formatSurcharge), true);
     assert.equal(typeof rule.vipMultiplier, 'number');
     assert.equal(typeof rule.coupleMultiplier, 'number');
     assert.equal(rule.created_at, undefined);
@@ -670,6 +672,7 @@ test('GET /combos and GET /combos/:id support pagination, isActive filter, numer
   assert.equal(list.status, 200);
   assert.equal(list.body.data[0].slug, 'alpha-combo');
   assert.equal(typeof list.body.data[0].price, 'number');
+  assert.equal(Number.isInteger(list.body.data[0].price), true);
   assert.deepEqual(list.body.pagination, { page: 1, pageSize: 1, total: 2, totalPages: 2 });
 
   const inactive = await request(app).get('/api/v1/combos?isActive=false');
@@ -785,5 +788,39 @@ test('DELETE /cinemas/:id is blocked (409 RESOURCE_IN_USE) while staff are assig
     .first();
   assert.equal(Number(remaining.total), 1);
   assert.ok(await db('cinemas').where({ id: cinema.id }).first());
+});
+
+test('uses bigint for money columns and keeps numeric for seat multipliers in PostgreSQL schema', async () => {
+  const rows = await db('information_schema.columns')
+    .select('table_name', 'column_name', 'data_type')
+    .where({ table_schema: schema })
+    .whereIn('table_name', ['combos', 'pricing_rules']);
+
+  const typeOf = (table, col) =>
+    rows.find((r) => r.table_name === table && r.column_name === col)?.data_type;
+
+  assert.equal(typeOf('combos', 'price'), 'bigint');
+  assert.equal(typeOf('pricing_rules', 'base_price'), 'bigint');
+  assert.equal(typeOf('pricing_rules', 'format_surcharge'), 'bigint');
+  assert.equal(typeOf('pricing_rules', 'vip_multiplier'), 'numeric');
+  assert.equal(typeOf('pricing_rules', 'couple_multiplier'), 'numeric');
+});
+
+test('POST /pricing-rules and POST /combos reject non-integer money values with 400 VALIDATION_ERROR', async () => {
+  const badPricing = await authRequest('post', '/api/v1/pricing-rules', adminToken).send({
+    format: '2D',
+    dayType: 'weekday',
+    basePrice: 75000.5,
+  });
+  assert.equal(badPricing.status, 400);
+  assert.equal(badPricing.body.error.code, 'VALIDATION_ERROR');
+
+  const badCombo = await authRequest('post', '/api/v1/combos', adminToken).send({
+    name: 'Combo Lẻ',
+    slug: 'combo-le',
+    price: 65000.5,
+  });
+  assert.equal(badCombo.status, 400);
+  assert.equal(badCombo.body.error.code, 'VALIDATION_ERROR');
 });
 
