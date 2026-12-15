@@ -1,6 +1,6 @@
-# Kế hoạch phân công điều chỉnh — Nhóm 5 thành viên (13/12 – 24/12/2026)
+# Kế hoạch phân công điều chỉnh — Nhóm 5 thành viên (đến 28/12/2026)
 
-> **Bối cảnh:** Hôm nay là 12/12/2026, deadline nộp đồ án là 24/12/2026. Tuần 1 đã hoàn thành. Nội dung công việc Tuần 2, 3, 4 của từng thành viên được **giữ nguyên**, chỉ chuyển từ kế hoạch 3 tuần thành kế hoạch chạy song song trong khoảng 12 ngày, kèm các điều chỉnh để giảm rủi ro tích hợp và dồn việc cuối kỳ.
+> **Bối cảnh:** Hôm nay là 15/12/2026. Hạn nộp chính thức là hết thứ Tư 30/12/2026; nhóm đặt mục tiêu **hoàn thành toàn bộ vào 28/12**, 29–30/12 là dự phòng. **Deadline code dời về 21/12.** Tuần 1 đã hoàn thành. Nội dung công việc kỹ thuật của từng thành viên được giữ nguyên; các việc kiểm thử, triển khai, demo và báo cáo được trải dài đến 28/12. Bổ sung các việc nộp bài theo hướng dẫn mới (video từng thành viên, Project Contribution Report, playlist YouTube, tự đánh giá) ở mục 6.
 
 ## 0. Quy ước vai trò & quy trình Git
 
@@ -9,17 +9,17 @@
 - **Trọng Hiếu (PR Co-Reviewer):** kiểm chéo logic nghiệp vụ, test case, quy ước code trước khi Hoàng Nhi duyệt cuối (PR của Trọng Hiếu do Hoàng Nhi hoặc Trâm Anh kiểm chéo).
 - **Phân hệ dọc (Vertical Slice):** cả 5 thành viên tự làm cả Backend (migration, Express API, OpenAPI, Supertest) lẫn Frontend (React UI, state, RTL/E2E test) cho phân hệ của mình.
 - **Quy ước nhánh:** `<feat|fix|test|docs|chore>/<prefix>-<ten-task>`.
-- **Quy ước PR mới:** mở PR sớm và chia nhỏ (BE một PR, FE một PR nếu cần). **PR đầu tiên của mỗi người mở chậm nhất 15/12.** Review diễn ra liên tục, không dồn đến cuối.
+- **Quy ước PR mới:** mở PR sớm và chia nhỏ (BE một PR, FE một PR nếu cần). **PR đầu tiên của mỗi người mở chậm nhất 17/12.** Review diễn ra liên tục, không dồn đến cuối.
 
 ## 1. Nguyên tắc phân chia lại
 
 - Tuần 1 đã hoàn thành, không phân công lại.
-- Không thêm, xóa hoặc thay đổi nội dung công việc của bất kỳ thành viên nào.
+- Nội dung công việc kỹ thuật của từng thành viên giữ nguyên; chỉ bổ sung các việc nộp bài theo hướng dẫn mới (mục 6).
 - Backend và Frontend tiếp tục triển khai song song.
-- Hoàn thành tính năng trước, sau đó tập trung kiểm thử, tích hợp, triển khai.
-- **Mục tiêu nộp xong tối 23/12**; ngày 24/12 là ngày dự phòng và kiểm tra cuối.
+- **Hoàn thành tính năng trước 21/12**, sau đó tập trung tích hợp, kiểm thử, triển khai, demo và báo cáo.
+- **Mục tiêu hoàn thành toàn bộ vào 28/12**; 29–30/12 là ngày dự phòng, hạn nộp chính thức hết 30/12.
 
-## Quy ước API chung (chốt 13–14/12)
+## Quy ước API chung (chốt đến 16/12)
 
 Cả nhóm dùng một bộ quy ước API thống nhất, bám slide tuần 7, 9, 10, 11 và hạn chế sửa code đã có. Trâm Anh phụ trách middleware, `apiClient` và cấu hình chung; mỗi người cập nhật schema, DTO, frontend, OpenAPI và test của module mình nếu bị ảnh hưởng.
 
@@ -44,7 +44,7 @@ Cả nhóm dùng một bộ quy ước API thống nhất, bám slide tuần 7, 
 - Chống giữ ghế ảo: rate limit theo IP và chủ sở hữu khi cấp token và giữ ghế; tối đa 8 seatId mỗi lượt; TTL hold 10 phút; tối đa một hold còn hiệu lực cho mỗi chủ sở hữu.
 - Tra cứu vé của Guest sau thanh toán tách khỏi Guest token, dùng mã đặt chỗ và thông tin xác thực riêng.
 
-**Còn cần chốt trước hết 14/12:**
+**Còn cần chốt trước hết 16/12:**
 
 - [ ] Anh Thư gửi bản nháp hợp đồng giữ ghế và Hold → Booking để cả nhóm ghim.
 - [ ] Guest đăng nhập giữa Checkout: chuyển chủ sở hữu hold sang `userId` trong một thao tác ở backend (đề xuất) hay nhả hold cũ rồi giữ lại.
@@ -82,26 +82,28 @@ Kết quả đọc code Tuần 1 trên `main`. Main chưa có migration và code
 
 | Thời gian | Giai đoạn | Nội dung chính |
 | :-- | :-- | :-- |
-| 13/12 – 14/12 | Chuẩn bị tích hợp | Chốt hợp đồng API (request/response) giữa các phần phụ thuộc, dùng mock tạm; seed dữ liệu tối thiểu (rạp, phim, suất chiếu, tài khoản demo). |
-| 13/12 – 17/12 | Giai đoạn 1: Hoàn thiện 5 luồng nghiệp vụ | Đặt vé, Guest Checkout; giữ ghế, thanh toán, webhook; soát vé, QR, SSR; quản lý suất chiếu và User. |
-| 18/12 – 20/12 | Giai đoạn 2: Kiểm thử, bảo mật, tối ưu | Integration, Unit, RTL, Playwright; ma trận bảo mật; OpenAPI, coverage; Dashboard thống kê, hiệu năng; deploy thử Cloud (18–19/12). |
-| 21/12 – 22/12 | Giai đoạn 3: Hoàn thiện, triển khai, báo cáo | Deploy Cloud chính thức, Docker Compose; hồi quy; screenshots; quay demo; viết báo cáo. Đóng băng code tối 22/12. |
-| 23/12 | Chốt và nộp | Chốt PDF, ghép Video Demo, nộp bài. |
-| 24/12 | Dự phòng | Kiểm tra cuối, xử lý sự cố nộp bài nếu có. |
+| 15/12 – 16/12 | Chuẩn bị tích hợp | Chốt hợp đồng API (request/response) giữa các phần phụ thuộc, dùng mock tạm; seed dữ liệu tối thiểu (rạp, phim, suất chiếu, tài khoản demo). |
+| 15/12 – 21/12 | Giai đoạn 1: Hoàn thiện 5 luồng nghiệp vụ | Đặt vé, Guest Checkout; giữ ghế, thanh toán, webhook; soát vé, QR, SSR; quản lý suất chiếu và User. Phần chung (Guest token, idempotency, middleware) xong trước 18/12. **Deadline code: 21/12.** |
+| 22/12 – 25/12 | Giai đoạn 2: Tích hợp, kiểm thử, bảo mật, tối ưu | Merge vào `main` (22/12); deploy thử Cloud (22–23/12); Integration, Unit, RTL, ma trận bảo mật, OpenAPI, coverage (xong 24/12); Dashboard thống kê, hiệu năng, seed đầy đủ, Playwright, autocannon, Lighthouse (xong 25/12). |
+| 26/12 – 27/12 | Giai đoạn 3: Triển khai chính thức, demo, báo cáo | Deploy Cloud chính thức, Docker Compose máy sạch, hồi quy 5 luồng (26/12); **đóng băng code tối 26/12**; screenshots; quay video từng thành viên và upload YouTube (27/12); viết báo cáo, tự đánh giá, Project Contribution Report. |
+| 28/12 | Hoàn thành toàn bộ | Playlist YouTube, báo cáo PDF, Project Contribution Report, tự đánh giá; điền biểu mẫu và nộp bài. |
+| 29/12 – 30/12 | Dự phòng | Xử lý sự cố video, nộp bài nếu có; hạn nộp chính thức hết 30/12. |
 
 ## 3. Mốc kiểm soát chung của nhóm
 
 | Ngày | Yêu cầu bắt buộc |
 | :-- | :-- |
-| 14/12 | Chốt hợp đồng API giữa các phần phụ thuộc; có seed dữ liệu tối thiểu trên `main`. |
-| 15/12 | Mỗi người đã mở ít nhất một PR; bắt đầu review liên tục. |
-| 17/12 | Hoàn thành tính năng chính của cả 5 thành viên; tất cả PR tính năng đã được tạo. |
-| 18/12 | Review xong và merge vào `main`; có bản tích hợp, bắt đầu kiểm thử chung; deploy thử Cloud (18–19/12). |
-| 20/12 | Hoàn thành kiểm thử, bảo mật, OpenAPI, tối ưu hiệu năng; có seed đầy đủ; chạy xong autocannon. |
-| 21/12 | Deploy Cloud chính thức, kiểm tra Docker Compose; bắt đầu chụp screenshots, quay demo, viết báo cáo. |
-| 22/12 | Hồi quy 5 luồng; hoàn thiện screenshots, demo; **đóng băng code tối 22/12**. |
-| 23/12 | Merge PR cuối (chỉ sửa lỗi nghiêm trọng), chốt PDF, ghép Video Demo, **nộp bài**. |
-| 24/12 | Ngày dự phòng, kiểm tra sản phẩm cuối. |
+| 16/12 | Chốt hợp đồng API giữa các phần phụ thuộc; có seed dữ liệu tối thiểu trên `main`. |
+| 17/12 | Mỗi người đã mở ít nhất một PR; bắt đầu review liên tục; Trâm Anh đã đối chiếu số thứ tự task với sheet "Tasks" của Project Contribution Report. |
+| 18/12 | Phần chung đã merge: Guest token, idempotency, `errorHandler`, CORS, rate limit cấu hình được, `apiClient`. |
+| 21/12 | **Deadline code:** hoàn thành tính năng chính của cả 5 thành viên; tất cả PR tính năng đã được tạo. |
+| 22/12 | Review xong và merge vào `main`; có bản tích hợp, bắt đầu kiểm thử chung; deploy thử Cloud (22–23/12). |
+| 24/12 | Hoàn thành kiểm thử (Unit, Integration, RTL), ma trận bảo mật mục 3.1, rà soát OpenAPI; có seed đầy đủ. |
+| 25/12 | Hoàn thành Dashboard thống kê, tối ưu hiệu năng, benchmark CSR vs SSR, Playwright E2E, autocannon, Lighthouse. |
+| 26/12 | Deploy Cloud chính thức, kiểm tra Docker Compose máy sạch, hồi quy 5 luồng; **đóng băng code tối 26/12**; bắt đầu screenshots và viết báo cáo. |
+| 27/12 | Mỗi thành viên quay và upload video lên YouTube 1080p; hoàn thiện Project Contribution Report, báo cáo và tự đánh giá. |
+| 28/12 | **Hoàn thành toàn bộ:** playlist YouTube, báo cáo PDF, Project Contribution Report, tự đánh giá; nộp biểu mẫu. |
+| 29/12 – 30/12 | Ngày dự phòng; hạn nộp chính thức hết 30/12. |
 
 ## 4. Deadline chi tiết cho từng thành viên
 
@@ -111,25 +113,30 @@ Các mốc là hạn hoàn thành và tạo PR, không phải thời điểm b�
 
 | Deadline | Công việc cần hoàn thành |
 | :-- | :-- |
-| 17/12 | Webhook HMAC (`POST /api/v1/webhooks/payment`: verify HMAC, timestamp ≤ 5 phút, idempotency `event_id`); gọi `services/notification` bằng Ed25519 gửi vé QR và email hủy vé; API Quên/Đổi mật khẩu (thu hồi token family); Admin quản lý User và gán rạp Staff/Manager; FE Hồ sơ cá nhân, Quên/Đổi mật khẩu, Admin quản lý User/Phân quyền. *Gợi ý: làm trước các việc độc lập (Quên/Đổi mật khẩu, Admin User), làm webhook sau khi Booking của Trọng Hiếu chạy được.* |
-| 20/12 | Thực thi và lập biên bản 9 hạng mục bảo mật mục 3.1; bổ sung Integration tests bảo mật vào Vitest/Supertest. |
-| 22–23/12 | Điều phối kiểm thử hồi quy 5 luồng trên Cloud (22/12); biên tập Báo cáo PDF hoàn chỉnh đủ 7 mục theo 4.1 (bắt đầu viết từ 21/12, chừa chỗ cho số liệu, 23/12 chỉ điền và rà soát); kiểm tra README gốc và README từng service/module. |
+| 17/12 | Tạo GitHub Issues cho từng task và đối chiếu số thứ tự task với sheet "Tasks" của Project Contribution Report để mọi người ghi caption video đúng; mở PR đầu tiên. |
+| 18/12 | Hoàn thành phần chung cho cả nhóm: Guest token (`POST /api/v1/guest-sessions`), middleware JWT hoặc Guest token, middleware idempotency, `errorHandler` và `validateBody`, CORS, ẩn token trong log, rate limit cấu hình được, `trust proxy`, `apiClient`. |
+| 21/12 | Webhook HMAC (`POST /api/v1/webhooks/payment`: verify HMAC, timestamp ≤ 5 phút, idempotency `eventId`); gọi `services/notification` bằng Ed25519 gửi vé QR và email hủy vé; API Quên/Đổi mật khẩu (thu hồi token family); Admin quản lý User và gán rạp Staff/Manager; FE Hồ sơ cá nhân, Quên/Đổi mật khẩu, Admin quản lý User/Phân quyền. *Gợi ý: làm trước các việc độc lập (Quên/Đổi mật khẩu, Admin User), làm webhook sau khi Booking của Trọng Hiếu chạy được.* |
+| 24/12 | Thực thi và lập biên bản 9 hạng mục bảo mật mục 3.1; bổ sung Integration tests bảo mật vào Vitest/Supertest. Bắt đầu viết Báo cáo PDF (chừa chỗ cho số liệu). |
+| 26/12 | Điều phối kiểm thử hồi quy 5 luồng trên Cloud; kiểm tra README gốc và README từng service/module. |
+| 27/12 | Quay và upload video cá nhân theo mục 6 (demo Đăng nhập/Đăng ký/Xác thực email, phân quyền, webhook thanh toán, vé QR). Tổng hợp Project Contribution Report; hoàn thiện Báo cáo PDF đủ 7 mục theo 4.1 và phần tự đánh giá 5 tiêu chí. |
+| 28/12 | Chốt PDF; tạo playlist YouTube từ video của 5 thành viên; điền biểu mẫu nộp bài và nộp. |
 
 PR: `feat/tramanh-webhook-ed25519-users`, `test/tramanh-security-audit`, `docs/tramanh-report-final`
 
-*Theo Quy ước API chung (chốt 14/12):* phụ trách middleware dùng chung (`validateBody` trả 422, `errorHandler` xử lý JSON sai cú pháp trả 400, không để lọt 500), `apiClient`, CORS cho phép `Idempotency-Key`, middleware `Idempotency-Key` dùng chung trong Core API; webhook và notification dùng camelCase, 422 cho sai schema.
+*Theo Quy ước API chung (chốt 16/12):* phụ trách middleware dùng chung (`validateBody` trả 422, `errorHandler` xử lý JSON sai cú pháp trả 400, không để lọt 500), `apiClient`, CORS cho phép `Idempotency-Key`, middleware `Idempotency-Key` dùng chung trong Core API; webhook và notification dùng camelCase, 422 cho sai schema.
 
-*Bổ sung theo phương án Guest token:* cấp và xác thực Guest token (`X-Guest-Token`), middleware xác thực dùng chung nhận JWT hoặc Guest token. Làm phần chung (Guest token, idempotency, `errorHandler`) trong 13–15/12 để Anh Thư và Trọng Hiếu tích hợp sớm, webhook làm sau.
+*Bổ sung theo phương án Guest token:* cấp và xác thực Guest token (`X-Guest-Token`), middleware xác thực dùng chung nhận JWT hoặc Guest token. Làm phần chung (Guest token, idempotency, `errorHandler`) trước 18/12 để Anh Thư và Trọng Hiếu tích hợp sớm, webhook làm sau.
 
 ### Hoàng Nhi — PR Maintainer chính
 
 | Deadline | Công việc cần hoàn thành |
 | :-- | :-- |
-| 17/12 | API và UI Admin/Manager quản lý Bảng giá, Combo, thiết kế lưới ghế Phòng chiếu và Vận hành Suất chiếu; component `DataTable` tái sử dụng. Review PR liên tục từ 15/12. |
-| 18/12 | Review cuối và merge toàn bộ PR Tuần 2 vào `main` để có bản tích hợp. |
-| 18–19/12 | Deploy thử Cloud bản đã tích hợp để phát hiện sớm lỗi biến môi trường, CORS, cookie refresh token, kiểm tra `Origin` khác domain, PostgreSQL, cold start. |
-| 20/12 | Rà soát OpenAPI 3.1 khớp 100% mã nguồn; Integration tests cho cụm API Rạp/Phòng/Bảng giá/Combo/Suất chiếu và RTL Component test cho `DataTable`. |
-| 22–23/12 | Review và merge PR cuối, đóng băng bản phát hành trên `main` (tối 22/12); triển khai Cloud chính thức (Vercel cho SPA; Render hoặc DigitalOcean cho 3 Express services + PostgreSQL + Swagger UI công khai); kiểm tra `docker compose up` trên máy sạch tự tạo DB và nạp dữ liệu mẫu. |
+| 21/12 | API và UI Admin/Manager quản lý Bảng giá, Combo, thiết kế lưới ghế Phòng chiếu và Vận hành Suất chiếu; component `DataTable` tái sử dụng. Review PR liên tục từ 17/12. |
+| 22/12 | Review cuối và merge toàn bộ PR tính năng vào `main` để có bản tích hợp. |
+| 22–23/12 | Deploy thử Cloud bản đã tích hợp để phát hiện sớm lỗi biến môi trường, CORS, cookie refresh token, kiểm tra `Origin` khác domain, PostgreSQL, cold start. |
+| 24/12 | Rà soát OpenAPI 3.1 khớp 100% mã nguồn; Integration tests cho cụm API Rạp/Phòng/Bảng giá/Combo/Suất chiếu và RTL Component test cho `DataTable`. |
+| 26/12 | Review và merge PR cuối, đóng băng bản phát hành trên `main` (tối 26/12); triển khai Cloud chính thức (Vercel cho SPA; Render hoặc DigitalOcean cho 3 Express services + PostgreSQL + Swagger UI công khai; thêm biến `CLOUDINARY_URL` cho backend nếu dùng upload poster); kiểm tra `docker compose up` trên máy sạch tự tạo DB và nạp dữ liệu mẫu. |
+| 27/12 | Quay và upload video cá nhân theo mục 6 (demo Thiết lập hệ thống: Rạp/Phòng/Bảng giá/Combo và Vận hành Suất chiếu; minh chứng vai trò PR Maintainer: PR đã review và merge). |
 
 PR: `feat/hoangnhi-admin-showtime-ops`, `test/hoangnhi-openapi-integration`, `chore/hoangnhi-cloud-deploy`
 
@@ -139,9 +146,10 @@ PR: `feat/hoangnhi-admin-showtime-ops`, `test/hoangnhi-openapi-integration`, `ch
 
 | Deadline | Công việc cần hoàn thành |
 | :-- | :-- |
-| 17/12 | API Giữ ghế (`POST /seat-holds`, `DELETE /seat-holds/:id`) dùng transaction + `SELECT ... FOR UPDATE` chống giữ trùng, kiểm tra quy tắc ghế lẻ phía server, chống giữ ghế ảo (TTL + rate limit + giới hạn ghế); FE `SeatMap`, polling đồng bộ liên tục, phím tắt; Checkout Flux (`BookingContext` + `useReducer`); Admin CRUD Phim/Thể loại. Phối hợp sớm với Trọng Hiếu về Seat Hold và Booking. |
-| 20/12 | Unit test (Vitest ≥ 8 cases) cho quy tắc ghế lẻ, tính giá, `bookingReducer` (viết song song khi code, không đợi 18/12); Supertest cho API Phim/Tìm kiếm/Giữ ghế; RTL Component test cho `SeatMap` và Form; tối ưu bundle đầu ≤ 250 KB gzip, `React.lazy`, ảnh poster lazy loading tránh CLS, WCAG AA, responsive 360/768/1280px; đo Lighthouse Desktop ≥ 80. |
-| 21–23/12 | Chụp ảnh màn hình Desktop và Mobile cho tất cả chức năng đưa vào báo cáo (21–22/12 trên bản đã tích hợp); kiểm tra định dạng `Intl` (VNĐ, `Asia/Ho_Chi_Minh`) và thông báo lỗi tiếng Việt; quay Demo Video cho luồng Tìm kiếm, Đặt vé Customer và Guest Checkout + Responsive. Có thể hỗ trợ Thảo Nguyên ghép video sau khi quay xong phần của mình. |
+| 21/12 | API Giữ ghế (`POST /seat-holds`, `DELETE /seat-holds/:id`) dùng transaction + `SELECT ... FOR UPDATE` chống giữ trùng, kiểm tra quy tắc ghế lẻ phía server, chống giữ ghế ảo (TTL + rate limit + giới hạn ghế); FE `SeatMap`, polling đồng bộ liên tục, phím tắt; Checkout Flux (`BookingContext` + `useReducer`); Admin CRUD Phim/Thể loại. Phối hợp sớm với Trọng Hiếu về Seat Hold và Booking. |
+| 24/12 | Unit test (Vitest ≥ 8 cases) cho quy tắc ghế lẻ, tính giá, `bookingReducer` (viết song song khi code); Supertest cho API Phim/Tìm kiếm/Giữ ghế; RTL Component test cho `SeatMap` và Form; tối ưu bundle đầu ≤ 250 KB gzip, `React.lazy`, ảnh poster lazy loading tránh CLS, WCAG AA, responsive 360/768/1280px; đo Lighthouse Desktop ≥ 80. Upload poster Cloudinary (`PUT` và `DELETE /api/v1/movies/:id/poster`): làm sau giữ ghế và Checkout; nếu chưa xong thì dừng và giữ poster SVG. |
+| 26/12 | Chụp ảnh màn hình Desktop và Mobile cho tất cả chức năng đưa vào báo cáo (trên bản đã đóng băng); kiểm tra định dạng `Intl` (VNĐ, `Asia/Ho_Chi_Minh`) và thông báo lỗi tiếng Việt. |
+| 27/12 | Quay và upload video cá nhân theo mục 6 (demo Tìm kiếm, Đặt vé Customer và Guest Checkout, Responsive). |
 
 PR: `feat/anhthu-seat-hold-checkout`, `test/anhthu-seat-rtl-lighthouse`, `docs/anhthu-screenshots-demo`
 
@@ -153,10 +161,12 @@ PR: `feat/anhthu-seat-hold-checkout`, `test/anhthu-seat-rtl-lighthouse`, `docs/a
 
 | Deadline | Công việc cần hoàn thành |
 | :-- | :-- |
-| 17/12 | API Tạo Booking (`POST /bookings` cho Customer & Guest, gọi `services/payment` bằng API Key); API Tra cứu vé (che PII, `Cache-Control: no-store`); API Hủy vé theo chính sách; API Lịch sử đặt vé; FE Trang Tra cứu & Hủy vé (Guest/Customer), Trang Lịch sử đặt vé và Xem vé QR. Kiểm chéo PR của các thành viên từ 15/12 để chia tải cho Hoàng Nhi. |
-| 18/12 | Hoàn tất kiểm chéo PR Tuần 2 trước khi Hoàng Nhi merge. |
-| 20/12 | Integration tests (Supertest) cho API Booking/Lookup/Cancel, đảm bảo coverage `services/api` ≥ 60%; dựng bộ Playwright E2E chạy trên `docker compose up` phủ 5 luồng nghiệp vụ chính; chạy Load test `autocannon` cho API lịch chiếu và API trạng thái ghế ngay khi có bản tích hợp (bằng `docker compose` local, xong chậm nhất 21/12). |
-| 22–23/12 | Xuất biểu đồ/số liệu autocannon vào báo cáo; chạy lại Playwright E2E xác nhận bản release cuối; quay Demo Video cho luồng Thiết lập hệ thống và Vận hành suất chiếu. |
+| 21/12 | API Tạo Booking (`POST /bookings` cho Customer & Guest, gọi `services/payment` bằng API Key); API Tra cứu vé (che PII, `Cache-Control: no-store`); API Hủy vé theo chính sách; API Lịch sử đặt vé; FE Trang Tra cứu & Hủy vé (Guest/Customer), Trang Lịch sử đặt vé và Xem vé QR. Kiểm chéo PR của các thành viên từ 17/12 để chia tải cho Hoàng Nhi. |
+| 22/12 | Hoàn tất kiểm chéo PR trước khi Hoàng Nhi merge. |
+| 24/12 | Integration tests (Supertest) cho API Booking/Lookup/Cancel, đảm bảo coverage `services/api` ≥ 60%. |
+| 25/12 | Dựng bộ Playwright E2E chạy trên `docker compose up` phủ 5 luồng nghiệp vụ chính; chạy Load test `autocannon` cho API lịch chiếu và API trạng thái ghế (bằng `docker compose` local). |
+| 26/12 | Xuất biểu đồ/số liệu autocannon vào báo cáo; chạy lại Playwright E2E xác nhận bản release đã đóng băng. |
+| 27/12 | Quay và upload video cá nhân theo mục 6 (demo Đặt vé, Tra cứu và Hủy vé, Lịch sử đặt vé, xem vé QR). |
 
 PR: `feat/tronghieu-booking-lookup-cancel`, `test/tronghieu-unit-playwright-e2e`, `test/tronghieu-autocannon-loadtest`
 
@@ -168,10 +178,12 @@ PR: `feat/tronghieu-booking-lookup-cancel`, `test/tronghieu-unit-playwright-e2e`
 
 | Deadline | Công việc cần hoàn thành |
 | :-- | :-- |
-| 14/12 | Seed dữ liệu tối thiểu (rạp, phim, suất chiếu, tài khoản demo) để các thành viên có dữ liệu test. |
-| 17/12 | API và UI Soát vé (Check-in) theo mã đặt chỗ/QR + danh sách khán giả suất chiếu thuộc cụm rạp nhân viên (`scopeToCinema`); hoàn thiện SSR trang chia sẻ `/share/movies/:slug` (dữ liệu phim/lịch chiếu từ DB, escape XSS, OpenGraph); sinh mã QR (`qrcode`) trong email vé điện tử. Phối hợp sớm với Trâm Anh về Webhook, HMAC và Ed25519. |
-| 20/12 | API và UI Dashboard Thống kê (Recharts) (doanh thu, số vé, tỉ lệ lấp đầy theo phim/rạp/thời gian); đánh index PostgreSQL và chạy `EXPLAIN ANALYZE` (< 200ms list, < 100ms seat status); bổ sung test cho `payment` và `notification`; chạy benchmark so sánh CSR vs SSR; **hoàn thiện Seed dữ liệu mẫu phong phú** (đủ rạp, phim, suất chiếu, vé mẫu, 5 tài khoản demo). |
-| 22–23/12 | Quay Demo Video cho Soát vé Staff, Mailpit QR và Thống kê; ghép Video hoàn chỉnh ≤ 15 phút (nhận đoạn quay của các thành viên khác chậm nhất 22/12 tối). **Cuối cùng, chỉ nếu mọi thứ khác đã xanh:** nâng cấp cập nhật trạng thái ghế real-time qua WebSocket (tính năng mở rộng +10%); cắt ngay nếu trễ. |
+| 16/12 | Seed dữ liệu tối thiểu (rạp, phim, suất chiếu, tài khoản demo) để các thành viên có dữ liệu test. |
+| 21/12 | API và UI Soát vé (Check-in) theo mã đặt chỗ/QR + danh sách khán giả suất chiếu thuộc cụm rạp nhân viên (`scopeToCinema`); hoàn thiện SSR trang chia sẻ `/share/movies/:slug` (dữ liệu phim/lịch chiếu từ DB, escape XSS, OpenGraph, hỗ trợ poster `/images/movies/...` và HTTPS từ đúng host Cloudinary được cho phép); sinh mã QR (`qrcode`) trong email vé điện tử. Phối hợp sớm với Trâm Anh về Webhook, HMAC và Ed25519. |
+| 24/12 | **Hoàn thiện Seed dữ liệu mẫu phong phú** (đủ rạp, phim, suất chiếu, vé mẫu, 5 tài khoản demo) để dùng cho E2E, screenshots và quay video. |
+| 25/12 | API và UI Dashboard Thống kê (Recharts) (doanh thu, số vé, tỉ lệ lấp đầy theo phim/rạp/thời gian); đánh index PostgreSQL và chạy `EXPLAIN ANALYZE` (dưới 200ms list, dưới 100ms seat status); bổ sung test cho `payment` và `notification`; chạy benchmark so sánh CSR vs SSR. |
+| 26/12 | **Chỉ nếu mọi thứ khác đã xanh:** nâng cấp cập nhật trạng thái ghế real-time qua WebSocket (tính năng mở rộng +10%); cắt ngay nếu chưa xong trước khi đóng băng code. |
+| 27/12 | Quay và upload video cá nhân theo mục 6 (demo Soát vé Staff, Mailpit QR, Thống kê). |
 
 PR: `feat/thaonguyen-checkin-qr-ssr`, `feat/thaonguyen-analytics-explain`, `feat/thaonguyen-seed-realtime`
 
@@ -179,13 +191,47 @@ PR: `feat/thaonguyen-checkin-qr-ssr`, `feat/thaonguyen-analytics-explain`, `feat
 
 ## 5. Lưu ý quan trọng khi triển khai
 
-1. **Review liên tục:** Hoàng Nhi review PR từ 15/12, không đợi đến cuối. Trọng Hiếu kiểm chéo trước khi Hoàng Nhi duyệt cuối và merge. Việc merge PR Tuần 2 hoàn tất trong 18/12.
-2. **Tích hợp sớm, chốt hợp đồng API trong 13–14/12:**
+1. **Review liên tục:** Hoàng Nhi review PR từ 17/12, không đợi đến cuối. Trọng Hiếu kiểm chéo trước khi Hoàng Nhi duyệt cuối và merge. Việc merge PR tính năng hoàn tất trong 22/12.
+2. **Tích hợp sớm, chốt hợp đồng API đến 16/12:**
    - Trâm Anh phối hợp Thảo Nguyên về Webhook, HMAC và Ed25519.
    - Anh Thư phối hợp Trọng Hiếu về Seat Hold và Booking.
    - Hoàng Nhi phối hợp các thành viên về dữ liệu Rạp, Phòng, Suất chiếu.
-   - Dùng mock tạm để không phải đợi nhau đến 17/12.
-3. **Không đợi đến cuối mới chạy thử toàn hệ thống:** có bản tích hợp từ 18/12; deploy thử Cloud 18–19/12.
-4. **Không dồn việc vào 23/12:** autocannon chạy từ 20–21/12, screenshots và quay demo từ 21–22/12, báo cáo viết dần từ 21/12.
-5. **Ngày 24/12 là dự phòng**, không xếp việc mới; mục tiêu nộp xong tối 23/12.
-6. **Ưu tiên:** hoàn thành chức năng bắt buộc và các tiêu chí chấm điểm trước. Hai tính năng mở rộng +10% (Load test và WebSocket nếu kịp) giữ nguyên nội dung nhưng không được ảnh hưởng tiến độ sản phẩm chính.
+   - Dùng mock tạm để không phải đợi nhau đến 21/12.
+3. **Không đợi đến cuối mới chạy thử toàn hệ thống:** có bản tích hợp từ 22/12; deploy thử Cloud 22–23/12.
+4. **Không dồn việc vào cuối:** Playwright và autocannon chạy từ 24–25/12, screenshots từ 26/12, quay video 27/12, báo cáo viết dần từ 24/12.
+5. **Video cần upload sớm:** quay và upload lên YouTube ngay 27/12, vì xử lý 1080p mất thời gian; 28/12 chỉ kiểm tra lại và gom playlist.
+6. **29–30/12 là dự phòng**, không xếp việc mới; mục tiêu hoàn thành toàn bộ vào 28/12.
+7. **Ưu tiên:** hoàn thành chức năng bắt buộc và các tiêu chí chấm điểm trước. Hai tính năng mở rộng +10% (Load test và WebSocket nếu kịp) giữ nguyên nội dung nhưng không được ảnh hưởng tiến độ sản phẩm chính; WebSocket phải xong trước khi đóng băng code, nếu không thì cắt.
+
+## 6. Hướng dẫn nộp bài (hạn chót hết thứ Tư 30/12/2026, nhóm chốt 28/12)
+
+**Việc của cả nhóm (Trâm Anh điều phối):**
+
+- Hoàn thành tệp "Project Contribution Report" theo mẫu: https://docs.google.com/spreadsheets/d/1QmNKYdRQfenEnNSCCP6QiiE8zrneVNtaHLKDcc-Epl0/edit?usp=sharing
+- Tổng hợp video của tất cả thành viên thành một danh sách phát (playlist) trên YouTube và điền đường dẫn vào biểu mẫu nộp bài.
+- Hoàn thành báo cáo theo yêu cầu của đồ án.
+- Tự đánh giá kết quả đồ án theo 5 tiêu chí đầu tiên trong mục "Tiêu chí đánh giá"; trình bày trong báo cáo và điền vào biểu mẫu nộp bài.
+- Nộp bài qua biểu mẫu: https://forms.gle/5GzU2mxo9L5jw7YS9
+
+**Việc của mỗi thành viên:** quay video trình bày có khung hình webcam thấy rõ khuôn mặt, gồm hai phần:
+
+1. Demo luồng nghiệp vụ chính do bản thân thực hiện, kèm caption ngắn gọn ghi rõ số thứ tự task tương ứng trong sheet "Tasks" của Project Contribution Report.
+2. Minh chứng đóng góp của bản thân: thao tác trực tiếp từ bước truy cập GitHub, lần lượt mở từng minh chứng (không dùng hình chụp màn hình có sẵn). Tối thiểu gồm: thống kê commit, chi tiết một số commit quan trọng của từng tuần, các Pull Request liên quan và các Issue liên quan (nếu có).
+
+Tải video lên YouTube với độ phân giải 1080p, đặt tên theo định dạng `<Mã nhóm> - <MSSV> - <Họ và tên>`.
+
+| Thành viên | Luồng demo của video | Minh chứng GitHub cần chuẩn bị |
+| :-- | :-- | :-- |
+| Trâm Anh | Đăng nhập/Đăng ký/Xác thực email, phân quyền, webhook thanh toán, vé QR | PR auth/RBAC, webhook, security audit |
+| Hoàng Nhi | Thiết lập hệ thống (Rạp/Phòng/Bảng giá/Combo), Vận hành Suất chiếu | PR admin/showtime ops, review và merge PR của nhóm, deploy |
+| Anh Thư | Tìm kiếm, Đặt vé Customer và Guest Checkout, Responsive | PR phim/tìm kiếm, giữ ghế/checkout, test và Lighthouse |
+| Trọng Hiếu | Đặt vé, Tra cứu và Hủy vé, Lịch sử đặt vé | PR booking/lookup/cancel, Playwright E2E, autocannon |
+| Thảo Nguyên | Soát vé Staff, Mailpit QR, Thống kê | PR check-in/SSR, payment/notification, analytics |
+
+**Lưu ý chuẩn bị:**
+
+- Hướng dẫn mới yêu cầu video riêng của từng thành viên và playlist, nên **không còn việc ghép một video hoàn chỉnh ≤ 15 phút**; Trâm Anh chỉ tạo playlist và điền biểu mẫu.
+- Minh chứng lấy trực tiếp từ GitHub (thống kê commit, PR, Issue), nên mỗi người nên commit đều đặn và có PR kèm mô tả rõ từ bây giờ, và liên kết PR với Issue của task tương ứng.
+- Caption ghi số thứ tự task, nên mỗi người điền sheet "Tasks" trước 26/12 để khớp với video.
+- Quay trên bản đã đóng băng (sau tối 26/12), upload ngay 27/12, 28/12 kiểm tra video đã ở 1080p, đặt tên đúng và gom playlist.
+- Mã nhóm và MSSV: mỗi thành viên tự điền theo thông tin của mình.
