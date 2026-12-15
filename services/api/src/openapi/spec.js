@@ -12,12 +12,14 @@ import { env } from '../config/env.js';
 import { registerCatalogPaths } from './catalog.js';
 import { registerShowtimePaths } from './showtime.js';
 import { registerSeatPaths } from './seat.js';
+import { registerMasterDataPaths } from './masterdata.js';
 
 export function buildOpenApiDocument() {
   const registry = new OpenAPIRegistry();
   registerCatalogPaths(registry);
   registerShowtimePaths(registry);
   registerSeatPaths(registry);
+  registerMasterDataPaths(registry);
 
   registry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',
