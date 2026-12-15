@@ -1,7 +1,11 @@
+import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
+
 import { createApp } from '../src/app.js';
-import { loadEnv } from '../src/config/env.js';
+import { env, loadEnv } from '../src/config/env.js';
+import { createGlobalRateLimiter } from '../src/middlewares/security.js';
+
 
 describe('@cinema/api base app', () => {
   const app = createApp();
@@ -78,5 +82,53 @@ describe('@cinema/api base app', () => {
       PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
     });
     expect(prodEnv.NODE_ENV).toBe('production');
+  });
+
+  it('returns 429 when requests exceed the global rate limit', async () => {
+    const testApp = express();
+
+    testApp.use(
+      createGlobalRateLimiter({
+        max: 2,
+        windowMs: 60_000,
+      }),
+    );
+
+    testApp.get('/health', (_req, res) => {
+      res.status(200).json({ status: 'ok' });
+    });
+
+    const first = await request(testApp).get('/health');
+    const second = await request(testApp).get('/health');
+    const third = await request(testApp).get('/health');
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    expect(third.status).toBe(429);
+    expect(third.body.error.code).toBe('TOO_MANY_REQUESTS');
+    expect(third.body.error.message).toBe(
+      'Quá nhiều yêu cầu, vui lòng thử lại sau',
+    );
+  });
+
+  it('configures Express trust proxy from environment', () => {
+    expect(app.get('trust proxy')).toBe(env.TRUST_PROXY);
+  });
+
+  it('parses TRUST_PROXY environment values correctly', () => {
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'true' }).TRUST_PROXY,
+    ).toBe(true);
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'false' }).TRUST_PROXY,
+    ).toBe(false);
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '1' }).TRUST_PROXY,
+    ).toBe(1);
+
+    expect(loadEnv({ NODE_ENV: 'test' }).TRUST_PROXY).toBe(false);
   });
 });
