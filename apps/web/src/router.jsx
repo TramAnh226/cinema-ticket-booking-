@@ -1,7 +1,10 @@
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Navigate } from 'react-router';
+import RequireAdmin from './components/admin/RequireAdmin';
+import AdminLayout from './layouts/AdminLayout';
 import { RootLayout } from './layouts/RootLayout';
 import {
-  AdminDashboardRoute,
+  AdminCinemasRoute,
+  AdminScreensRoute,
   HomeRoute,
   MovieListRoute,
   MovieOverviewRoute,
@@ -23,7 +26,19 @@ export const router = createBrowserRouter([
       { path: 'register', element: <RegisterRoute /> },
       { path: 'verify-email', element: <VerifyEmailRoute /> },
       { path: 'lookup', element: <LookupRoute /> },
-      { path: 'admin', element: <AdminDashboardRoute /> },
+      {
+        path: 'admin',
+        element: (
+          <RequireAdmin>
+            <AdminLayout />
+          </RequireAdmin>
+        ),
+        children: [
+          { index: true, element: <Navigate to="cinemas" replace /> },
+          { path: 'cinemas', element: <AdminCinemasRoute /> },
+          { path: 'screens', element: <AdminScreensRoute /> },
+        ],
+      },
     ],
   },
 ]);
