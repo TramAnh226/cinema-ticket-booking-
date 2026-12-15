@@ -35,7 +35,7 @@ export function MovieShowtimes({ movie }) {
   const allShowtimes = useMemo(
     () =>
       (showtimeQuery.data?.data ?? []).filter(
-        (showtime) => showtime.movie_id === movie?.id,
+        (showtime) => showtime.movieId === movie?.id,
       ),
     [showtimeQuery.data, movie?.id],
   );
@@ -44,9 +44,9 @@ export function MovieShowtimes({ movie }) {
     const unique = new Map();
 
     allShowtimes.forEach((showtime) => {
-      unique.set(showtime.cinema_id, {
-        id: showtime.cinema_id,
-        name: showtime.cinema_name,
+      unique.set(showtime.cinemaId, {
+        id: showtime.cinemaId,
+        name: showtime.cinemaName,
       });
     });
 
@@ -57,7 +57,7 @@ export function MovieShowtimes({ movie }) {
     () =>
       allShowtimes.filter((showtime) => {
         const matchesCinema =
-          !cinemaId || showtime.cinema_id === cinemaId;
+          !cinemaId || showtime.cinemaId === cinemaId;
         const matchesFormat =
           !format || showtime.format === format;
 
@@ -70,16 +70,16 @@ export function MovieShowtimes({ movie }) {
     const groups = new Map();
 
     filteredShowtimes.forEach((showtime) => {
-      if (!groups.has(showtime.cinema_id)) {
-        groups.set(showtime.cinema_id, {
-          name: showtime.cinema_name,
-          address: showtime.cinema_address,
-          city: showtime.cinema_city,
+      if (!groups.has(showtime.cinemaId)) {
+        groups.set(showtime.cinemaId, {
+          name: showtime.cinemaName,
+          address: showtime.cinemaAddress,
+          city: showtime.cinemaCity,
           sessions: [],
         });
       }
 
-      groups.get(showtime.cinema_id).sessions.push(showtime);
+      groups.get(showtime.cinemaId).sessions.push(showtime);
     });
 
     return [...groups.entries()];
@@ -192,10 +192,10 @@ export function MovieShowtimes({ movie }) {
                   className="min-w-28 rounded-lg border border-border p-3 text-center"
                 >
                   <p className="text-lg font-bold text-brand">
-                    {formatTimeVN(session.starts_at)}
+                    {formatTimeVN(session.startsAt)}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {session.format} · {session.screen_name}
+                    {session.format} · {session.screenName}
                   </p>
                 </div>
               ))}

@@ -1,8 +1,15 @@
 import { Router } from 'express';
-import { showtimeListQuerySchema } from '@cinema/shared';
+import {
+  showtimeDetailParamsSchema,
+  showtimeListQuerySchema,
+} from '@cinema/shared';
+
 import { createShowtimeController } from '../../controllers/api/showtime.controller.js';
 import { createShowtimeModel } from '../../models/showtime.model.js';
-import { validateQuery } from '../../middlewares/validate.js';
+import {
+  validateParams,
+  validateQuery,
+} from '../../middlewares/validate.js';
 
 export function createShowtimeRouter(model = createShowtimeModel()) {
   const router = Router();
@@ -12,6 +19,12 @@ export function createShowtimeRouter(model = createShowtimeModel()) {
     '/showtimes',
     validateQuery(showtimeListQuerySchema),
     controller.listShowtimes,
+  );
+
+  router.get(
+    '/showtimes/:id',
+    validateParams(showtimeDetailParamsSchema),
+    controller.getShowtimeById,
   );
 
   return router;

@@ -1,5 +1,29 @@
+
 import { z } from 'zod';
-import { showtimeListQuerySchema } from '@cinema/shared';
+import {
+  showtimeDetailParamsSchema,
+  showtimeListQuerySchema,
+} from '@cinema/shared';
+
+const apiErrorResponse = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().optional(),
+    requestId: z.string(),
+  }),
+});
+
+function errorResponse(description) {
+  return {
+    description,
+    content: {
+      'application/json': {
+        schema: apiErrorResponse,
+      },
+    },
+  };
+}
 
 export function registerShowtimePaths(registry) {
   const showtime = registry.register(
@@ -7,21 +31,45 @@ export function registerShowtimePaths(registry) {
     z.object({
       id: z.string().uuid(),
       format: z.enum(['2D', '3D', 'IMAX']),
-      starts_at: z.string(),
-      ends_at: z.string(),
+      startsAt: z.string(),
+      endsAt: z.string(),
       status: z.string(),
-      movie_id: z.string().uuid(),
-      movie_title: z.string(),
-      movie_slug: z.string(),
-      poster_url: z.string().nullable(),
-      duration_minutes: z.number(),
-      age_rating: z.string(),
-      cinema_id: z.string().uuid(),
-      cinema_name: z.string(),
-      cinema_address: z.string(),
-      cinema_city: z.string(),
-      screen_id: z.string().uuid(),
-      screen_name: z.string(),
+      movieId: z.string().uuid(),
+      movieTitle: z.string(),
+      movieSlug: z.string(),
+      posterUrl: z.string().nullable(),
+      durationMinutes: z.number(),
+      ageRating: z.string(),
+      cinemaId: z.string().uuid(),
+      cinemaName: z.string(),
+      cinemaAddress: z.string(),
+      cinemaCity: z.string(),
+      screenId: z.string().uuid(),
+      screenName: z.string(),
+    }),
+  );
+
+  const showtimeDetail = registry.register(
+    'ShowtimeDetail',
+    z.object({
+      id: z.string().uuid(),
+      movieId: z.string().uuid(),
+      movieTitle: z.string(),
+      posterUrl: z.string().nullable(),
+      cinemaId: z.string().uuid(),
+      cinemaName: z.string(),
+      screenId: z.string().uuid(),
+      screenName: z.string(),
+      startsAt: z.string().datetime(),
+      endsAt: z.string().datetime(),
+      format: z.enum(['2D', '3D', 'IMAX']),
+      status: z.enum(['scheduled', 'on_sale', 'started', 'completed']),
+      pricing: z.object({
+        basePrice: z.number(),
+        formatSurcharge: z.number(),
+        vipMultiplier: z.number(),
+        coupleMultiplier: z.number(),
+      }).nullable(),
     }),
   );
 
@@ -46,9 +94,37 @@ export function registerShowtimePaths(registry) {
           },
         },
       },
-      400: { description: 'Tham số truy vấn không hợp lệ' },
-      429: { description: 'Vượt giới hạn yêu cầu' },
-      500: { description: 'Lỗi hệ thống; không trả chi tiết SQL' },
+      400: errorResponse('Tham số truy vấn không hợp lệ'),
+      429: errorResponse('Vượt giới hạn yêu cầu'),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/showtimes/{id}',
+    operationId: 'getShowtimeById',
+    summary: 'Chi tiết suất chiếu và bảng giá',
+    tags: ['Showtime'],
+    security: [],
+    request: {
+      params: showtimeDetailParamsSchema,
+    },
+    responses: {
+      200: {
+        description: 'Lấy chi tiết suất chiếu thành công',
+        content: {
+          'application/json': {
+            schema: z.object({
+              data: showtimeDetail,
+            }),
+          },
+        },
+      },
+      400: errorResponse('ID suất chiếu không hợp lệ'),
+      404: errorResponse('Không tìm thấy suất chiếu'),
+      429: errorResponse('Vượt giới hạn yêu cầu'),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 }

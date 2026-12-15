@@ -160,6 +160,6 @@ test('filters by morning time slot and format using real PostgreSQL SQL', async 
   assert.equal(response.status, 200);
   assert.equal(response.body.data.length, 1);
   assert.equal(response.body.data[0].format, '2D');
-  assert.equal(response.body.data[0].cinema_id, cinemaId);
-  assert.equal(response.body.data[0].screen_id, screenId);
+  assert.equal(response.body.data[0].cinemaId, cinemaId);
+  assert.equal(response.body.data[0].screenId, screenId);
 });

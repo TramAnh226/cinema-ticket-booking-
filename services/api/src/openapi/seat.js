@@ -6,11 +6,11 @@ export function registerSeatPaths(registry) {
     'SeatStatus',
     z.object({
       id: z.string().uuid(),
-      row_label: z.string(),
-      col_number: z.number(),
-      seat_type: z.enum(['normal', 'vip', 'couple']),
+      rowLabel: z.string(),
+      colNumber: z.number(),
+      seatType: z.enum(['normal', 'vip', 'couple']),
       status: z.enum(['available', 'held', 'booked']),
-      expires_at: z.string().datetime().nullable(),
+      expiresAt: z.string().datetime().nullable(),
     }),
   );
 

@@ -8,29 +8,30 @@ describe('GET /api/v1/showtimes/:showtimeId/seats', () => {
   const mockSeats = [
     {
       id: '650e8400-e29b-41d4-a716-446655440001',
-      row_label: 'A',
-      col_number: 1,
-      seat_type: 'normal',
+      rowLabel: 'A',
+      colNumber: 1,
+      seatType: 'normal',
       status: 'available',
-      expires_at: null,
+      expiresAt: null,
     },
     {
       id: '650e8400-e29b-41d4-a716-446655440002',
-      row_label: 'A',
-      col_number: 2,
-      seat_type: 'vip',
+      rowLabel: 'A',
+      colNumber: 2,
+      seatType: 'vip',
       status: 'held',
-      expires_at: '2026-12-20T10:30:00.000Z',
+      expiresAt: '2026-12-20T10:30:00.000Z',
     },
     {
       id: '650e8400-e29b-41d4-a716-446655440003',
-      row_label: 'A',
-      col_number: 3,
-      seat_type: 'normal',
+      rowLabel: 'A',
+      colNumber: 3,
+      seatType: 'normal',
       status: 'booked',
-      expires_at: null,
+      expiresAt: null,
     },
   ];
+
 
   function createTestApp(seats = mockSeats) {
     const seatModel = {

@@ -16,9 +16,7 @@ export function createShowtimeModel(connection = db) {
         ? TIME_SLOT_RANGES[timeSlot]
         : ['00:00', '00:00'];
 
-      const endDayOffset = timeSlot
-        ? 0
-        : 1;
+      const endDayOffset = timeSlot ? 0 : 1;
 
       const query = connection('showtimes as st')
         .join('movies as m', 'm.id', 'st.movie_id')
@@ -27,21 +25,21 @@ export function createShowtimeModel(connection = db) {
         .select(
           'st.id',
           'st.format',
-          'st.starts_at',
-          'st.ends_at',
+          'st.starts_at as startsAt',
+          'st.ends_at as endsAt',
           'st.status',
-          'm.id as movie_id',
-          'm.title as movie_title',
-          'm.slug as movie_slug',
-          'm.poster_url',
-          'm.duration_minutes',
-          'm.age_rating',
-          'c.id as cinema_id',
-          'c.name as cinema_name',
-          'c.address as cinema_address',
-          'c.city as cinema_city',
-          'sc.id as screen_id',
-          'sc.name as screen_name',
+          'm.id as movieId',
+          'm.title as movieTitle',
+          'm.slug as movieSlug',
+          'm.poster_url as posterUrl',
+          'm.duration_minutes as durationMinutes',
+          'm.age_rating as ageRating',
+          'c.id as cinemaId',
+          'c.name as cinemaName',
+          'c.address as cinemaAddress',
+          'c.city as cinemaCity',
+          'sc.id as screenId',
+          'sc.name as screenName',
         )
         .where('st.status', 'on_sale')
         .where('c.is_active', true)
@@ -51,8 +49,8 @@ export function createShowtimeModel(connection = db) {
           [date, startTime],
         )
         .whereRaw(
-        `st.starts_at < ((?::date + ?::int) + ?::time) AT TIME ZONE '${TIME_ZONE}'`,
-        [date, endDayOffset, endTime],
+          `st.starts_at < ((?::date + ?::int) + ?::time) AT TIME ZONE '${TIME_ZONE}'`,
+          [date, endDayOffset, endTime],
         );
 
       if (cinemaId) {
@@ -67,6 +65,69 @@ export function createShowtimeModel(connection = db) {
         .orderBy('st.starts_at', 'asc')
         .orderBy('c.name', 'asc')
         .orderBy('sc.name', 'asc');
+    },
+
+    async getShowtimeById(showtimeId) {
+      const showtime = await connection('showtimes as st')
+        .join('movies as m', 'm.id', 'st.movie_id')
+        .join('screens as sc', 'sc.id', 'st.screen_id')
+        .join('cinemas as c', 'c.id', 'sc.cinema_id')
+        .select(
+          'st.id',
+          'm.id as movieId',
+          'm.title as movieTitle',
+          'm.poster_url as posterUrl',
+          'c.id as cinemaId',
+          'c.name as cinemaName',
+          'sc.id as screenId',
+          'sc.name as screenName',
+          'st.starts_at as startsAt',
+          'st.ends_at as endsAt',
+          'st.format',
+          'st.status',
+        )
+        .where('st.id', showtimeId)
+        .where('c.is_active', true)
+        .where('sc.is_active', true)
+        .first();
+
+      if (!showtime) {
+        return null;
+      }
+
+      const weekday = new Intl.DateTimeFormat('en-US', {
+        timeZone: TIME_ZONE,
+        weekday: 'short',
+      }).format(new Date(showtime.startsAt));
+
+      const dayType = ['Sat', 'Sun'].includes(weekday)
+        ? 'weekend'
+        : 'weekday';
+
+      const pricingRule = await connection('pricing_rules')
+        .select(
+          'base_price as basePrice',
+          'format_surcharge as formatSurcharge',
+          'vip_multiplier as vipMultiplier',
+          'couple_multiplier as coupleMultiplier',
+        )
+        .where({
+          format: showtime.format,
+          day_type: dayType,
+        })
+        .first();
+
+      return {
+        ...showtime,
+        pricing: pricingRule
+          ? {
+              basePrice: Number(pricingRule.basePrice),
+              formatSurcharge: Number(pricingRule.formatSurcharge),
+              vipMultiplier: Number(pricingRule.vipMultiplier),
+              coupleMultiplier: Number(pricingRule.coupleMultiplier),
+            }
+          : null,
+      };
     },
   };
 }

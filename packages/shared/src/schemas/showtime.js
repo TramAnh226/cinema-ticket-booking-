@@ -13,3 +13,9 @@ export const showtimeListQuerySchema = z
       .optional(),
   })
   .strict();
+
+export const showtimeDetailParamsSchema = z
+  .object({
+    id: z.uuid('ID suất chiếu không hợp lệ'),
+  })
+  .strict();

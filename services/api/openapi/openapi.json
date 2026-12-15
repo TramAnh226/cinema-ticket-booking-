@@ -274,76 +274,178 @@
               "IMAX"
             ]
           },
-          "starts_at": {
+          "startsAt": {
             "type": "string"
           },
-          "ends_at": {
+          "endsAt": {
             "type": "string"
           },
           "status": {
             "type": "string"
           },
-          "movie_id": {
+          "movieId": {
             "type": "string",
             "format": "uuid"
           },
-          "movie_title": {
+          "movieTitle": {
             "type": "string"
           },
-          "movie_slug": {
+          "movieSlug": {
             "type": "string"
           },
-          "poster_url": {
+          "posterUrl": {
             "type": [
               "string",
               "null"
             ]
           },
-          "duration_minutes": {
+          "durationMinutes": {
             "type": "number"
           },
-          "age_rating": {
+          "ageRating": {
             "type": "string"
           },
-          "cinema_id": {
+          "cinemaId": {
             "type": "string",
             "format": "uuid"
           },
-          "cinema_name": {
+          "cinemaName": {
             "type": "string"
           },
-          "cinema_address": {
+          "cinemaAddress": {
             "type": "string"
           },
-          "cinema_city": {
+          "cinemaCity": {
             "type": "string"
           },
-          "screen_id": {
+          "screenId": {
             "type": "string",
             "format": "uuid"
           },
-          "screen_name": {
+          "screenName": {
             "type": "string"
           }
         },
         "required": [
           "id",
           "format",
-          "starts_at",
-          "ends_at",
+          "startsAt",
+          "endsAt",
           "status",
-          "movie_id",
-          "movie_title",
-          "movie_slug",
-          "poster_url",
-          "duration_minutes",
-          "age_rating",
-          "cinema_id",
-          "cinema_name",
-          "cinema_address",
-          "cinema_city",
-          "screen_id",
-          "screen_name"
+          "movieId",
+          "movieTitle",
+          "movieSlug",
+          "posterUrl",
+          "durationMinutes",
+          "ageRating",
+          "cinemaId",
+          "cinemaName",
+          "cinemaAddress",
+          "cinemaCity",
+          "screenId",
+          "screenName"
+        ]
+      },
+      "ShowtimeDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "movieId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "movieTitle": {
+            "type": "string"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cinemaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cinemaName": {
+            "type": "string"
+          },
+          "screenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "screenName": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "2D",
+              "3D",
+              "IMAX"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "on_sale",
+              "started",
+              "completed"
+            ]
+          },
+          "pricing": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "basePrice": {
+                "type": "number"
+              },
+              "formatSurcharge": {
+                "type": "number"
+              },
+              "vipMultiplier": {
+                "type": "number"
+              },
+              "coupleMultiplier": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "basePrice",
+              "formatSurcharge",
+              "vipMultiplier",
+              "coupleMultiplier"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "movieId",
+          "movieTitle",
+          "posterUrl",
+          "cinemaId",
+          "cinemaName",
+          "screenId",
+          "screenName",
+          "startsAt",
+          "endsAt",
+          "format",
+          "status",
+          "pricing"
         ]
       },
       "SeatStatus": {
@@ -353,13 +455,13 @@
             "type": "string",
             "format": "uuid"
           },
-          "row_label": {
+          "rowLabel": {
             "type": "string"
           },
-          "col_number": {
+          "colNumber": {
             "type": "number"
           },
-          "seat_type": {
+          "seatType": {
             "type": "string",
             "enum": [
               "normal",
@@ -375,7 +477,7 @@
               "booked"
             ]
           },
-          "expires_at": {
+          "expiresAt": {
             "type": [
               "string",
               "null"
@@ -385,11 +487,11 @@
         },
         "required": [
           "id",
-          "row_label",
-          "col_number",
-          "seat_type",
+          "rowLabel",
+          "colNumber",
+          "seatType",
           "status",
-          "expires_at"
+          "expiresAt"
         ]
       },
       "MasterDataCinema": {
@@ -1849,13 +1951,290 @@
             }
           },
           "400": {
-            "description": "Tham số truy vấn không hợp lệ"
+            "description": "Tham số truy vấn không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           },
           "429": {
-            "description": "Vượt giới hạn yêu cầu"
+            "description": "Vượt giới hạn yêu cầu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           },
           "500": {
-            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+            "description": "Lỗi hệ thống; không trả chi tiết SQL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/showtimes/{id}": {
+      "get": {
+        "operationId": "getShowtimeById",
+        "summary": "Chi tiết suất chiếu và bảng giá",
+        "tags": [
+          "Showtime"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lấy chi tiết suất chiếu thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ShowtimeDetail"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ID suất chiếu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy suất chiếu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         }
       }

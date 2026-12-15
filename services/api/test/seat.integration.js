@@ -6,6 +6,7 @@ import createKnex from 'knex';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { createSeatModel } from '../src/models/seat.model.js';
+import { generateOpaqueToken, hashToken } from '../src/services/token.service.js';
 
 const connection = process.env.SEAT_TEST_DATABASE_URL;
 
@@ -42,10 +43,13 @@ const requiredMigrations = [
   '202612090001_create_cinemas.js',
   '202612090002_create_screens.js',
   '202612090003_create_seats.js',
+  '202612090005_create_combos.js',
   '202612090007_create_showtimes.js',
   '202612090008_create_seat_holds.js',
   '202612090009_create_bookings.js',
   '202612090010_create_booking_seats.js',
+  '202612090011_create_booking_combos.js',
+  '202612160001_align_hold_booking_schema_v22.js',
 ];
 
 const app = createApp({
@@ -94,7 +98,27 @@ async function insertBooking(seatId, status) {
     showtime_id: showtimeId,
     seat_id: seatId,
     seat_price: 100000,
+    active: !['cancelled', 'expired'].includes(status),
   });
+}
+
+async function insertHold(seatId, expiresAt) {
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtimeId,
+      guest_token_hash: hashToken(generateOpaqueToken()),
+      status: 'active',
+      expires_at: expiresAt,
+    })
+    .returning('id');
+
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtimeId,
+    seat_id: seatId,
+  });
+
+  return hold.id;
 }
 
 beforeAll(async () => {
@@ -118,6 +142,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await db('booking_seats').delete();
   await db('bookings').delete();
+  await db('seat_hold_items').delete();
   await db('seat_holds').delete();
   await db('showtimes').delete();
   await db('seats').delete();
@@ -177,30 +202,25 @@ beforeEach(async () => {
   seatIds.sort((a, b) => a.col_number - b.col_number);
   seatIds = seatIds.map((seat) => seat.id);
 
+
   // Seat 2: active hold.
-  await db('seat_holds').insert({
-    showtime_id: showtimeId,
-    seat_id: seatIds[1],
-    hold_token_hash: randomUUID(),
-    expires_at: new Date(Date.now() + 5 * 60 * 1000),
-  });
+  await insertHold(
+    seatIds[1],
+    new Date(Date.now() + 5 * 60 * 1000),
+  );
 
   // Seat 3: expired hold.
-  await db('seat_holds').insert({
-    showtime_id: showtimeId,
-    seat_id: seatIds[2],
-    hold_token_hash: randomUUID(),
-    expires_at: new Date(Date.now() - 5 * 60 * 1000),
-  });
+  await insertHold(
+    seatIds[2],
+    new Date(Date.now() - 5 * 60 * 1000),
+  );
 
   // Seat 4: pending payment and active hold.
   // Booking must take priority over hold.
-  await db('seat_holds').insert({
-    showtime_id: showtimeId,
-    seat_id: seatIds[3],
-    hold_token_hash: randomUUID(),
-    expires_at: new Date(Date.now() + 5 * 60 * 1000),
-  });
+  await insertHold(
+    seatIds[3],
+    new Date(Date.now() + 5 * 60 * 1000),
+  );
   await insertBooking(seatIds[3], 'pending_payment');
 
   // Seat 5: confirmed booking.
@@ -221,22 +241,22 @@ test('returns correct seat statuses from PostgreSQL', async () => {
   assert.equal(response.body.data.length, 7);
 
   const statuses = response.body.data.map((seat) => ({
-    col_number: seat.col_number,
+    colNumber: seat.colNumber,
     status: seat.status,
   }));
 
   assert.deepEqual(statuses, [
-    { col_number: 1, status: 'available' },
-    { col_number: 2, status: 'held' },
-    { col_number: 3, status: 'available' },
-    { col_number: 4, status: 'booked' },
-    { col_number: 5, status: 'booked' },
-    { col_number: 6, status: 'available' },
-    { col_number: 7, status: 'available' },
+    { colNumber: 1, status: 'available' },
+    { colNumber: 2, status: 'held' },
+    { colNumber: 3, status: 'available' },
+    { colNumber: 4, status: 'booked' },
+    { colNumber: 5, status: 'booked' },
+    { colNumber: 6, status: 'available' },
+    { colNumber: 7, status: 'available' },
   ]);
 
-  assert.equal(response.body.data[1].expires_at !== null, true);
-  assert.equal(response.body.data[0].expires_at, null);
+  assert.equal(response.body.data[1].expiresAt !== null, true);
+  assert.equal(response.body.data[0].expiresAt, null);
 });
 
 test('excludes inactive seats', async () => {
