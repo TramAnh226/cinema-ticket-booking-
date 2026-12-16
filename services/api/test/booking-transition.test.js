@@ -74,7 +74,7 @@ describe('applyBookingTransition', () => {
 
   it.each([BOOKING_STATUSES.PENDING_PAYMENT, BOOKING_STATUSES.CONFIRMED])(
     'allows %s -> cancelled and releases active seats',
-    async (fromStatus) => {
+    async (_fromStatus) => {
       const row = {
         id: 'booking-1',
         status: BOOKING_STATUSES.CANCELLED,

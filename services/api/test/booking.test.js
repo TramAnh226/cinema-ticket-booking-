@@ -12,6 +12,14 @@ import {
 } from '../src/middlewares/bookingAuth.js';
 import { AppError } from '../src/middlewares/errorHandler.js';
 import { signAccessToken } from '../src/services/token.service.js';
+import {
+  createPaymentClient,
+  createPaymentIdempotencyKey,
+} from '../src/services/payment.client.js';
+import {
+  createNotificationClient,
+  createNotificationIdempotencyKey,
+} from '../src/services/notification.client.js';
 
 const HOLD_ID = '11111111-1111-4111-8111-111111111111';
 const BOOKING_ID = '22222222-2222-4222-8222-222222222222';
@@ -26,7 +34,12 @@ async function makeCustomerToken(role = ROLES.CUSTOMER) {
   });
 }
 
-function createBookingTestApp({ bookingModelOverrides = {}, paymentClientOverrides = {} } = {}) {
+function createBookingTestApp({
+  bookingModelOverrides = {},
+  paymentClientOverrides = {},
+  notificationClientOverrides = {},
+  lookupRateLimitMax,
+} = {}) {
   const bookingModel = {
     createBookingFromHold: vi.fn().mockResolvedValue({
       bookingId: BOOKING_ID,
@@ -56,12 +69,55 @@ function createBookingTestApp({ bookingModelOverrides = {}, paymentClientOverrid
         phone: '090***4567',
       },
     }),
+    cancelBooking: vi.fn().mockResolvedValue({
+      bookingId: BOOKING_ID,
+      bookingCode: 'K7M4Q9XT2P',
+      status: 'cancelled',
+      canCancel: false,
+      qrPayload: null,
+    }),
+    listCustomerBookings: vi.fn().mockResolvedValue({
+      data: [
+        {
+          bookingId: BOOKING_ID,
+          bookingCode: 'K7M4Q9XT2P',
+          status: 'confirmed',
+          totalAmount: 280000,
+          createdAt: '2026-12-17T10:00:00.000Z',
+          expiresAt: '2026-12-17T10:15:00.000Z',
+          canCancel: true,
+          seatCount: 2,
+          seatLabels: ['A1', 'A2'],
+          showtime: {
+            id: HOLD_ID,
+            movieTitle: 'Phim Test',
+            posterUrl: null,
+            cinemaName: 'CineVN Q1',
+            screenName: 'Screen 1',
+            startsAt: '2026-12-24T12:00:00.000Z',
+            format: '2D',
+          },
+        },
+      ],
+      pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+    }),
+    getCustomerBookingById: vi.fn().mockResolvedValue({
+      bookingId: BOOKING_ID,
+      bookingCode: 'K7M4Q9XT2P',
+      status: 'confirmed',
+      qrPayload: 'K7M4Q9XT2P',
+    }),
     ...bookingModelOverrides,
   };
 
   const paymentClient = {
     createSession: vi.fn(),
     ...paymentClientOverrides,
+  };
+
+  const notificationClient = {
+    sendBookingCancelled: vi.fn().mockResolvedValue({ sent: true, accepted: true, emailLogId: 'log-1' }),
+    ...notificationClientOverrides,
   };
 
   const validGuestHash = hashOpaqueToken('valid-guest-token');
@@ -85,12 +141,14 @@ function createBookingTestApp({ bookingModelOverrides = {}, paymentClientOverrid
   const app = createApp({
     bookingModel,
     paymentClient,
+    notificationClient,
     authenticateOrGuest,
     optionalCustomerActor,
     idempotencyStore,
+    lookupRateLimitMax,
   });
 
-  return { app, bookingModel, paymentClient };
+  return { app, bookingModel, paymentClient, notificationClient };
 }
 
 describe('POST /api/v1/bookings', () => {
@@ -359,10 +417,228 @@ describe('POST /api/v1/bookings/lookup', () => {
         type: 'customer',
         userId: CUSTOMER_ID,
         role: ROLES.CUSTOMER,
-        ownerKey: `user:${CUSTOMER_ID}`,
+        ownerKey: `customer:${CUSTOMER_ID}`,
       },
       bookingCode: 'K7M4Q9XT2P',
       contact: undefined,
     });
+  });
+
+  it('returns flat fieldErrors on nested guest/combos validation errors (422)', async () => {
+    const { app } = createBookingTestApp();
+    const res = await request(app)
+      .post('/api/v1/bookings')
+      .set('X-Guest-Token', 'valid-guest-token')
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        holdId: HOLD_ID,
+        guest: { fullName: 'A', email: 'not-an-email', phone: '123' },
+        combos: [{ comboId: COMBO_ID, quantity: 0 }],
+        expectedTotalAmount: 150000,
+      });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.details.fieldErrors['guest.email']).toBeTruthy();
+    expect(res.body.error.details.fieldErrors['guest.phone']).toBeTruthy();
+    expect(res.body.error.details.fieldErrors['combos.0.quantity']).toBeTruthy();
+  });
+
+  it('enforces lookup rate limit with 429 RATE_LIMITED, Retry-After, and requestId', async () => {
+    const { app } = createBookingTestApp({ lookupRateLimitMax: 2 });
+
+    for (let i = 0; i < 2; i += 1) {
+      const ok = await request(app)
+        .post('/api/v1/bookings/lookup')
+        .send({ bookingCode: 'K7M4Q9XT2P', contact: 'an@example.com' });
+      expect(ok.status).toBe(200);
+    }
+
+    const blocked = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: 'K7M4Q9XT2P', contact: 'an@example.com' });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
+    expect(blocked.body.error.requestId).toBeTruthy();
+    expect(blocked.headers['retry-after']).toBeTruthy();
+  });
+});
+
+describe('Customer booking history, detail and cancel routes', () => {
+  it('requires Customer JWT on GET /bookings/me and GET /bookings/:id', async () => {
+    const { app, bookingModel } = createBookingTestApp();
+    const customerToken = await makeCustomerToken(ROLES.CUSTOMER);
+    const staffToken = await makeCustomerToken(ROLES.STAFF);
+
+    expect((await request(app).get('/api/v1/bookings/me')).status).toBe(401);
+    expect(
+      (await request(app).get('/api/v1/bookings/me').set('Authorization', `Bearer ${staffToken}`)).status,
+    ).toBe(403);
+
+    const listRes = await request(app)
+      .get('/api/v1/bookings/me?page=1&pageSize=10&status=confirmed')
+      .set('Authorization', `Bearer ${customerToken}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.headers['cache-control']).toBe('no-store');
+    expect(listRes.body.data).toHaveLength(1);
+    expect(bookingModel.listCustomerBookings).toHaveBeenCalledWith({
+      userId: CUSTOMER_ID,
+      page: 1,
+      pageSize: 10,
+      status: 'confirmed',
+    });
+
+    const detailRes = await request(app)
+      .get(`/api/v1/bookings/${BOOKING_ID}`)
+      .set('Authorization', `Bearer ${customerToken}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.headers['cache-control']).toBe('no-store');
+    expect(detailRes.body.data.qrPayload).toBe('K7M4Q9XT2P');
+  });
+
+  it('cancels booking for Customer or Guest and forwards notificationClient', async () => {
+    const { app, bookingModel, notificationClient } = createBookingTestApp();
+    const customerToken = await makeCustomerToken(ROLES.CUSTOMER);
+
+    const guestCancel = await request(app)
+      .post(`/api/v1/bookings/${BOOKING_ID}/cancel`)
+      .send({ contact: 'guest@example.com' });
+    expect(guestCancel.status).toBe(200);
+    expect(guestCancel.headers['cache-control']).toBe('no-store');
+    expect(bookingModel.cancelBooking).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingId: BOOKING_ID,
+        contact: 'guest@example.com',
+        notificationClient,
+        actor: expect.objectContaining({ type: 'guest' }),
+      }),
+    );
+
+    const customerCancel = await request(app)
+      .post(`/api/v1/bookings/${BOOKING_ID}/cancel`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({});
+    expect(customerCancel.status).toBe(200);
+  });
+});
+
+describe('Payment & Notification UUID v5 Idempotency-Key and retry contracts', () => {
+  it('generates deterministic RFC 4122 UUID v5 keys for Payment attempts and Notification templates', () => {
+    const payAttempt1A = createPaymentIdempotencyKey(BOOKING_ID, 1);
+    const payAttempt1B = createPaymentIdempotencyKey(BOOKING_ID, 1);
+    const payAttempt2 = createPaymentIdempotencyKey(BOOKING_ID, 2);
+
+    expect(payAttempt1A).toBe(payAttempt1B);
+    expect(payAttempt1A).not.toBe(payAttempt2);
+    expect(payAttempt1A).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+
+    const notifyCancelA = createNotificationIdempotencyKey(BOOKING_ID, 'booking-cancelled');
+    const notifyCancelB = createNotificationIdempotencyKey(BOOKING_ID, 'booking-cancelled');
+    const notifyTicket = createNotificationIdempotencyKey(BOOKING_ID, 'ticket-issued');
+
+    expect(notifyCancelA).toBe(notifyCancelB);
+    expect(notifyCancelA).not.toBe(notifyTicket);
+    expect(notifyCancelA).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+
+  it('sends bookingRef=bookingId, bookingCode, VND currency, and /lookup?bookingCode returnUrl to Payment Service', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        sessionId: randomUUID(),
+        paymentUrl: 'https://payment.example.com/pay/abc',
+        expiresAt: '2026-12-17T12:14:00.000Z',
+      }),
+    });
+    const client = createPaymentClient({
+      baseUrl: 'http://payment:4001',
+      apiKey: 'test-key',
+      clientOrigin: 'http://localhost:5173',
+      fetchImpl,
+    });
+
+    const idemKey = createPaymentIdempotencyKey(BOOKING_ID, 1);
+    const result = await client.createSession({
+      bookingId: BOOKING_ID,
+      bookingCode: 'K7M4Q9XT2P',
+      amount: 280000,
+      idempotencyKey: idemKey,
+      requestId: 'req-123',
+    });
+
+    expect(result?.paymentUrl).toBe('https://payment.example.com/pay/abc');
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('http://payment:4001/api/v1/payments/sessions');
+    expect(init.headers['Idempotency-Key']).toBe(idemKey);
+    expect(JSON.parse(init.body)).toEqual({
+      bookingRef: BOOKING_ID,
+      bookingCode: 'K7M4Q9XT2P',
+      amount: 280000,
+      currency: 'VND',
+      returnUrl: 'http://localhost:5173/lookup?bookingCode=K7M4Q9XT2P',
+    });
+  });
+
+  it('retries sendBookingCancelled on 500 with identical UUID v5 Idempotency-Key and skips retry on 422', async () => {
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519', {
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+
+    const fetchRetry = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 202,
+        json: async () => ({ accepted: true, emailLogId: 'mail-log-99' }),
+      });
+
+    const client = createNotificationClient({
+      baseUrl: 'http://notification:4002',
+      getPrivateKeyPem: () => privateKey,
+      fetchImpl: fetchRetry,
+      retryDelaysMs: [0, 0, 0],
+    });
+
+    const res = await client.sendBookingCancelled({
+      bookingId: BOOKING_ID,
+      to: 'guest@example.com',
+      data: {
+        fullName: 'Nguyễn An',
+        bookingCode: 'K7M4Q9XT2P',
+        movieTitle: 'Phim Test',
+        startsAt: '2026-12-24T12:00:00.000Z',
+        seats: ['A1', 'A2'],
+        cancelledAt: '2026-12-17T10:00:00.000Z',
+      },
+      requestId: 'req-cancel-1',
+    });
+
+    expect(res).toEqual({ sent: true, accepted: true, emailLogId: 'mail-log-99' });
+    expect(fetchRetry).toHaveBeenCalledTimes(2);
+    const expectedKey = createNotificationIdempotencyKey(BOOKING_ID, 'booking-cancelled');
+    expect(fetchRetry.mock.calls[0][1].headers['Idempotency-Key']).toBe(expectedKey);
+    expect(fetchRetry.mock.calls[1][1].headers['Idempotency-Key']).toBe(expectedKey);
+
+    const fetch422 = vi.fn().mockResolvedValue({ ok: false, status: 422 });
+    const client422 = createNotificationClient({
+      baseUrl: 'http://notification:4002',
+      getPrivateKeyPem: () => privateKey,
+      fetchImpl: fetch422,
+      retryDelaysMs: [0, 0, 0],
+    });
+    const badRes = await client422.sendBookingCancelled({
+      bookingId: BOOKING_ID,
+      to: 'guest@example.com',
+      data: { bookingCode: 'K7M4Q9XT2P', seats: ['A1'] },
+    });
+    expect(badRes).toEqual({ sent: false, status: 422 });
+    expect(fetch422).toHaveBeenCalledTimes(1);
   });
 });

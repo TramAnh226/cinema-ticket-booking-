@@ -12,6 +12,7 @@ import {
   hashOpaqueToken,
 } from '../src/middlewares/bookingAuth.js';
 import { createBookingModel } from '../src/models/booking.model.js';
+import { createPaymentIdempotencyKey } from '../src/services/payment.client.js';
 import { signAccessToken } from '../src/services/token.service.js';
 
 const connection = process.env.BOOKING_TEST_DATABASE_URL || process.env.CORE_TEST_DATABASE_URL;
@@ -66,11 +67,14 @@ const requiredMigrations = [
 
 const bookingModel = createBookingModel(db);
 const guestTokens = new Map();
+const paymentCalls = [];
+const cancelledEmails = [];
 let paymentCounter = 0;
 
 const paymentClient = {
-  async createSession({ bookingId, amount }) {
+  async createSession({ bookingId, bookingCode, amount, idempotencyKey }) {
     paymentCounter += 1;
+    paymentCalls.push({ bookingId, bookingCode, amount, idempotencyKey });
     return {
       sessionId: randomUUID(),
       paymentUrl: `https://payment.example.com/pay/session-${paymentCounter}-${bookingId}-${amount}`,
@@ -79,9 +83,17 @@ const paymentClient = {
   },
 };
 
+const notificationClient = {
+  async sendBookingCancelled(payload) {
+    cancelledEmails.push(payload);
+    return { sent: true, accepted: true, emailLogId: randomUUID() };
+  },
+};
+
 const app = createApp({
   bookingModel,
   paymentClient,
+  notificationClient,
   authenticateOrGuest: createAuthenticateOrGuest({
     resolveGuestSession: async (hash) => guestTokens.get(hash) ?? null,
   }),
@@ -112,6 +124,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   guestTokens.clear();
+  paymentCalls.length = 0;
+  cancelledEmails.length = 0;
   paymentCounter = 0;
 
   await db('booking_combos').delete();
@@ -411,4 +425,76 @@ test('expirePendingBookings marks expired pending_payment bookings and releases 
     .send({ contact: 'guest@example.com' });
   assert.equal(payRes.status, 409);
   assert.equal(payRes.body.error.code, 'BOOKING_EXPIRED');
+});
+
+test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logged-in Customer can lookup Guest booking with masked PII, and cancel sends string seat labels', async () => {
+  const guestRawToken = 'guest-full-flow-token';
+  const guestHash = hashOpaqueToken(guestRawToken);
+  guestTokens.set(guestHash, {
+    id: 'gs-flow-1',
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+  });
+
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      guest_token_hash: guestHash,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes = await request(app)
+    .post('/api/v1/bookings')
+    .set('X-Guest-Token', guestRawToken)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      holdId: hold.id,
+      guest: {
+        fullName: 'Khách Demo',
+        email: 'guest@example.com',
+        phone: '0909876543',
+      },
+      combos: [],
+      expectedTotalAmount: 80000,
+    });
+  assert.equal(createRes.status, 201);
+  const { bookingId, bookingCode } = createRes.body.data;
+  assert.equal(paymentCalls[0].idempotencyKey, createPaymentIdempotencyKey(bookingId, 1));
+
+  // Expire current payment session while booking is still pending_payment -> attempt 2
+  await db('bookings')
+    .where({ id: bookingId })
+    .update({ payment_expires_at: new Date(Date.now() - 5000) });
+
+  const retryPayRes = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
+    .send({ contact: 'guest@example.com' });
+  assert.equal(retryPayRes.status, 201);
+  assert.equal(paymentCalls[1].idempotencyKey, createPaymentIdempotencyKey(bookingId, 2));
+
+  // Logged-in Customer can still lookup a Guest booking with matching contact, PII remains masked
+  const customerLookupGuest = await request(app)
+    .post('/api/v1/bookings/lookup')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({ bookingCode, contact: 'guest@example.com' });
+  assert.equal(customerLookupGuest.status, 200);
+  assert.equal(customerLookupGuest.body.data.customer.email, 'gu***@example.com');
+
+  // Confirm then cancel -> releases seats and sends string seat labels ["A1"]
+  await db('bookings').where({ id: bookingId }).update({ status: 'confirmed' });
+  const cancelRes = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/cancel`)
+    .send({ contact: 'guest@example.com' });
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelRes.body.data.status, 'cancelled');
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId }))[0].active, false);
+  assert.equal(cancelledEmails.length, 1);
+  assert.deepEqual(cancelledEmails[0].data.seats, ['A1']);
 });
