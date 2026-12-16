@@ -185,3 +185,17 @@ it('blocks checkout when a selected seat has no showtime multiplier', async () =
   expect(screen.getByText('Chưa có giá vé cho suất chiếu này.')).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Tiếp tục/ })).not.toBeInTheDocument();
 });
+
+it('blocks checkout when the format surcharge is a string', async () => {
+  const user = userEvent.setup();
+  render(
+    <AuthProvider skipInitialRefresh>
+      <BookingProvider>
+        <Fixture pricing={{ basePrice: 75000, formatSurcharge: '5000' }} />
+      </BookingProvider>
+    </AuthProvider>,
+  );
+  await user.click(button('Bắt đầu'));
+  expect(screen.getByText('Chưa có giá vé cho suất chiếu này.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Tiếp tục/ })).not.toBeInTheDocument();
+});

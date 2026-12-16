@@ -39,6 +39,7 @@ function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, 
   };
   const hasPricing =
     Number.isFinite(pricing?.basePrice) &&
+    Number.isFinite(pricing?.formatSurcharge ?? 0) &&
     selectedSeats.every(({ type }) => Number.isFinite(seatMultipliers[type]));
   const totals = hasPricing
     ? calculateBookingTotal({
