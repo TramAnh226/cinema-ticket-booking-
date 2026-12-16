@@ -1,4 +1,4 @@
-// Dữ liệu demo giả lập cho môi trường phát triển; chạy idempotent bằng onConflict().ignore(), không xóa dữ liệu sẵn có.
+// Dữ liệu demo giả lập cho môi trường phát triển (gồm phòng Screen 3 có lối đi và ghế tắt); chạy idempotent bằng onConflict().ignore(), không xóa dữ liệu sẵn có.
 
 // Khớp CHECK chk_seats_seat_type; không import từ packages/shared để seed chạy độc lập với thư mục gốc repo.
 const SEAT_TYPES = { NORMAL: 'normal', VIP: 'vip', COUPLE: 'couple' };
@@ -33,6 +33,14 @@ const ROW_SEAT_TYPES = [
 ];
 
 const COLUMNS_PER_ROW = 11;
+
+// Phòng mẫu cho test quy tắc ghế lẻ (E2): bỏ cột 6 làm lối đi và giữ nguyên col_number gốc cho ghế tắt.
+const SAMPLE_SCREEN_NAME = 'Screen 3';
+const SAMPLE_AISLE_COLUMNS = [6];
+const SAMPLE_INACTIVE_SEATS = [
+  { row: 'B', col: 3 },
+  { row: 'D', col: 9 },
+];
 
 const FORMAT_SURCHARGES = [
   { format: '2D', format_surcharge: 0 },
@@ -132,6 +140,49 @@ export async function seed(knex) {
 
   await knex('seats')
     .insert(seatRowsToInsert)
+    .onConflict(['screen_id', 'row_label', 'col_number'])
+    .ignore();
+
+  const sampleScreensToInsert = cinemaRows.map((cinema) => ({
+    cinema_id: cinema.id,
+    name: SAMPLE_SCREEN_NAME,
+    is_active: true,
+  }));
+
+  await knex('screens')
+    .insert(sampleScreensToInsert)
+    .onConflict(['cinema_id', 'name'])
+    .ignore();
+
+  const sampleScreenRows = await knex('screens')
+    .whereIn(
+      'cinema_id',
+      cinemaRows.map((c) => c.id),
+    )
+    .where('name', SAMPLE_SCREEN_NAME)
+    .select('id', 'cinema_id', 'name');
+
+  const aisleSet = new Set(SAMPLE_AISLE_COLUMNS);
+  const inactiveSet = new Set(SAMPLE_INACTIVE_SEATS.map((s) => `${s.row}:${s.col}`));
+  const sampleSeatRowsToInsert = [];
+
+  for (const screen of sampleScreenRows) {
+    for (const { row, seatType } of ROW_SEAT_TYPES) {
+      for (let col = 1; col <= COLUMNS_PER_ROW; col += 1) {
+        if (aisleSet.has(col)) continue;
+        sampleSeatRowsToInsert.push({
+          screen_id: screen.id,
+          row_label: row,
+          col_number: col,
+          seat_type: seatType,
+          is_active: !inactiveSet.has(`${row}:${col}`),
+        });
+      }
+    }
+  }
+
+  await knex('seats')
+    .insert(sampleSeatRowsToInsert)
     .onConflict(['screen_id', 'row_label', 'col_number'])
     .ignore();
 
