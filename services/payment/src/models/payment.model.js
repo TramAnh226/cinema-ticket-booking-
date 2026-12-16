@@ -83,7 +83,7 @@ export function createPaymentModel(knexInstance = db) {
     async claimDueWebhookDeliveries({
       limit = 20,
       staleAfterMs = 60_000,
-      maxAttempts = 5,
+      maxAttempts = 6,
     } = {}) {
       return knexInstance.transaction(async (trx) => {
         const staleBefore = new Date(Date.now() - staleAfterMs);

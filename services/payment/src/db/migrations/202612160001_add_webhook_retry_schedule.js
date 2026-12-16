@@ -11,7 +11,7 @@ export async function up(knex) {
   );
   await knex('webhook_deliveries')
     .where({ delivery_status: 'failed' })
-    .where('attempts', '<', 5)
+    .where('attempts', '<', 6)
     .update({ delivery_status: 'pending', next_attempt_at: knex.fn.now() });
   await knex('webhook_deliveries')
     .where({ delivery_status: 'pending' })

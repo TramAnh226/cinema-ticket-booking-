@@ -5,7 +5,7 @@ import { defaultPaymentModel } from '../models/payment.model.js';
 import { signWebhookPayload } from '../utils/hmac.js';
 
 const DEFAULT_SESSION_TTL_MS = 10 * 60 * 1000;
-const WEBHOOK_RETRY_DELAYS_MS = [1000, 5000, 30_000, 120_000];
+const WEBHOOK_RETRY_DELAYS_MS = [1000, 5000, 30_000, 120_000, 600_000];
 export const WEBHOOK_RETRY_INTERVAL_MS = 5000;
 const WEBHOOK_MAX_ATTEMPTS = WEBHOOK_RETRY_DELAYS_MS.length + 1;
 
@@ -108,9 +108,9 @@ export function createPaymentService({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-webhook-event-id': delivery.event_id,
-          'x-webhook-timestamp': timestamp,
-          'x-webhook-signature': signature,
+          'X-Event-Id': delivery.event_id,
+          'X-Timestamp': timestamp,
+          'X-Signature': signature,
           ...(delivery.request_id ? { 'x-request-id': delivery.request_id } : {}),
         },
         body: rawBody,
@@ -127,7 +127,10 @@ export function createPaymentService({
     const attempts = delivery.attempts;
     const retryDelay =
       retryDelaysMs[attempts - 1] ?? retryDelaysMs[retryDelaysMs.length - 1] ?? 1000;
-    const shouldRetry = !delivered && attempts < WEBHOOK_MAX_ATTEMPTS;
+    const retryableFailure =
+      !response || response.status === 429 || response.status >= 500;
+    const shouldRetry =
+      !delivered && retryableFailure && attempts < WEBHOOK_MAX_ATTEMPTS;
     if (!delivered) {
       logger?.error?.(
         { requestId: delivery.request_id, err: lastError, attempt: attempts },
@@ -152,7 +155,7 @@ export function createPaymentService({
     const eventType = OUTCOME_EVENT_MAP[outcome];
     const payload = {
       eventId,
-      eventType,
+      type: eventType,
       sessionId: tx.session_id,
       bookingRef: tx.booking_ref,
       amount: tx.amount,

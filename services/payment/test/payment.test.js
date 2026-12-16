@@ -223,15 +223,15 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
     const rawBody = call.options.body;
     const parsed = JSON.parse(rawBody);
 
-    expect(parsed.eventType).toBe('payment.succeeded');
+    expect(parsed.type).toBe('payment.succeeded');
     expect(parsed.status).toBe('paid');
     expect(parsed.bookingRef).toBe('BK777');
     expect(
       verifyWebhookSignature({
-        eventId: headers['x-webhook-event-id'],
-        timestamp: headers['x-webhook-timestamp'],
+        eventId: headers['X-Event-Id'],
+        timestamp: headers['X-Timestamp'],
         payload: rawBody,
-        signature: headers['x-webhook-signature'],
+        signature: headers['X-Signature'],
         secret: env.PAYMENT_WEBHOOK_SECRET,
       }),
     ).toEqual({ valid: true });
@@ -266,15 +266,15 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
 
     expect(webhookCalls).toHaveLength(2);
     const [first, retry] = webhookCalls;
-    expect(retry.options.headers['x-webhook-event-id']).toBe(
-      first.options.headers['x-webhook-event-id'],
+    expect(retry.options.headers['X-Event-Id']).toBe(
+      first.options.headers['X-Event-Id'],
     );
     expect(
       verifyWebhookSignature({
-        eventId: retry.options.headers['x-webhook-event-id'],
-        timestamp: retry.options.headers['x-webhook-timestamp'],
+        eventId: retry.options.headers['X-Event-Id'],
+        timestamp: retry.options.headers['X-Timestamp'],
         payload: retry.options.body,
-        signature: retry.options.headers['x-webhook-signature'],
+        signature: retry.options.headers['X-Signature'],
         secret: env.PAYMENT_WEBHOOK_SECRET,
       }),
     ).toEqual({ valid: true });
@@ -298,7 +298,7 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
     expect(page.text).toContain('Phiên đã hết hạn');
     expect(webhookCalls).toHaveLength(1);
     expect(JSON.parse(webhookCalls[0].options.body)).toMatchObject({
-      eventType: 'payment.expired',
+      type: 'payment.expired',
       status: 'expired',
       bookingRef: 'BK-EXPIRED',
     });
