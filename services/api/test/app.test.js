@@ -1,6 +1,11 @@
+import express from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
 import { createApp } from '../src/app.js';
+import { env, loadEnv } from '../src/config/env.js';
+import { createGlobalRateLimiter } from '../src/middlewares/security.js';
+
 
 describe('@cinema/api base app', () => {
   const app = createApp();
@@ -47,5 +52,105 @@ describe('@cinema/api base app', () => {
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
     expect(res.body.stack).toBeUndefined();
+  });
+
+  it('enforces real secrets & DB URL in production while keeping dev/test defaults', () => {
+    const devEnv = loadEnv({ NODE_ENV: 'development' });
+    expect(devEnv.JWT_ACCESS_SECRET).toContain('dev_jwt_access_secret');
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
+      expect(() =>
+        loadEnv({
+          NODE_ENV: 'production',
+          CORE_DATABASE_URL: 'postgresql://core_user:core_dev_pass@localhost:5432/cinema_core',
+          JWT_ACCESS_SECRET: 'prod_jwt_access_secret_at_least_32_bytes_long_98765',
+          PAYMENT_API_KEY: 'prod_payment_api_key_at_least_32_chars_long_98765',
+          PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
+        }),
+      ).toThrow(/Insecure production environment/);
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    const prodEnv = loadEnv({
+      NODE_ENV: 'production',
+      CORE_DATABASE_URL: 'postgresql://prod_core:strong_pw@db:5432/cinema_core',
+      JWT_ACCESS_SECRET: 'prod_jwt_access_secret_at_least_32_bytes_long_98765',
+      PAYMENT_API_KEY: 'prod_payment_api_key_at_least_32_chars_long_98765',
+      PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
+    });
+    expect(prodEnv.NODE_ENV).toBe('production');
+  });
+
+  it('returns 429 when requests exceed the global rate limit', async () => {
+    const testApp = express();
+
+    testApp.use(
+      createGlobalRateLimiter({
+        max: 2,
+        windowMs: 60_000,
+      }),
+    );
+
+    testApp.get('/health', (_req, res) => {
+      res.status(200).json({ status: 'ok' });
+    });
+
+    const first = await request(testApp).get('/health');
+    const second = await request(testApp).get('/health');
+    const third = await request(testApp).get('/health');
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    expect(third.status).toBe(429);
+    expect(third.body.error.code).toBe('TOO_MANY_REQUESTS');
+    expect(third.body.error.message).toBe(
+      'Quá nhiều yêu cầu, vui lòng thử lại sau',
+    );
+  });
+
+  it('configures Express trust proxy from environment', () => {
+    expect(app.get('trust proxy')).toBe(env.TRUST_PROXY);
+  });
+
+  it('parses TRUST_PROXY environment values correctly', () => {
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'true' }).TRUST_PROXY,
+    ).toBe(true);
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'false' }).TRUST_PROXY,
+    ).toBe(false);
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '1' }).TRUST_PROXY,
+    ).toBe(1);
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'loopback' }).TRUST_PROXY,
+    ).toBe('loopback');
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'loopback, 10.0.0.0/8' }).TRUST_PROXY,
+    ).toBe('loopback, 10.0.0.0/8');
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '::1' }).TRUST_PROXY,
+    ).toBe('::1');
+
+    expect(loadEnv({ NODE_ENV: 'test' }).TRUST_PROXY).toBe(false);
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '-1' })).toThrow();
+      expect(() => loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'invalid-proxy' })).toThrow();
+      expect(() => loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '10.0.0.1/99' })).toThrow();
+      expect(() => loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '999.999.999.999' })).toThrow();
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });
