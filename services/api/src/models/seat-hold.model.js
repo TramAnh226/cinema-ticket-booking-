@@ -2,17 +2,50 @@
 export function createSeatHoldModel(trx) {
   const holds = () => trx('seat_holds');
 
+  // A transfer may be retried after the hold already belongs to the customer.
+  const ownedHold = (id, owner, previousOwner) =>
+    holds()
+      .where({ id })
+      .where((query) => {
+        query.where(owner);
+        if (previousOwner) query.orWhere(previousOwner);
+      });
+
   return {
+    async readActive(owner, holdId) {
+      // Read the header and items in one snapshot, even if a release races this GET.
+      const query = holds()
+        .join('seat_hold_items as item', 'item.hold_id', 'seat_holds.id')
+        .join('seats as s', 's.id', 'item.seat_id')
+        .where(owner)
+        .where('seat_holds.status', 'active')
+        .whereRaw('seat_holds.expires_at > statement_timestamp()')
+        .select('seat_holds.id', 'seat_holds.showtime_id', 'seat_holds.expires_at', 'item.seat_id')
+        .orderBy(['s.row_label', 's.col_number']);
+      if (holdId) query.where('seat_holds.id', holdId);
+      const rows = await query;
+      if (!rows.length) return null;
+      const [hold] = rows;
+      return {
+        holdId: hold.id,
+        showtimeId: hold.showtime_id,
+        seatIds: rows.map((row) => row.seat_id),
+        expiresAt: hold.expires_at.toISOString(),
+      };
+    },
+
+    transferToCustomer(holdId, userId) {
+      return holds().where({ id: holdId }).update({ user_id: userId, guest_token_hash: null });
+    },
+
     findActive(owner, lockedShowtimes) {
       const query = holds().where(owner).where({ status: 'active' });
       if (lockedShowtimes) query.whereIn('showtime_id', lockedShowtimes).forUpdate();
       return query.first('id', 'showtime_id', 'expires_at');
     },
 
-    findShowtime(holdId, owner) {
-      return holds()
-        .where({ id: holdId, ...owner })
-        .first('showtime_id');
+    findShowtime(holdId, owner, previousOwner) {
+      return ownedHold(holdId, owner, previousOwner).first('showtime_id');
     },
 
     async lockShowtimes(ids) {
@@ -32,11 +65,15 @@ export function createSeatHoldModel(trx) {
         );
     },
 
-    lockHold(holdId, owner) {
-      return holds()
-        .where({ id: holdId, ...owner })
+    lockHold(holdId, owner, previousOwner) {
+      return ownedHold(holdId, owner, previousOwner)
         .forUpdate()
-        .first('id', 'status', trx.raw('expires_at <= statement_timestamp() as expired'));
+        .first(
+          'id',
+          'user_id',
+          'status',
+          trx.raw('expires_at <= statement_timestamp() as expired'),
+        );
     },
 
     async closeHolds(ids, status) {

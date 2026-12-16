@@ -226,3 +226,79 @@ test('rejects a started showtime even if the status is still on_sale', async () 
     code: 'SHOWTIME_NOT_ON_SALE',
   });
 });
+
+test('active hold is private, transfer and retry preserve the seats and deadline', async () => {
+  const owner = guest();
+  const {
+    body: { data },
+  } = await create(owner, first, seats.slice(4));
+  const expected = { status: 200, headers: { 'Cache-Control': 'no-store' }, body: { data } };
+  expect(await service.getActiveHold(owner)).toEqual(expected);
+  expect((await service.getActiveHold(customer)).body.data).toBeNull();
+  await expect(service.transferHold(customer, guest(), data.holdId)).rejects.toMatchObject({
+    statusCode: 404,
+    code: 'HOLD_NOT_FOUND',
+  });
+  expect(await service.transferHold(customer, owner, data.holdId)).toEqual(expected);
+  expect(await service.transferHold(customer, owner, data.holdId)).toEqual(expected);
+  expect((await service.getActiveHold(owner)).body.data).toBeNull();
+  expect(await service.getActiveHold(customer)).toEqual(expected);
+  expect(await db('seat_holds').first('user_id', 'guest_token_hash')).toEqual({
+    user_id: customer.userId,
+    guest_token_hash: null,
+  });
+  await service.releaseHold(customer, data.holdId);
+  expect((await service.getActiveHold(customer)).body.data).toBeNull();
+  await expect(service.transferHold(customer, owner, data.holdId)).rejects.toMatchObject({
+    code: 'HOLD_NOT_FOUND',
+  });
+});
+
+test('a live customer hold blocks transfer, an expired one on another showtime is cleaned up', async () => {
+  const owner = guest();
+  const old = (await create(customer, second, [seats[0]])).body.data;
+  const next = (await create(owner, first, [seats[0]])).body.data;
+  await expect(service.transferHold(customer, owner, next.holdId)).rejects.toMatchObject({
+    statusCode: 409,
+    code: 'ACTIVE_HOLD_EXISTS',
+    details: { holdId: old.holdId },
+  });
+  expect((await service.getActiveHold(customer)).body.data).toEqual(old);
+  expect((await service.getActiveHold(owner)).body.data).toEqual(next);
+  await db('seat_holds').where({ id: old.holdId }).update({ expires_at: db.fn.now() });
+  expect((await service.transferHold(customer, owner, next.holdId)).body.data).toEqual(next);
+  expect(await db('seat_hold_items').where({ hold_id: old.holdId })).toHaveLength(0);
+});
+
+test('expiry is private and GET does not clean up or extend the hold', async () => {
+  const owner = guest();
+  const { holdId } = (await create(owner, first, [seats[0]])).body.data;
+  await db('seat_holds').where({ id: holdId }).update({ expires_at: db.fn.now() });
+  expect((await service.getActiveHold(owner)).body.data).toBeNull();
+  expect((await db('seat_holds').first()).status).toBe('active');
+  await expect(service.transferHold(customer, guest(), holdId)).rejects.toMatchObject({
+    code: 'HOLD_NOT_FOUND',
+  });
+  await expect(service.transferHold(customer, owner, holdId)).rejects.toMatchObject({
+    statusCode: 409,
+    code: 'HOLD_EXPIRED',
+  });
+  await service.releaseHold(owner, holdId);
+  await expect(service.transferHold(customer, owner, holdId)).rejects.toMatchObject({
+    code: 'HOLD_EXPIRED',
+  });
+});
+
+test('two concurrent transfers to one customer keep the losing guest hold intact', async () => {
+  const owners = [guest(), guest()];
+  const holds = await Promise.all(
+    owners.map(async (owner, i) => (await create(owner, [first, second][i], [seats[0]])).body.data),
+  );
+  const results = await Promise.allSettled(
+    owners.map((owner, i) => service.transferHold(customer, owner, holds[i].holdId)),
+  );
+  const loser = results.findIndex((r) => r.status === 'rejected');
+  expect(results[loser]?.reason).toMatchObject({ code: 'ACTIVE_HOLD_EXISTS' });
+  expect((await service.getActiveHold(owners[loser])).body.data).toEqual(holds[loser]);
+  expect((await service.getActiveHold(customer)).body.data).toEqual(holds[1 - loser]);
+});

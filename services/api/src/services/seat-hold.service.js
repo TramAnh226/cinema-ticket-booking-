@@ -43,6 +43,14 @@ function checkSeats(seats, seatIds) {
   }
 }
 
+function holdResponse(data) {
+  return { status: 200, headers: { 'Cache-Control': 'no-store' }, body: { data } };
+}
+
+function holdExpired() {
+  return new AppError(409, 'HOLD_EXPIRED', 'Lượt giữ ghế đã hết hạn');
+}
+
 export function createSeatHoldService(connection = db) {
   return {
     async createHold(identity, input, idempotency) {
@@ -88,6 +96,49 @@ export function createSeatHoldService(connection = db) {
           throw activeHoldError(await createSeatHoldModel(connection).findActive(owner));
         }
         if (error.constraint === 'uq_seat_hold_items_showtime_seat') throw seatTaken();
+        throw error;
+      }
+    },
+
+    async getActiveHold(identity) {
+      const data = await createSeatHoldModel(connection).readActive(ownerColumns(identity));
+      return holdResponse(data);
+    },
+
+    // Pass req.owner and req.guest from requireJwtAndGuestToken, never client-supplied IDs.
+    async transferHold(identity, guest, holdId) {
+      if (identity?.type !== 'customer' || !guest?.tokenHash) {
+        throw new AppError(401, 'UNAUTHORIZED', 'Cần xác thực cả tài khoản và phiên khách');
+      }
+      const owner = ownerColumns(identity);
+      const previousOwner = { guest_token_hash: guest.tokenHash };
+      try {
+        return await connection.transaction(async (trx) => {
+          const model = createSeatHoldModel(trx);
+          const notFound = new AppError(404, 'HOLD_NOT_FOUND', 'Không tìm thấy lượt giữ ghế');
+          const ref = await model.findShowtime(holdId, owner, previousOwner);
+          if (!ref) throw notFound;
+          const previous = await model.findActive(owner);
+          const ids = previous ? [ref.showtime_id, previous.showtime_id] : [ref.showtime_id];
+          await model.lockShowtimes(ids);
+          const hold = await model.lockHold(holdId, owner, previousOwner);
+          if (!hold || !['active', 'expired'].includes(hold.status)) throw notFound;
+          if (hold.status === 'expired' || hold.expired) throw holdExpired();
+
+          if (!hold.user_id) {
+            await model.expireHolds(ref.showtime_id, previous?.id, owner);
+            const active = await model.findActive(owner, ids);
+            if (active) throw activeHoldError(active);
+            await model.transferToCustomer(hold.id, owner.user_id);
+          }
+          const data = await model.readActive(owner, hold.id);
+          if (!data) throw holdExpired();
+          return holdResponse(data);
+        });
+      } catch (error) {
+        if (error.code === '23505' && error.constraint === 'uq_seat_holds_active_user') {
+          throw activeHoldError(await createSeatHoldModel(connection).findActive(owner));
+        }
         throw error;
       }
     },
