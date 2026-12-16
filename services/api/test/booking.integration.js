@@ -117,6 +117,7 @@ beforeEach(async () => {
   await db('booking_combos').delete();
   await db('booking_seats').delete();
   await db('seat_hold_items').delete();
+  await db('seat_holds').update({ booking_id: null });
   await db('bookings').delete();
   await db('seat_holds').delete();
   await db('showtimes').delete();
@@ -140,7 +141,7 @@ beforeEach(async () => {
     .returning('*');
 
   customerToken = await signAccessToken({
-    id: customerUser.id,
+    userId: customerUser.id,
     role: 'customer',
     cinemaIds: [],
   });
