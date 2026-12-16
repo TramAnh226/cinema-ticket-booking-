@@ -194,4 +194,60 @@ describe('AdminScreensPage', () => {
       );
     });
   });
+
+  it('filters hidden screens with isActive=false when status filter changes to Đã ẩn', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: SAMPLE_SCREENS,
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: [{ id: '00000000-0000-4000-8000-000000000012', cinemaId: CINEMA_ID, name: 'Screen Ẩn', isActive: false }],
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      });
+
+    renderScreensPage();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'CineVN Quận 1' })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText('Cụm rạp'), CINEMA_ID);
+    await screen.findByText('Screen 1');
+
+    await user.selectOptions(screen.getByLabelText('Trạng thái hiển thị'), 'false');
+
+    expect(await screen.findByText('Screen Ẩn')).toBeInTheDocument();
+    expect(apiFetch).toHaveBeenLastCalledWith(expect.stringContaining('isActive=false'));
+  });
+
+  it('shows error alert with Retry button when GET /screens fails and recovers on retry', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+      })
+      .mockRejectedValueOnce(new Error('Lỗi tải danh sách phòng chiếu'))
+      .mockResolvedValueOnce({
+        data: SAMPLE_SCREENS,
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      });
+
+    renderScreensPage();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'CineVN Quận 1' })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText('Cụm rạp'), CINEMA_ID);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Lỗi tải danh sách phòng chiếu');
+    expect(screen.queryByText('Chưa có phòng chiếu nào.')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Screen 1')).toBeInTheDocument();
+  });
 });

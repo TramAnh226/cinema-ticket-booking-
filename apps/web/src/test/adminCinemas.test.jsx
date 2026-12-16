@@ -260,4 +260,60 @@ describe('AdminCinemasPage', () => {
       await screen.findByText('Dữ liệu đang được tham chiếu, không thể thực hiện thao tác'),
     ).toBeInTheDocument();
   });
+
+  it('allows toggling isActive to false in edit modal and sends PATCH with isActive: false', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: { ...SAMPLE_CINEMAS[0], isActive: false },
+      })
+      .mockResolvedValueOnce({
+        data: [SAMPLE_CINEMAS[1]],
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      });
+
+    renderCinemasPage();
+    await screen.findByText('CineVN Quận 1');
+
+    await user.click(screen.getByRole('button', { name: 'Sửa CineVN Quận 1' }));
+    const dialog = await screen.findByRole('dialog');
+    const activeToggle = within(dialog).getByLabelText('Trạng thái hoạt động');
+    expect(activeToggle).toBeChecked();
+
+    await user.click(activeToggle);
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        `/cinemas/${SAMPLE_CINEMAS[0].id}`,
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: false }),
+        }),
+      );
+    });
+  });
+
+  it('shows error alert with Retry button when GET /cinemas fails and recovers on retry', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockRejectedValueOnce(new Error('Lỗi tải danh sách cụm rạp'))
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+      });
+
+    renderCinemasPage();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Lỗi tải danh sách cụm rạp');
+    expect(screen.queryByText('Chưa có cụm rạp nào.')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('CineVN Quận 1')).toBeInTheDocument();
+  });
 });

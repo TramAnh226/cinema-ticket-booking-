@@ -36,6 +36,7 @@ const screenNameSchema = createScreenSchema.pick({ name: true });
 export default function AdminScreensPage() {
   const queryClient = useQueryClient();
   const [selectedCinemaId, setSelectedCinemaId] = useState('');
+  const [statusFilter, setStatusFilter] = useState('true');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingScreen, setEditingScreen] = useState(null);
   const [deletingScreen, setDeletingScreen] = useState(null);
@@ -43,6 +44,7 @@ export default function AdminScreensPage() {
   const [deleteError, setDeleteError] = useState('');
 
   const cinemaSelectId = useId();
+  const statusFilterId = useId();
   const nameId = useId();
 
   const { data: cinemasResp } = useQuery({
@@ -51,9 +53,20 @@ export default function AdminScreensPage() {
   });
   const cinemas = cinemasResp?.data ?? [];
 
-  const { data: screensResp, isLoading: isLoadingScreens } = useQuery({
-    queryKey: ['admin-screens', selectedCinemaId],
-    queryFn: () => apiFetch(`/screens?cinemaId=${selectedCinemaId}&pageSize=100&isActive=true`),
+  const {
+    data: screensResp,
+    isLoading: isLoadingScreens,
+    isError: isScreensError,
+    error: screensError,
+    refetch: refetchScreens,
+  } = useQuery({
+    queryKey: ['admin-screens', selectedCinemaId, statusFilter],
+    queryFn: () =>
+      apiFetch(
+        statusFilter
+          ? `/screens?cinemaId=${selectedCinemaId}&pageSize=100&isActive=${statusFilter}`
+          : `/screens?cinemaId=${selectedCinemaId}&pageSize=100`,
+      ),
     enabled: Boolean(selectedCinemaId),
   });
   const screens = screensResp?.data ?? [];
@@ -158,6 +171,19 @@ export default function AdminScreensPage() {
               ))}
             </select>
           </div>
+          <div className="flex items-center gap-2">
+            <Label htmlFor={statusFilterId}>Trạng thái hiển thị</Label>
+            <select
+              id={statusFilterId}
+              className={SELECT_CLASS}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="true">Đang hoạt động</option>
+              <option value="false">Đã ẩn</option>
+              <option value="">Tất cả</option>
+            </select>
+          </div>
           {selectedCinemaId && (
             <Button type="button" onClick={openCreate}>
               Thêm phòng chiếu
@@ -181,6 +207,16 @@ export default function AdminScreensPage() {
         </p>
       ) : isLoadingScreens ? (
         <p className="text-sm text-muted-foreground">Đang tải danh sách phòng chiếu...</p>
+      ) : isScreensError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          <span>{screensError?.message || 'Không thể tải danh sách phòng chiếu'}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => refetchScreens()}>
+            Thử lại
+          </Button>
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full border-collapse text-left text-sm">

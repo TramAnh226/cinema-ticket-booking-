@@ -2,7 +2,7 @@ import { Navigate } from 'react-router';
 import { ROLES } from '@cinema/shared';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 
-export default function RequireAdmin({ children }) {
+export default function RequireAdmin({ children, allowedRoles = [ROLES.ADMIN] }) {
   const { isInitializing, isAuthenticated, user } = useOptionalAuth() ?? {};
 
   if (isInitializing) {
@@ -13,7 +13,7 @@ export default function RequireAdmin({ children }) {
     return <Navigate to="/login" replace />;
   }
 
-  if (user?.role !== ROLES.ADMIN) {
+  if (!allowedRoles.includes(user?.role)) {
     return (
       <div
         role="alert"

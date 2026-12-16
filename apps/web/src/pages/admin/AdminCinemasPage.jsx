@@ -37,6 +37,7 @@ const EMPTY_FORM = {
   address: '',
   city: '',
   phone: '',
+  isActive: true,
 };
 
 export default function AdminCinemasPage() {
@@ -54,8 +55,15 @@ export default function AdminCinemasPage() {
   const addressId = useId();
   const cityId = useId();
   const phoneId = useId();
+  const isActiveId = useId();
 
-  const { data: cinemasResp, isLoading } = useQuery({
+  const {
+    data: cinemasResp,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['admin-cinemas', isActive],
     queryFn: () => apiFetch(`/cinemas?page=1&pageSize=100&isActive=${isActive}`),
   });
@@ -78,7 +86,12 @@ export default function AdminCinemasPage() {
         const changed = {};
         for (const key of Object.keys(dirtyFields)) {
           if (dirtyFields[key]) {
-            changed[key] = key === 'phone' && !values.phone ? null : values[key];
+            changed[key] =
+              key === 'phone' && !values.phone
+                ? null
+                : key === 'isActive'
+                  ? Boolean(values.isActive)
+                  : values[key];
           }
         }
         if (Object.keys(changed).length === 0) {
@@ -148,6 +161,7 @@ export default function AdminCinemasPage() {
       address: cinema.address ?? '',
       city: cinema.city ?? '',
       phone: cinema.phone ?? '',
+      isActive: Boolean(cinema.isActive),
     });
     setDialogOpen(true);
   }
@@ -191,6 +205,16 @@ export default function AdminCinemasPage() {
 
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Đang tải danh sách cụm rạp...</p>
+      ) : isError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          <span>{error?.message || 'Không thể tải danh sách cụm rạp'}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => refetch()}>
+            Thử lại
+          </Button>
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full border-collapse text-left text-sm">
@@ -306,6 +330,18 @@ export default function AdminCinemasPage() {
               />
               {errors.phone && <p className="text-xs text-destructive">{errors.phone.message}</p>}
             </div>
+
+            {editingCinema && (
+              <div className="flex items-center gap-2">
+                <input
+                  id={isActiveId}
+                  type="checkbox"
+                  className="size-4 rounded border border-input accent-primary"
+                  {...register('isActive')}
+                />
+                <Label htmlFor={isActiveId}>Trạng thái hoạt động</Label>
+              </div>
+            )}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
