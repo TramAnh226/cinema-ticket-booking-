@@ -45,12 +45,19 @@ export function createPaymentClient({
       bookingId,
       bookingCode,
       amount,
+      expiresAt,
       idempotencyKey,
       requestId,
     }) {
       const returnUrl = `${primaryOrigin.replace(/\/$/, '')}/lookup?bookingCode=${encodeURIComponent(
         bookingCode,
       )}`;
+      const expiresAtIso =
+        expiresAt instanceof Date
+          ? expiresAt.toISOString()
+          : typeof expiresAt === 'string' && expiresAt.trim()
+            ? new Date(expiresAt).toISOString()
+            : undefined;
 
       try {
         const response = await fetchImpl(
@@ -71,6 +78,7 @@ export function createPaymentClient({
               amount,
               currency: 'VND',
               returnUrl,
+              ...(expiresAtIso ? { expiresAt: expiresAtIso } : {}),
             }),
             signal: AbortSignal.timeout(5000),
           },

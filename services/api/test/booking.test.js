@@ -562,10 +562,12 @@ describe('Payment & Notification UUID v5 Idempotency-Key and retry contracts', (
     });
 
     const idemKey = createPaymentIdempotencyKey(BOOKING_ID, 1);
+    const expiresAt = '2026-12-17T12:14:00.000Z';
     const result = await client.createSession({
       bookingId: BOOKING_ID,
       bookingCode: 'K7M4Q9XT2P',
       amount: 280000,
+      expiresAt,
       idempotencyKey: idemKey,
       requestId: 'req-123',
     });
@@ -580,6 +582,7 @@ describe('Payment & Notification UUID v5 Idempotency-Key and retry contracts', (
       amount: 280000,
       currency: 'VND',
       returnUrl: 'http://localhost:5173/lookup?bookingCode=K7M4Q9XT2P',
+      expiresAt,
     });
   });
 

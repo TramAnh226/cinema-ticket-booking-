@@ -11,7 +11,10 @@ import {
   createInMemoryIdempotencyStore,
   hashOpaqueToken,
 } from '../src/middlewares/bookingAuth.js';
-import { createBookingModel } from '../src/models/booking.model.js';
+import {
+  createBookingModel,
+  markBookingPaymentSessionFailed,
+} from '../src/models/booking.model.js';
 import { createPaymentIdempotencyKey } from '../src/services/payment.client.js';
 import { signAccessToken } from '../src/services/token.service.js';
 
@@ -72,9 +75,9 @@ const cancelledEmails = [];
 let paymentCounter = 0;
 
 const paymentClient = {
-  async createSession({ bookingId, bookingCode, amount, idempotencyKey }) {
+  async createSession({ bookingId, bookingCode, amount, expiresAt, idempotencyKey }) {
     paymentCounter += 1;
-    paymentCalls.push({ bookingId, bookingCode, amount, idempotencyKey });
+    paymentCalls.push({ bookingId, bookingCode, amount, expiresAt, idempotencyKey });
     return {
       sessionId: randomUUID(),
       paymentUrl: `https://payment.example.com/pay/session-${paymentCounter}-${bookingId}-${amount}`,
@@ -467,17 +470,23 @@ test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logg
   assert.equal(createRes.status, 201);
   const { bookingId, bookingCode } = createRes.body.data;
   assert.equal(paymentCalls[0].idempotencyKey, createPaymentIdempotencyKey(bookingId, 1));
+  assert.ok(paymentCalls[0].expiresAt);
 
-  // Expire current payment session while booking is still pending_payment -> attempt 2
-  await db('bookings')
-    .where({ id: bookingId })
-    .update({ payment_expires_at: new Date(Date.now() - 5000) });
+  // Mark session #1 failed (even though still before expiry) -> next payment-sessions must create attempt 2
+  const bookingBeforeFail = await db('bookings').where({ id: bookingId }).first();
+  await db.transaction(async (trx) => {
+    await markBookingPaymentSessionFailed(trx, {
+      bookingId,
+      sessionId: bookingBeforeFail.payment_session_id,
+    });
+  });
 
   const retryPayRes = await request(app)
     .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
     .send({ contact: 'guest@example.com' });
   assert.equal(retryPayRes.status, 201);
   assert.equal(paymentCalls[1].idempotencyKey, createPaymentIdempotencyKey(bookingId, 2));
+  assert.ok(paymentCalls[1].expiresAt);
 
   // Logged-in Customer can still lookup a Guest booking with matching contact, PII remains masked
   const customerLookupGuest = await request(app)

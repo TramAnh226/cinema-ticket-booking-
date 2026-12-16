@@ -112,13 +112,32 @@ describe('Booking schemas', () => {
     expect(parsedCustomer.guest).toBeUndefined();
   });
 
-  it('rejects duplicate comboIds, out-of-range quantity, non-integer expectedTotalAmount, and unknown keys', () => {
+  it('rejects duplicate comboIds (including mixed-case UUIDs), out-of-range quantity, non-integer expectedTotalAmount, and unknown keys', () => {
+    const normalized = createBookingSchema.parse({
+      holdId: VALID_UUID_1.toUpperCase(),
+      combos: [{ comboId: VALID_UUID_2.toUpperCase(), quantity: 1 }],
+      expectedTotalAmount: 100000,
+    });
+    expect(normalized.holdId).toBe(VALID_UUID_1);
+    expect(normalized.combos[0].comboId).toBe(VALID_UUID_2);
+
     expect(
       createBookingSchema.safeParse({
         holdId: VALID_UUID_1,
         combos: [
           { comboId: VALID_UUID_2, quantity: 1 },
           { comboId: VALID_UUID_2, quantity: 2 },
+        ],
+        expectedTotalAmount: 100000,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createBookingSchema.safeParse({
+        holdId: VALID_UUID_1,
+        combos: [
+          { comboId: VALID_UUID_2.toLowerCase(), quantity: 1 },
+          { comboId: VALID_UUID_2.toUpperCase(), quantity: 2 },
         ],
         expectedTotalAmount: 100000,
       }).success,

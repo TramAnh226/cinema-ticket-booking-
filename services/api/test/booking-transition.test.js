@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BOOKING_STATUSES } from '@cinema/shared';
-import { applyBookingTransition } from '../src/models/booking.model.js';
+import {
+  applyBookingTransition,
+  markBookingPaymentSessionFailed,
+} from '../src/models/booking.model.js';
 
 function createTrx(resultRow) {
   const bookingQuery = {
@@ -237,6 +240,45 @@ describe('applyBookingTransition', () => {
       allowedFromStatuses: [BOOKING_STATUSES.CHECKED_IN],
     });
 
+    expect(result).toBeNull();
+    expect(trx).not.toHaveBeenCalled();
+  });
+});
+
+describe('markBookingPaymentSessionFailed', () => {
+  it('marks payment_session_status failed and clears payment_url while keeping pending_payment', async () => {
+    const now = new Date('2026-12-17T08:00:00.000Z');
+    const row = {
+      id: 'booking-1',
+      status: BOOKING_STATUSES.PENDING_PAYMENT,
+      payment_session_status: 'failed',
+      payment_url: null,
+      payment_expires_at: null,
+    };
+
+    const { trx, bookingQuery } = createTrx(row);
+    const result = await markBookingPaymentSessionFailed(trx, {
+      bookingId: 'booking-1',
+      sessionId: 'session-1',
+      now,
+    });
+
+    expect(result).toEqual(row);
+    expect(bookingQuery.where).toHaveBeenCalledWith({
+      id: 'booking-1',
+      status: BOOKING_STATUSES.PENDING_PAYMENT,
+    });
+    expect(bookingQuery.update).toHaveBeenCalledWith({
+      payment_session_status: 'failed',
+      payment_url: null,
+      payment_expires_at: null,
+      updated_at: now,
+    });
+  });
+
+  it('returns null without querying DB when bookingId is missing', async () => {
+    const { trx } = createTrx(null);
+    const result = await markBookingPaymentSessionFailed(trx, { bookingId: '' });
     expect(result).toBeNull();
     expect(trx).not.toHaveBeenCalled();
   });

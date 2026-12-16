@@ -3,7 +3,7 @@ import { BOOKING_STATUSES, MAX_PAGE_SIZE, SEAT_TYPES, SHOWTIME_FORMATS } from '.
 
 export const bookingIdParamsSchema = z
   .object({
-    id: z.uuid('ID đặt vé không hợp lệ'),
+    id: z.uuid('ID đặt vé không hợp lệ').toLowerCase(),
   })
   .strict();
 
@@ -20,7 +20,7 @@ export const bookingGuestSchema = z
 
 export const bookingComboInputSchema = z
   .object({
-    comboId: z.uuid('ID combo không hợp lệ'),
+    comboId: z.uuid('ID combo không hợp lệ').toLowerCase(),
     quantity: z
       .number()
       .int('Số lượng combo phải là số nguyên')
@@ -31,7 +31,7 @@ export const bookingComboInputSchema = z
 
 export const createBookingSchema = z
   .object({
-    holdId: z.uuid('ID lượt giữ ghế không hợp lệ'),
+    holdId: z.uuid('ID lượt giữ ghế không hợp lệ').toLowerCase(),
     guest: bookingGuestSchema.optional(),
     combos: z
       .array(bookingComboInputSchema)
