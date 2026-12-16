@@ -10,10 +10,18 @@ import {
 } from '@cinema/shared';
 import { env } from '../config/env.js';
 import { registerCatalogPaths } from './catalog.js';
+import { registerShowtimePaths } from './showtime.js';
+import { registerSeatPaths as registerShowtimeSeatPaths } from './seat.js';
+import { registerMasterDataPaths } from './masterdata.js';
+import { registerSeatPaths } from './seats.js';
 
 export function buildOpenApiDocument() {
   const registry = new OpenAPIRegistry();
   registerCatalogPaths(registry);
+  registerShowtimePaths(registry);
+  registerShowtimeSeatPaths(registry);
+  registerMasterDataPaths(registry);
+  registerSeatPaths(registry);
 
   registry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',

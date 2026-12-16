@@ -66,6 +66,24 @@ jobs:
           NODE_ENV: test
           CATALOG_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
 
+      - name: Run Master Data PostgreSQL Integration Tests
+        run: npm run test:masterdata:db --workspace=@cinema/api
+        env:
+          NODE_ENV: test
+          MASTERDATA_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
+
+      - name: Run Showtime PostgreSQL Integration Tests
+        run: npm run test:showtime:db --workspace=@cinema/api
+        env:
+          NODE_ENV: test
+          SHOWTIME_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
+
+      - name: Run Seat PostgreSQL Integration Tests
+        run: npm run test:seat:db --workspace=@cinema/api
+        env:
+          NODE_ENV: test
+          SEAT_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
+
       - name: Build Front-end SPA
         run: npm run build
         env:
