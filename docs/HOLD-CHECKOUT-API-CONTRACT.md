@@ -225,9 +225,9 @@ Nhi quản lý sơ đồ ghế và lưu quy tắc giá. Hiếu phụ trách xác
 
 ### Theo dõi khi tích hợp
 
-- **Dữ liệu thử** · Theo Nhi, seed chưa có phòng với lối đi hoặc ghế tắt. Dùng hàng mẫu ở E2 cho unit test, kiểm tra lại với phòng thật khi có seed mới. Hiếu đã đề nghị bổ sung phòng mẫu tại [Issue #12](https://github.com/TramAnh226/cinema-ticket-booking-/issues/12).
-- **Đơn vị tiền** · Cột tiền hiện là `decimal(12,2)`. Nhi dự kiến chuyển sang số nguyên VNĐ, theo dõi tại [Issue #12](https://github.com/TramAnh226/cinema-ticket-booking-/issues/12). Khi đọc DB, chuẩn hóa giá trị số trước khi tính. Giữ phần thập phân của hệ số VIP và ghế đôi.
-- **API dữ liệu** · Theo Nhi, `GET /api/v1/pricing-rules`, `GET /api/v1/combos` và `GET /api/v1/screens/:id/seats` đã có trên nhánh riêng, dự kiến vào main sau [PR #28](https://github.com/TramAnh226/cinema-ticket-booking-/pull/28). Checkout tiếp tục dùng `pricing` từ chi tiết suất ở mục 7.
+- **Dữ liệu thử** · Seed trên `main` đã có phòng mẫu `Screen 3`: cột 6 được chừa làm lối đi; ghế B3 và D9 được đánh dấu không hoạt động. Dữ liệu gốc vẫn giữ số cột để đối chiếu quy tắc E2.
+- **Kiểu cột tiền** · Trong schema trên `main`, `pricing_rules.base_price`, `pricing_rules.format_surcharge` và `combos.price` là `decimal(12,2)`; `booking_seats.seat_price` là `bigint`. Migration V22 trên `main` đổi `booking_combos.unit_price` sang `bigint`. Khi đọc DB, chuẩn hóa giá trị số trước khi tính và giữ phần thập phân của hệ số VIP, ghế đôi.
+- **API dữ liệu** · `main` đã có `GET /api/v1/showtimes/:id` trả `pricing` (hoặc `null` nếu thiếu quy tắc giá), `GET /api/v1/showtimes/:showtimeId/seats` và `GET /api/v1/screens/:id/seats`. `GET /api/v1/pricing-rules` và `GET /api/v1/combos` có trên nhánh Pricing của Nhi, chưa có trên `main`. Checkout tiếp tục dùng `pricing` từ chi tiết suất ở mục 7.
 
 ## 6. GET /api/v1/seat-holds/active · Lượt giữ hiện tại
 
