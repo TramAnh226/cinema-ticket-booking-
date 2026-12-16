@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BOOKING_STATUSES } from '../constants.js';
+import { BOOKING_STATUSES, MAX_PAGE_SIZE, SEAT_TYPES, SHOWTIME_FORMATS } from '../constants.js';
 
 export const bookingIdParamsSchema = z
   .object({
@@ -50,12 +50,7 @@ export const createBookingSchema = z
 
 export const createBookingPaymentSessionSchema = z
   .object({
-    contact: z
-      .string()
-      .trim()
-      .min(4, 'Vui lòng nhập email hoặc số điện thoại')
-      .max(255)
-      .optional(),
+    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
   })
   .strict();
 
@@ -77,5 +72,120 @@ export const bookingPaymentSessionDataSchema = z
     bookingId: z.uuid(),
     paymentUrl: z.string().url(),
     paymentExpiresAt: z.string(),
+  })
+  .strict();
+
+export const bookingLookupRequestSchema = z
+  .object({
+    bookingCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{8,16}$/, 'Mã đặt chỗ không hợp lệ'),
+    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
+  })
+  .strict();
+
+export const cancelBookingRequestSchema = z
+  .object({
+    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
+    reason: z.string().trim().max(255).optional(),
+  })
+  .strict();
+
+export const myBookingsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(10),
+    status: z.enum(Object.values(BOOKING_STATUSES)).optional(),
+  })
+  .strict();
+
+export const bookingSeatDetailSchema = z
+  .object({
+    id: z.uuid(),
+    rowLabel: z.string(),
+    colNumber: z.number().int().positive(),
+    seatType: z.enum(Object.values(SEAT_TYPES)),
+    seatPrice: z.number().int().min(0),
+  })
+  .strict();
+
+export const bookingComboDetailSchema = z
+  .object({
+    comboId: z.uuid(),
+    name: z.string(),
+    quantity: z.number().int().positive(),
+    unitPrice: z.number().int().min(0),
+  })
+  .strict();
+
+export const bookingDetailDataSchema = z
+  .object({
+    bookingId: z.uuid(),
+    bookingCode: z.string().regex(/^[A-Z0-9]{8,16}$/),
+    status: z.enum(Object.values(BOOKING_STATUSES)),
+    seatSubtotal: z.number().int().min(0),
+    comboSubtotal: z.number().int().min(0),
+    totalAmount: z.number().int().min(0),
+    paymentUrl: z.string().url().nullable(),
+    paymentExpiresAt: z.string().nullable(),
+    expiresAt: z.string().nullable(),
+    cancelledAt: z.string().nullable(),
+    checkedInAt: z.string().nullable(),
+    createdAt: z.string(),
+    canCancel: z.boolean(),
+    cancelPolicyReason: z.string().nullable(),
+    qrPayload: z.string().nullable(),
+    showtime: z
+      .object({
+        id: z.uuid(),
+        movieId: z.uuid(),
+        movieTitle: z.string(),
+        posterUrl: z.string().nullable(),
+        cinemaId: z.uuid(),
+        cinemaName: z.string(),
+        cinemaAddress: z.string(),
+        screenId: z.uuid(),
+        screenName: z.string(),
+        startsAt: z.string(),
+        endsAt: z.string(),
+        format: z.enum(Object.values(SHOWTIME_FORMATS)),
+      })
+      .strict(),
+    customer: z
+      .object({
+        fullName: z.string(),
+        email: z.string(),
+        phone: z.string(),
+      })
+      .strict(),
+    seats: z.array(bookingSeatDetailSchema),
+    combos: z.array(bookingComboDetailSchema),
+  })
+  .strict();
+
+export const bookingHistoryItemSchema = z
+  .object({
+    bookingId: z.uuid(),
+    bookingCode: z.string().regex(/^[A-Z0-9]{8,16}$/),
+    status: z.enum(Object.values(BOOKING_STATUSES)),
+    totalAmount: z.number().int().min(0),
+    createdAt: z.string(),
+    expiresAt: z.string().nullable(),
+    canCancel: z.boolean(),
+    seatCount: z.number().int().min(0),
+    seatLabels: z.array(z.string()),
+    showtime: z
+      .object({
+        id: z.uuid(),
+        movieTitle: z.string(),
+        posterUrl: z.string().nullable(),
+        cinemaName: z.string(),
+        screenName: z.string(),
+        startsAt: z.string(),
+        format: z.enum(Object.values(SHOWTIME_FORMATS)),
+      })
+      .strict(),
   })
   .strict();

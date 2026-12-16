@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   bookingCreatedDataSchema,
+  bookingLookupRequestSchema,
   calculateBookingTotal,
   calculateSeatPrice,
+  cancelBookingRequestSchema,
   createBookingPaymentSessionSchema,
   createBookingSchema,
   getVietnamDayType,
+  maskEmail,
+  maskFullName,
+  maskPhone,
+  myBookingsQuerySchema,
 } from '../src/index.js';
 
 const VALID_UUID_1 = '11111111-1111-4111-8111-111111111111';
@@ -163,5 +169,24 @@ describe('Booking schemas', () => {
         paymentExpiresAt: null,
       }).success,
     ).toBe(true);
+  });
+
+  it('validates lookup, cancel, pagination query schemas and masks PII safely', () => {
+    expect(bookingLookupRequestSchema.parse({ bookingCode: ' k7m4q9xt2p ' })).toEqual({
+      bookingCode: 'K7M4Q9XT2P',
+    });
+    expect(bookingLookupRequestSchema.safeParse({ bookingCode: 'BAD' }).success).toBe(false);
+    expect(cancelBookingRequestSchema.parse({ reason: 'Đổi lịch' })).toEqual({
+      reason: 'Đổi lịch',
+    });
+    expect(myBookingsQuerySchema.parse({ page: '2', status: 'confirmed' })).toEqual({
+      page: 2,
+      pageSize: 10,
+      status: 'confirmed',
+    });
+
+    expect(maskEmail('nguyenan@example.com')).toBe('ng***@example.com');
+    expect(maskPhone('0901234567')).toBe('090***4567');
+    expect(maskFullName('Nguyễn An')).toBe('Ng*** A*');
   });
 });
