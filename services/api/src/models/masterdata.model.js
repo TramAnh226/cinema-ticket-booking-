@@ -15,6 +15,11 @@ const SCREEN_COLUMNS = {
   isActive: 'is_active',
 };
 
+const SEAT_COLUMNS = {
+  seatType: 'seat_type',
+  isActive: 'is_active',
+};
+
 function mapWriteColumns(input, columnMap) {
   return Object.fromEntries(
     Object.entries(columnMap)
@@ -46,9 +51,22 @@ function toScreenDto(row) {
   };
 }
 
+function toSeatDto(row) {
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    screenId: row.screen_id,
+    rowLabel: row.row_label,
+    colNumber: row.col_number,
+    seatType: row.seat_type,
+    isActive: Boolean(row.is_active),
+  };
+}
+
 export function createMasterDataModel(connection = db) {
   const cinemaFields = ['id', 'name', 'slug', 'address', 'city', 'phone', 'is_active'];
   const screenFields = ['id', 'cinema_id', 'name', 'is_active'];
+  const seatFields = ['id', 'screen_id', 'row_label', 'col_number', 'seat_type', 'is_active'];
 
   return {
     async listCinemas({ page, pageSize, city, isActive }) {
@@ -143,6 +161,54 @@ export function createMasterDataModel(connection = db) {
 
     deleteScreen(id) {
       return connection('screens').where({ id }).delete();
+    },
+
+    async listSeatsByScreen(screenId) {
+      const rows = await connection('seats')
+        .select(seatFields)
+        .where({ screen_id: screenId })
+        .orderBy('row_label')
+        .orderBy('col_number');
+      return rows.map(toSeatDto);
+    },
+
+    async findSeatById(id) {
+      const row = await connection('seats').select(seatFields).where({ id }).first();
+      return toSeatDto(row);
+    },
+
+    async createSeats(screenId, rows) {
+      const records = [];
+      for (const { rowLabel, seatCount, seatType } of rows) {
+        for (let colNumber = 1; colNumber <= seatCount; colNumber += 1) {
+          records.push({
+            screen_id: screenId,
+            row_label: rowLabel,
+            col_number: colNumber,
+            seat_type: seatType,
+            is_active: true,
+          });
+        }
+      }
+
+      const inserted = await connection('seats').insert(records).returning(seatFields);
+      inserted.sort((a, b) => a.row_label.localeCompare(b.row_label) || a.col_number - b.col_number);
+      return inserted.map(toSeatDto);
+    },
+
+    async updateSeat(id, input) {
+      const [row] = await connection('seats')
+        .where({ id })
+        .update({
+          ...mapWriteColumns(input, SEAT_COLUMNS),
+          updated_at: connection.fn.now(),
+        })
+        .returning(seatFields);
+      return toSeatDto(row);
+    },
+
+    deleteSeat(id) {
+      return connection('seats').where({ id }).delete();
     },
   };
 }

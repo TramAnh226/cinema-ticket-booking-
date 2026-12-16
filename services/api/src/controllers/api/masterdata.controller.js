@@ -1,5 +1,11 @@
 import { AppError } from '../../middlewares/errorHandler.js';
 
+const DUPLICATE_MESSAGES = {
+  SLUG_EXISTS: 'Slug đã tồn tại',
+  NAME_EXISTS: 'Tên phòng chiếu đã tồn tại',
+  SEAT_EXISTS: 'Ghế đã tồn tại trong phòng chiếu',
+};
+
 async function writeMasterData(action, { duplicateCode, isScreenCreate = false } = {}) {
   try {
     return await action();
@@ -8,7 +14,7 @@ async function writeMasterData(action, { duplicateCode, isScreenCreate = false }
       throw new AppError(
         409,
         duplicateCode,
-        duplicateCode === 'SLUG_EXISTS' ? 'Slug đã tồn tại' : 'Tên phòng chiếu đã tồn tại',
+        DUPLICATE_MESSAGES[duplicateCode] || 'Dữ liệu đã tồn tại',
       );
     }
     if (error.code === '23503') {
@@ -104,6 +110,37 @@ export function createMasterDataController(model) {
     async deleteScreen(req, res) {
       const deleted = await writeMasterData(() => model.deleteScreen(req.validatedParams.id));
       if (!deleted) throw new AppError(404, 'SCREEN_NOT_FOUND', 'Không tìm thấy phòng chiếu');
+      res.status(204).end();
+    },
+
+    async listSeats(req, res) {
+      const screen = await model.findScreenById(req.validatedParams.id);
+      if (!screen) throw new AppError(404, 'SCREEN_NOT_FOUND', 'Không tìm thấy phòng chiếu');
+      const data = await model.listSeatsByScreen(screen.id);
+      res.json({ data });
+    },
+
+    async createSeats(req, res) {
+      const screen = await model.findScreenById(req.validatedParams.id);
+      if (!screen) throw new AppError(404, 'SCREEN_NOT_FOUND', 'Không tìm thấy phòng chiếu');
+      const data = await writeMasterData(
+        () => model.createSeats(screen.id, req.validatedBody.rows),
+        { duplicateCode: 'SEAT_EXISTS' },
+      );
+      res.location(`/api/v1/screens/${screen.id}/seats`).status(201).json({ data });
+    },
+
+    async updateSeat(req, res) {
+      const seat = await writeMasterData(() =>
+        model.updateSeat(req.validatedParams.id, req.validatedBody),
+      );
+      if (!seat) throw new AppError(404, 'SEAT_NOT_FOUND', 'Không tìm thấy ghế');
+      res.json({ data: seat });
+    },
+
+    async deleteSeat(req, res) {
+      const deleted = await writeMasterData(() => model.deleteSeat(req.validatedParams.id));
+      if (!deleted) throw new AppError(404, 'SEAT_NOT_FOUND', 'Không tìm thấy ghế');
       res.status(204).end();
     },
   };
