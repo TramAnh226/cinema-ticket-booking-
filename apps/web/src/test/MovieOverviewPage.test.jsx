@@ -3,9 +3,18 @@ import userEvent from '@testing-library/user-event';
 import { trailerEmbedUrl } from '../lib/trailer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MovieOverviewPage from '../pages/MovieOverviewPage';
 import { movieDetailOptions } from '../lib/catalogApi';
+import { apiFetch } from '../lib/apiClient';
+
+vi.mock('../lib/apiClient', () => ({
+  apiFetch: vi.fn(),
+}));
+
+beforeEach(() => {
+  apiFetch.mockResolvedValue({ data: [] });
+});
 
 const movie = {
   id: 'movie-1', slug: 'dune-phan-hai', title: 'Dune: Phần Hai',
@@ -44,12 +53,14 @@ describe('MovieOverviewPage', () => {
     expect(within(synopsis).getByText(movie.country)).toBeInTheDocument();
     expect(overview).not.toContainElement(screen.getByRole('region', { name: 'Lịch chiếu' }));
   });
-  it('preserves the schedule integration anchor and hides missing trailers', () => {
+  it('preserves the schedule integration anchor and hides missing trailers', async () => {
     renderOverview();
     expect(screen.queryByRole('link', { name: 'Chọn suất chiếu' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Chọn suất chiếu' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Lịch chiếu' })).toHaveAttribute('id', 'lich-chieu');
-    expect(screen.getByText('Thông tin suất chiếu đang được cập nhật.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Thông tin suất chiếu đang được cập nhật.')
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Xem trailer/ })).not.toBeInTheDocument();
   });
   it('groups the age classification and its explanation in the same row', () => {

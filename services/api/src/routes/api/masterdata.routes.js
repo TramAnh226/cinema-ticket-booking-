@@ -4,9 +4,11 @@ import {
   cinemaListQuerySchema,
   createCinemaSchema,
   createScreenSchema,
+  createSeatsSchema,
   screenListQuerySchema,
   updateCinemaSchema,
   updateScreenSchema,
+  updateSeatSchema,
 } from '@cinema/shared';
 import { createMasterDataController } from '../../controllers/api/masterdata.controller.js';
 import { createMasterDataModel } from '../../models/masterdata.model.js';
@@ -65,6 +67,31 @@ export function createMasterDataRouter(model = createMasterDataModel()) {
     authorize('admin'),
     validateParams(catalogIdParamsSchema),
     controller.deleteScreen,
+  );
+
+  router.get('/screens/:id/seats', validateParams(catalogIdParamsSchema), controller.listSeats);
+  router.post(
+    '/screens/:id/seats',
+    authenticate,
+    authorize('admin'),
+    validateParams(catalogIdParamsSchema),
+    validateBody(createSeatsSchema),
+    controller.createSeats,
+  );
+  router.patch(
+    '/seats/:id',
+    authenticate,
+    authorize('admin'),
+    validateParams(catalogIdParamsSchema),
+    validateBody(updateSeatSchema),
+    controller.updateSeat,
+  );
+  router.delete(
+    '/seats/:id',
+    authenticate,
+    authorize('admin'),
+    validateParams(catalogIdParamsSchema),
+    controller.deleteSeat,
   );
 
   return router;
