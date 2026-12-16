@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { calculateBookingTotal, guestCheckoutInfoSchema, ROLES } from '@cinema/shared';
+import { calculateBookingTotal, guestCheckoutInfoSchema, ROLES, SEAT_TYPES } from '@cinema/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { ArrowRight } from 'lucide-react';
@@ -32,8 +32,22 @@ function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, 
   const { state, dispatch } = useBooking();
   const { selectedSeats, customerInfo } = state;
   const combos = Object.values(state.combos);
-  const totals = Number.isFinite(pricing?.basePrice)
-    ? calculateBookingTotal({ ...pricing, seats: selectedSeats, combos })
+  const seatMultipliers = {
+    [SEAT_TYPES.NORMAL]: 1,
+    [SEAT_TYPES.VIP]: pricing?.vipMultiplier,
+    [SEAT_TYPES.COUPLE]: pricing?.coupleMultiplier,
+  };
+  const hasPricing =
+    Number.isFinite(pricing?.basePrice) &&
+    selectedSeats.every(({ type }) => Number.isFinite(seatMultipliers[type]));
+  const totals = hasPricing
+    ? calculateBookingTotal({
+        seats: selectedSeats,
+        combos,
+        basePrice: pricing.basePrice,
+        formatSurcharge: pricing.formatSurcharge,
+        seatMultipliers,
+      })
     : null;
   const contact = customer || customerInfo;
   const step = state.step === 'confirmed' && !contact ? 'checkout' : state.step;

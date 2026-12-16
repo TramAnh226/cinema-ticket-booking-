@@ -9,13 +9,18 @@ const guest = { fullName: 'Nguyễn An', email: 'an@example.com', phone: '090123
 const customer = { ...guest, fullName: 'Trần Bình', id: 'member', role: 'customer' };
 const option = { id: 'solo', name: 'Solo', isActive: true, price: 65000 };
 
-function Fixture({ onConfirm, member }) {
+function Fixture({
+  onConfirm,
+  member,
+  seats = [{ id: 'd4', label: 'D4', type: 'normal' }],
+  pricing = { basePrice: 75000 },
+}) {
   const { dispatch } = useBooking();
   const { setSession } = useAuth();
   function start() {
     if (member) setSession(customer, 'demo');
     dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId: 'show' } });
-    dispatch({ type: 'TOGGLE_SEAT', payload: { id: 'd4', label: 'D4', type: 'normal' } });
+    for (const seat of seats) dispatch({ type: 'TOGGLE_SEAT', payload: seat });
     dispatch({ type: 'SET_STEP', payload: 'combos' });
   }
   return (
@@ -23,7 +28,7 @@ function Fixture({ onConfirm, member }) {
       <button onClick={start}>Bắt đầu</button>
       <CheckoutPage
         showtime={{ id: 'show', startsAt: '2026-12-17T13:00:00Z' }}
-        pricing={{ basePrice: 75000 }}
+        pricing={pricing}
         holdId="hold"
         comboOptions={[option]}
         onConfirm={onConfirm}
@@ -34,12 +39,18 @@ function Fixture({ onConfirm, member }) {
 
 const button = (name) => screen.getByRole('button', { name });
 const input = (name) => screen.getByRole('textbox', { name });
-async function setup({ member = false, withCombo = false, onConfirm = vi.fn() } = {}) {
+async function setup({
+  member = false,
+  withCombo = false,
+  onConfirm = vi.fn(),
+  seats,
+  pricing,
+} = {}) {
   const user = userEvent.setup();
   render(
     <AuthProvider skipInitialRefresh>
       <BookingProvider>
-        <Fixture member={member} onConfirm={onConfirm} />
+        <Fixture member={member} onConfirm={onConfirm} seats={seats} pricing={pricing} />
       </BookingProvider>
     </AuthProvider>,
   );
@@ -137,4 +148,40 @@ it('blocks duplicate confirmation while waiting for a response', async () => {
   await user.dblClick(button('Thanh toán'));
   expect(button(/Đang xử lý/)).toBeDisabled();
   expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('uses showtime VIP and couple multipliers for the displayed and submitted totals', async () => {
+  const { click, onConfirm } = await setup({
+    member: true,
+    withCombo: true,
+    seats: [
+      { id: 'd4', label: 'D4', type: 'vip' },
+      { id: 'd5', label: 'D5', type: 'vip' },
+      { id: 'e1', label: 'E1', type: 'couple' },
+    ],
+    pricing: { basePrice: 75000, formatSurcharge: 5000, vipMultiplier: 1.5, coupleMultiplier: 2 },
+  });
+  await click('Xem lại đơn vé');
+  // Two VIP seats at 117,500 each and one couple seat at 155,000, plus one Solo.
+  expect(screen.getByText('390.000 ₫')).toBeVisible();
+  expect(screen.getByText('455.000 ₫')).toBeVisible();
+  await click('Thanh toán');
+  expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ expectedTotalAmount: 455000 }));
+});
+
+it('blocks checkout when a selected seat has no showtime multiplier', async () => {
+  const user = userEvent.setup();
+  render(
+    <AuthProvider skipInitialRefresh>
+      <BookingProvider>
+        <Fixture
+          seats={[{ id: 'e1', label: 'E1', type: 'couple' }]}
+          pricing={{ basePrice: 75000 }}
+        />
+      </BookingProvider>
+    </AuthProvider>,
+  );
+  await user.click(button('Bắt đầu'));
+  expect(screen.getByText('Chưa có giá vé cho suất chiếu này.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Tiếp tục/ })).not.toBeInTheDocument();
 });
