@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import * as systemController from '../../controllers/system.controller.js';
+import { createAdminUsersRouter } from './adminUsers.routes.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createCatalogRouter } from './catalog.routes.js';
 import { createGuestSessionRouter } from './guestSession.routes.js';
 import { createShowtimeRouter } from './showtime.routes.js';
 import { createSeatRouter } from './seat.routes.js';
 import { createMasterDataRouter } from './masterdata.routes.js';
+import { createWebhookRouter } from './webhook.routes.js';
 
 export function createV1Router(options = {}) {
   const router = Router();
@@ -24,11 +26,25 @@ export function createV1Router(options = {}) {
     }),
   );
   router.use(
+    '/admin/users',
+    createAdminUsersRouter({
+      adminUsersModel: options.adminUsersModel,
+    }),
+  );
+  router.use(
     '/guest-sessions',
     createGuestSessionRouter({
       guestSessionModel: options.guestSessionModel,
       guestSessionRateLimitMax: options.guestSessionRateLimitMax,
       ttlSeconds: options.guestTokenTtlSeconds,
+    }),
+  );
+  router.use(
+    '/webhooks',
+    createWebhookRouter({
+      webhookModel: options.webhookModel,
+      notificationClient: options.notificationClient,
+      getWebhookSecret: options.getWebhookSecret,
     }),
   );
 
