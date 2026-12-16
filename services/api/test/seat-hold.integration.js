@@ -87,8 +87,10 @@ afterAll(async () => {
 beforeEach(async () => {
   await db('booking_seats').del();
   await db('seat_hold_items').del();
-  await db('seat_holds').del();
+  // A consumed hold and its booking reference each other.
+  await db('seat_holds').whereNotNull('booking_id').update({ booking_id: null });
   await db('bookings').del();
+  await db('seat_holds').del();
 });
 
 test('records the full 10-minute hold in the same transaction and only its owner can release it', async () => {
@@ -180,14 +182,24 @@ test('rejects disabled seats and detects an orphan next to the gap', async () =>
 });
 
 test('one booked seat blocks the whole selection only while booking_seats.active', async () => {
+  const [hold] = await db('seat_holds')
+    .insert({
+      user_id: customer.userId,
+      showtime_id: first,
+      status: 'consumed',
+      expires_at: db.fn.now(),
+    })
+    .returning('id');
   const [booking] = await db('bookings')
     .insert({
+      hold_id: hold.id,
       user_id: customer.userId,
       showtime_id: first,
       booking_code: 'TEST0001',
       total_amount: 90000,
     })
     .returning('id');
+  await db('seat_holds').where({ id: hold.id }).update({ booking_id: booking.id });
   await db('booking_seats').insert({
     booking_id: booking.id,
     showtime_id: first,
