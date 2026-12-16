@@ -35,17 +35,23 @@ import { defaultPaymentClient } from '../../services/payment.client.js';
 
 function createLookupRateLimiters(max) {
   const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : 10);
+  const windowMs = 60 * 1000;
 
   const options = {
-    windowMs: 60 * 1000,
+    windowMs,
     max: resolvedMax,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    message: {
-      error: {
-        code: 'RATE_LIMITED',
-        message: 'Bạn tra cứu quá nhanh, vui lòng thử lại sau.',
-      },
+    handler(req, res) {
+      const retryAfterSeconds = Math.ceil(windowMs / 1000);
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      res.status(429).json({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Bạn tra cứu quá nhanh, vui lòng thử lại sau.',
+          requestId: req.id,
+        },
+      });
     },
   };
 

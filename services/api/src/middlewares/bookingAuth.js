@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import rateLimit from 'express-rate-limit';
 import { jwtVerify } from 'jose';
 import { ROLES } from '@cinema/shared';
 import { env } from '../config/env.js';
@@ -105,11 +104,15 @@ export function createAuthenticateOrGuest({
       }
 
       req.user = user;
+      req.owner = {
+        type: 'customer',
+        userId: user.id,
+      };
       req.actor = {
         type: 'customer',
         userId: user.id,
         role: user.role,
-        ownerKey: `user:${user.id}`,
+        ownerKey: `customer:${user.id}`,
       };
       return next();
     }
@@ -126,6 +129,10 @@ export function createAuthenticateOrGuest({
           return next(new AppError(401, 'GUEST_TOKEN_EXPIRED', 'Guest token đã hết hạn'));
         }
 
+        req.owner = {
+          type: 'guest',
+          tokenHash: guestTokenHash,
+        };
         req.actor = {
           type: 'guest',
           guestTokenHash,
@@ -174,18 +181,48 @@ export function createOptionalCustomerActor({ verifyJwt = defaultVerifyJwt } = {
     }
 
     req.user = user;
+    req.owner = {
+      type: 'customer',
+      userId: user.id,
+    };
     req.actor = {
       type: 'customer',
       userId: user.id,
       role: user.role,
-      ownerKey: `user:${user.id}`,
+      ownerKey: `customer:${user.id}`,
     };
     return next();
   };
 }
 
 /**
- * Validate body theo quy ước V22: trả 422 VALIDATION_ERROR kèm details.fieldErrors.
+ * Chuyển ZodError thành { formErrors, fieldErrors } với khóa phẳng (guest.email, combos.0.quantity)
+ * theo đúng quy ước V22 & middleware validate.js dùng chung.
+ */
+export function formatFlatZodErrors(zodError) {
+  const formErrors = [];
+  const fieldErrors = Object.create(null);
+
+  for (const issue of zodError.issues) {
+    if (!issue.path || issue.path.length === 0) {
+      formErrors.push(issue.message);
+      continue;
+    }
+    const key = issue.path.map(String).join('.');
+    if (!Object.hasOwn(fieldErrors, key)) {
+      fieldErrors[key] = [];
+    }
+    fieldErrors[key].push(issue.message);
+  }
+
+  return {
+    formErrors,
+    fieldErrors: { ...fieldErrors },
+  };
+}
+
+/**
+ * Validate body theo quy ước V22: trả 422 VALIDATION_ERROR kèm details.fieldErrors khóa phẳng.
  */
 export function validateBody422(schema) {
   return (req, _res, next) => {
@@ -196,7 +233,7 @@ export function validateBody422(schema) {
           422,
           'VALIDATION_ERROR',
           'Dữ liệu đầu vào không hợp lệ',
-          parsed.error.flatten(),
+          formatFlatZodErrors(parsed.error),
         ),
       );
     }
@@ -295,14 +332,20 @@ export function createInMemoryIdempotencyStore() {
 export function createIdempotencyMiddleware({ operation, store = createInMemoryIdempotencyStore() } = {}) {
   return async function idempotencyMiddleware(req, res, next) {
     const rawKey = req.headers['idempotency-key'];
-    const key = typeof rawKey === 'string' ? rawKey.trim() : '';
+    const key = typeof rawKey === 'string' ? rawKey.trim().toLowerCase() : '';
     if (!key || !UUID_REGEX.test(key)) {
       return next(
         new AppError(400, 'INVALID_IDEMPOTENCY_KEY', 'Thiếu hoặc sai định dạng Idempotency-Key (UUID)'),
       );
     }
 
-    const ownerKey = req.actor?.ownerKey || 'anonymous';
+    const ownerKey =
+      req.actor?.ownerKey ||
+      (req.owner?.type === 'customer'
+        ? `customer:${req.owner.userId}`
+        : req.owner?.type === 'guest'
+          ? `guest:${req.owner.tokenHash}`
+          : 'anonymous');
     const bodyHash = hashRequestBody(req.validatedBody ?? req.body);
 
     const decision = await store.acquire({
@@ -390,30 +433,4 @@ export function createIdempotencyMiddleware({ operation, store = createInMemoryI
 
     return next();
   };
-}
-
-/**
- * Giới hạn tần suất riêng cho endpoint tra cứu vé (theo IP + bookingCode).
- */
-export function createLookupRateLimiter({ max } = {}) {
-  const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : 15);
-  return rateLimit({
-    windowMs: 60 * 1000,
-    max: resolvedMax,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    keyGenerator(req) {
-      const code =
-        typeof req.body?.bookingCode === 'string'
-          ? req.body.bookingCode.trim().toUpperCase()
-          : '';
-      return `${req.ip || 'unknown'}:${code}`;
-    },
-    message: {
-      error: {
-        code: 'RATE_LIMITED',
-        message: 'Quá nhiều lần tra cứu, vui lòng thử lại sau 1 phút',
-      },
-    },
-  });
 }

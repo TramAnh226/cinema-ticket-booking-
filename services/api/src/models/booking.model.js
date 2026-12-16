@@ -13,7 +13,9 @@ import {
   maskPhone,
 } from '@cinema/shared';
 import { db } from '../db/knex.js';
+import { logger } from '../config/logger.js';
 import { AppError } from '../middlewares/errorHandler.js';
+import { createPaymentIdempotencyKey } from '../services/payment.client.js';
 
 export function generateBookingCode() {
   let code = '';
@@ -517,6 +519,7 @@ export function createBookingModel(
                 seat_subtotal: seatSubtotal,
                 combo_subtotal: comboSubtotal,
                 total_amount: totalAmount,
+                payment_attempt_count: 1,
                 expires_at: paymentDeadline,
               })
               .returning('*');
@@ -599,7 +602,7 @@ export function createBookingModel(
         bookingId: txResult.bookingId,
         bookingCode: txResult.bookingCode,
         amount: txResult.totalAmount,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: createPaymentIdempotencyKey(txResult.bookingId, 1),
         requestId,
       });
 
@@ -626,7 +629,7 @@ export function createBookingModel(
         paymentExpiresAt: paymentExpiresAtIso,
       };
 
-      await idempotency?.updateAfterCommit({
+      await idempotency?.updateAfterCommit?.({
         status: 201,
         body: { data: finalData },
       });
@@ -645,12 +648,10 @@ export function createBookingModel(
         throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
       }
 
-      const isAuthorized =
-        actor.type === 'customer'
-          ? bookingSummary.user_id === actor.userId
-          : matchesGuestBookingContact(bookingSummary, contact);
+      const isCustomerOwner = actor.type === 'customer' && bookingSummary.user_id === actor.userId;
+      const isGuestOwner = Boolean(contact) && matchesGuestBookingContact(bookingSummary, contact);
 
-      if (!isAuthorized) {
+      if (!isCustomerOwner && !isGuestOwner) {
         throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
       }
 
@@ -707,11 +708,30 @@ export function createBookingModel(
           };
         }
 
+        // Lần đầu từ POST /bookings chưa lưu được phiên (payment_session_id = null, attempt = 1) thì retry cùng attempt 1;
+        // nếu phiên cũ đã tồn tại và hết hạn/thất bại thì tăng attemptNumber để sinh UUID v5 mới theo hợp đồng Nguyên.
+        const currentAttempt = Number(booking.payment_attempt_count ?? 0);
+        const attemptNumber =
+          !booking.payment_session_id && currentAttempt >= 1 ? currentAttempt : currentAttempt + 1;
+
+        if (attemptNumber !== currentAttempt || booking.payment_url || booking.payment_session_id) {
+          await trx('bookings')
+            .where({ id: booking.id })
+            .update({
+              payment_attempt_count: attemptNumber,
+              payment_session_id: null,
+              payment_url: null,
+              payment_expires_at: null,
+              updated_at: now,
+            });
+        }
+
         return {
           reused: false,
           bookingId: booking.id,
           bookingCode: booking.booking_code,
           totalAmount: Number(booking.total_amount),
+          attemptNumber,
           expiresAt: booking.expires_at
             ? new Date(booking.expires_at)
             : new Date(now.getTime() + paymentTtlSeconds * 1000),
@@ -727,7 +747,7 @@ export function createBookingModel(
         bookingCode: txCheck.bookingCode,
         amount: txCheck.totalAmount,
         expiresAt: txCheck.expiresAt,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: createPaymentIdempotencyKey(txCheck.bookingId, txCheck.attemptNumber),
         requestId,
       });
 
@@ -837,7 +857,6 @@ export function createBookingModel(
         booking.user_id === actor.userId;
 
       const isGuestOwner =
-        actor.type === 'guest' &&
         Boolean(contact) &&
         matchesGuestBookingContact(booking, contact);
 
@@ -877,8 +896,7 @@ export function createBookingModel(
       }
 
       const isCustomerOwner = actor.type === 'customer' && summary.user_id === actor.userId;
-      const isGuestOwner =
-        actor.type === 'guest' && matchesGuestBookingContact(summary, contact);
+      const isGuestOwner = Boolean(contact) && matchesGuestBookingContact(summary, contact);
 
       if (!isCustomerOwner && !isGuestOwner) {
         throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
@@ -941,19 +959,26 @@ export function createBookingModel(
 
 
       if (txResult.emailRecipient && notificationClient?.sendBookingCancelled) {
-        await notificationClient.sendBookingCancelled({
-          bookingId: txResult.detail.bookingId,
-          to: txResult.emailRecipient.to,
-          data: {
-            fullName: txResult.emailRecipient.fullName,
-            bookingCode: txResult.detail.bookingCode,
-            movieTitle: txResult.detail.showtime.movieTitle,
-            startsAt: txResult.detail.showtime.startsAt,
-            seats: txResult.detail.seats,
-            cancelledAt: txResult.detail.cancelledAt,
-          },
-          requestId,
-        });
+        try {
+          await notificationClient.sendBookingCancelled({
+            bookingId: txResult.detail.bookingId,
+            to: txResult.emailRecipient.to,
+            data: {
+              fullName: txResult.emailRecipient.fullName,
+              bookingCode: txResult.detail.bookingCode,
+              movieTitle: txResult.detail.showtime.movieTitle,
+              startsAt: txResult.detail.showtime.startsAt,
+              seats: txResult.detail.seats.map((seat) => `${seat.rowLabel}${seat.colNumber}`),
+              cancelledAt: txResult.detail.cancelledAt,
+            },
+            requestId,
+          });
+        } catch (err) {
+          logger.error(
+            { requestId, bookingId: txResult.detail.bookingId, err: err?.message },
+            'Gửi email thông báo hủy vé thất bại sau khi đã commit hủy đơn',
+          );
+        }
       }
 
       return txResult.detail;
