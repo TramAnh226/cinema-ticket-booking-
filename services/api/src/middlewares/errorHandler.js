@@ -18,6 +18,16 @@ export function notFoundHandler(req, res) {
 }
 
 export function errorHandler(err, req, res, _next) {
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      error: {
+        code: 'MALFORMED_JSON',
+        message: 'Dữ liệu JSON không hợp lệ',
+        requestId: req.id,
+      },
+    });
+  }
+
   if (err?.type === 'entity.too.large') {
     return res.status(413).json({
       error: {

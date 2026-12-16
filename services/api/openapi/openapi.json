@@ -586,6 +586,87 @@
           "totalPages"
         ]
       },
+      "BookingCreatedData": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookingCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{8,16}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_payment",
+              "confirmed",
+              "checked_in",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "seatSubtotal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "comboSubtotal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalAmount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "paymentUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "paymentExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bookingId",
+          "bookingCode",
+          "status",
+          "seatSubtotal",
+          "comboSubtotal",
+          "totalAmount",
+          "paymentUrl",
+          "paymentExpiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "BookingPaymentSessionData": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "paymentExpiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bookingId",
+          "paymentUrl",
+          "paymentExpiresAt"
+        ],
+        "additionalProperties": false
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -3053,6 +3134,266 @@
           },
           "500": {
             "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings": {
+      "post": {
+        "operationId": "createBooking",
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Tạo đơn đặt vé từ lượt giữ ghế (Customer JWT hoặc Guest X-Guest-Token)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUID chống tạo đơn trùng khi retry (bắt buộc)"
+            },
+            "required": true,
+            "description": "UUID chống tạo đơn trùng khi retry (bắt buộc)",
+            "name": "Idempotency-Key",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Token phiên khách vãng lai nếu chưa đăng nhập"
+            },
+            "required": false,
+            "description": "Token phiên khách vãng lai nếu chưa đăng nhập",
+            "name": "X-Guest-Token",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holdId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "guest": {
+                    "type": "object",
+                    "properties": {
+                      "fullName": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 100
+                      },
+                      "email": {
+                        "type": "string",
+                        "format": "email"
+                      },
+                      "phone": {
+                        "type": "string",
+                        "pattern": "^(0|\\+84)[0-9]{9,10}$"
+                      }
+                    },
+                    "required": [
+                      "fullName",
+                      "email",
+                      "phone"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "combos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "comboId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 20
+                        }
+                      },
+                      "required": [
+                        "comboId",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 50,
+                    "default": []
+                  },
+                  "expectedTotalAmount": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "holdId",
+                  "expectedTotalAmount"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tạo đơn đặt vé thành công (trạng thái pending_payment)",
+            "headers": {
+              "Location": {
+                "description": "Đường dẫn chi tiết đơn đặt vé",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BookingCreatedData"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON sai cú pháp hoặc thiếu/sai Idempotency-Key"
+          },
+          "401": {
+            "description": "Thiếu hoặc sai JWT / Guest token"
+          },
+          "403": {
+            "description": "Vai trò không được phép đặt vé"
+          },
+          "404": {
+            "description": "Không tìm thấy lượt giữ ghế hợp lệ"
+          },
+          "409": {
+            "description": "Xung đột trạng thái (HOLD_EXPIRED, SHOWTIME_NOT_ON_SALE, PRICE_CHANGED, COMBO_UNAVAILABLE, PRICE_UNAVAILABLE, REQUEST_IN_PROGRESS)"
+          },
+          "422": {
+            "description": "Dữ liệu body sai schema hoặc dùng lại Idempotency-Key cho nội dung khác"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{id}/payment-sessions": {
+      "post": {
+        "operationId": "createOrReuseBookingPaymentSession",
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Tạo mới hoặc lấy lại phiên thanh toán cho đơn pending_payment còn hạn",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contact": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 255
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Trả lại phiên thanh toán đang còn hạn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BookingPaymentSessionData"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Khởi tạo phiên thanh toán mới thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BookingPaymentSessionData"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ID đơn đặt vé không hợp lệ"
+          },
+          "401": {
+            "description": "JWT không hợp lệ"
+          },
+          "403": {
+            "description": "Vai trò không được phép"
+          },
+          "404": {
+            "description": "Không tìm thấy đơn hoặc sai thông tin chủ đơn"
+          },
+          "409": {
+            "description": "Đơn đã hết hạn (BOOKING_EXPIRED) hoặc không còn chờ thanh toán"
+          },
+          "422": {
+            "description": "Body không hợp lệ"
+          },
+          "502": {
+            "description": "Không kết nối được Payment Service"
           }
         }
       }

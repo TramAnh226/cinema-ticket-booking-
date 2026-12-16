@@ -1,10 +1,44 @@
-import { MAX_SEATS_PER_BOOKING, SEAT_TYPES } from './constants.js';
+import { MAX_SEATS_PER_BOOKING, SEAT_TYPES, TIMEZONE } from './constants.js';
 
 const DEFAULT_SEAT_MULTIPLIERS = {
   [SEAT_TYPES.NORMAL]: 1,
   [SEAT_TYPES.VIP]: 1.25,
   [SEAT_TYPES.COUPLE]: 2.1,
 };
+
+const vietnamWeekdayFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: TIMEZONE,
+  weekday: 'short',
+});
+
+/**
+ * Xác định loại ngày ('weekend' hoặc 'weekday') theo múi giờ Việt Nam (Asia/Ho_Chi_Minh).
+ */
+export function getVietnamDayType(startsAt) {
+  const date = startsAt instanceof Date ? startsAt : new Date(startsAt);
+  const weekday = vietnamWeekdayFormatter.format(date);
+  return weekday === 'Sat' || weekday === 'Sun' ? 'weekend' : 'weekday';
+}
+
+/**
+ * Tính giá một ghế theo quy tắc E3:
+ * Math.round(basePrice * multiplier + formatSurcharge).
+ */
+export function calculateSeatPrice({
+  seatType,
+  basePrice = 0,
+  formatSurcharge = 0,
+  vipMultiplier = DEFAULT_SEAT_MULTIPLIERS[SEAT_TYPES.VIP],
+  coupleMultiplier = DEFAULT_SEAT_MULTIPLIERS[SEAT_TYPES.COUPLE],
+} = {}) {
+  const multipliers = {
+    [SEAT_TYPES.NORMAL]: 1,
+    [SEAT_TYPES.VIP]: Number(vipMultiplier),
+    [SEAT_TYPES.COUPLE]: Number(coupleMultiplier),
+  };
+  const multiplier = multipliers[seatType] ?? 1;
+  return Math.round(Number(basePrice) * multiplier + Number(formatSurcharge));
+}
 
 /**
  * Kiểm tra quy tắc ghế lẻ trên một hàng ghế:

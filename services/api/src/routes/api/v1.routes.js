@@ -5,6 +5,7 @@ import { createCatalogRouter } from './catalog.routes.js';
 import { createShowtimeRouter } from './showtime.routes.js';
 import { createSeatRouter } from './seat.routes.js';
 import { createMasterDataRouter } from './masterdata.routes.js';
+import { createBookingRouter } from './booking.routes.js';
 
 export function createV1Router(options = {}) {
   const router = Router();
@@ -14,6 +15,15 @@ export function createV1Router(options = {}) {
   router.use(createShowtimeRouter(options.showtimeModel));
   router.use(createSeatRouter(options.seatModel));
   router.use(createMasterDataRouter(options.masterDataModel));
+  router.use(
+    createBookingRouter({
+      bookingModel: options.bookingModel,
+      paymentClient: options.paymentClient,
+      authenticateOrGuest: options.authenticateOrGuest,
+      optionalCustomerActor: options.optionalCustomerActor,
+      idempotencyStore: options.idempotencyStore,
+    }),
+  );
   router.use(
     '/auth',
     createAuthRouter({

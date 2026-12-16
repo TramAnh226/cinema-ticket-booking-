@@ -29,7 +29,8 @@ export function buildCorsMiddleware() {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'Idempotency-Key', 'X-Guest-Token'],
+    exposedHeaders: ['Location', 'Retry-After', 'x-request-id'],
   });
 }
 
