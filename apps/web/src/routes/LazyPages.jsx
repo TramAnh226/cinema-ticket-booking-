@@ -1,3 +1,4 @@
+
 import { lazy, Suspense } from 'react';
 
 const LazyHomePage = lazy(() => import('../pages/HomePage'));
@@ -74,5 +75,9 @@ export function MovieListRoute() {
 }
 
 export function MovieOverviewRoute() {
-  return <PageSuspense><LazyMovieOverviewPage /></PageSuspense>;
+  return (
+    <PageSuspense>
+      <LazyMovieOverviewPage />
+    </PageSuspense>
+  );
 }
