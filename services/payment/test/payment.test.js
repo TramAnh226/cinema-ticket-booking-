@@ -50,15 +50,56 @@ function createInMemoryPaymentModel() {
       return updated;
     },
     async createWebhookDelivery(data) {
-      const row = { id: crypto.randomUUID(), ...data };
+      const row = {
+        id: crypto.randomUUID(),
+        transaction_id: data.transactionId,
+        event_id: data.eventId,
+        event_type: data.eventType,
+        target_url: data.targetUrl,
+        request_id: data.requestId,
+        payload: data.payload,
+        signature: data.signature,
+        delivery_status: data.deliveryStatus,
+        attempts: data.attempts,
+        next_attempt_at: data.nextAttemptAt,
+        created_at: new Date(),
+        updated_at: new Date(),
+      };
       deliveries.push(row);
       return row;
     },
     async updateWebhookDelivery(id, data) {
       const idx = deliveries.findIndex((d) => d.id === id);
       if (idx === -1) return null;
-      deliveries[idx] = { ...deliveries[idx], ...data };
+      const updated = { ...deliveries[idx], updated_at: new Date() };
+      if (data.deliveryStatus !== undefined) updated.delivery_status = data.deliveryStatus;
+      if (data.httpStatus !== undefined) updated.http_status = data.httpStatus;
+      if (data.attempts !== undefined) updated.attempts = data.attempts;
+      if (data.lastError !== undefined) updated.last_error = data.lastError;
+      if (data.signature !== undefined) updated.signature = data.signature;
+      if (data.nextAttemptAt !== undefined) updated.next_attempt_at = data.nextAttemptAt;
+      if (data.deliveredAt !== undefined) updated.delivered_at = data.deliveredAt;
+      deliveries[idx] = updated;
       return deliveries[idx];
+    },
+    async claimDueWebhookDeliveries({ staleAfterMs = 60_000 } = {}) {
+      const now = Date.now();
+      return deliveries
+        .filter((delivery) => {
+          if (delivery.delivery_status === 'pending') {
+            return !delivery.next_attempt_at || new Date(delivery.next_attempt_at).getTime() <= now;
+          }
+          return (
+            delivery.delivery_status === 'sending' &&
+            delivery.updated_at.getTime() <= now - staleAfterMs
+          );
+        })
+        .map((delivery) => {
+          delivery.delivery_status = 'sending';
+          delivery.attempts += 1;
+          delivery.updated_at = new Date();
+          return delivery;
+        });
     },
   };
 }
@@ -67,16 +108,18 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
   const secret = 'test_webhook_secret_32_characters_minimum';
   let paymentModel;
   let webhookCalls;
+  let fetchResponse;
   let app;
 
   beforeEach(() => {
     paymentModel = createInMemoryPaymentModel();
     webhookCalls = [];
+    fetchResponse = async () => ({ ok: true, status: 200 });
     const fetchImpl = async (url, options) => {
       webhookCalls.push({ url, options });
-      return { ok: true, status: 200 };
+      return fetchResponse(url, options);
     };
-    app = createPaymentApp({ paymentModel, fetchImpl });
+    app = createPaymentApp({ paymentModel, fetchImpl, retryDelaysMs: [0, 0, 0, 0] });
   });
 
   it('GET /health returns 200', async () => {
@@ -200,6 +243,65 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
       .send({ outcome: 'failed' });
     expect(repeatRes.status).toBe(302);
     expect(webhookCalls).toHaveLength(1);
+  });
+
+  it('retries failed webhooks with the same event id and a valid signature', async () => {
+    const createRes = await request(app)
+      .post('/api/v1/payments/sessions')
+      .set('x-api-key', env.PAYMENT_API_KEY)
+      .send({ bookingRef: 'BK-RETRY', amount: 120000 });
+
+    fetchResponse = async () =>
+      webhookCalls.length === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
+
+    await request(app)
+      .post(`/pay/${createRes.body.sessionId}/simulate`)
+      .type('form')
+      .send({ outcome: 'paid' });
+
+    expect(paymentModel.deliveries[0].delivery_status).toBe('pending');
+    expect(paymentModel.deliveries[0].attempts).toBe(1);
+
+    await app.locals.paymentService.retryPendingWebhooks();
+
+    expect(webhookCalls).toHaveLength(2);
+    const [first, retry] = webhookCalls;
+    expect(retry.options.headers['x-webhook-event-id']).toBe(
+      first.options.headers['x-webhook-event-id'],
+    );
+    expect(
+      verifyWebhookSignature({
+        eventId: retry.options.headers['x-webhook-event-id'],
+        timestamp: retry.options.headers['x-webhook-timestamp'],
+        payload: retry.options.body,
+        signature: retry.options.headers['x-webhook-signature'],
+        secret: env.PAYMENT_WEBHOOK_SECRET,
+      }),
+    ).toEqual({ valid: true });
+    expect(paymentModel.deliveries[0].delivery_status).toBe('delivered');
+    expect(paymentModel.deliveries[0].attempts).toBe(2);
+  });
+
+  it('notifies Core when opening an expired session', async () => {
+    const createRes = await request(app)
+      .post('/api/v1/payments/sessions')
+      .set('x-api-key', env.PAYMENT_API_KEY)
+      .send({
+        bookingRef: 'BK-EXPIRED',
+        amount: 120000,
+        expiresAt: new Date(Date.now() - 1000).toISOString(),
+      });
+
+    const page = await request(app).get(`/pay/${createRes.body.sessionId}`);
+
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('Phiên đã hết hạn');
+    expect(webhookCalls).toHaveLength(1);
+    expect(JSON.parse(webhookCalls[0].options.body)).toMatchObject({
+      eventType: 'payment.expired',
+      status: 'expired',
+      bookingRef: 'BK-EXPIRED',
+    });
   });
 
   it('sends only one webhook when two /simulate requests race concurrently', async () => {

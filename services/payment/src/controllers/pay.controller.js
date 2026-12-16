@@ -110,7 +110,9 @@ export function createPayController(paymentService) {
           return;
         }
 
-        const tx = await paymentService.getSessionForDisplay(req.params.sessionId);
+        const requestId =
+          typeof req.id === 'string' ? req.id : req.headers['x-request-id'] || undefined;
+        const tx = await paymentService.getSessionForDisplay(req.params.sessionId, { requestId });
         if (!tx) {
           res.status(404).type('html').send(renderNotFoundPage());
           return;

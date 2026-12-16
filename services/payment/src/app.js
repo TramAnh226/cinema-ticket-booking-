@@ -13,7 +13,7 @@ import { createPaymentService } from './services/payment.service.js';
 
 export const logger = pino({ level: env.NODE_ENV === 'test' ? 'silent' : 'info' });
 
-export function createPaymentApp({ paymentModel, fetchImpl = fetch } = {}) {
+export function createPaymentApp({ paymentModel, fetchImpl = fetch, retryDelaysMs } = {}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -30,7 +30,8 @@ export function createPaymentApp({ paymentModel, fetchImpl = fetch } = {}) {
   app.use(helmet());
   app.use(express.json({ limit: '50kb' }));
 
-  const paymentService = createPaymentService({ paymentModel, fetchImpl, logger });
+  const paymentService = createPaymentService({ paymentModel, fetchImpl, logger, retryDelaysMs });
+  app.locals.paymentService = paymentService;
   const paymentApiController = createPaymentApiController(paymentService);
   const payController = createPayController(paymentService);
 

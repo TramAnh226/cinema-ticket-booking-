@@ -56,6 +56,7 @@ export function createPaymentModel(knexInstance = db) {
           http_status: data.httpStatus ?? null,
           attempts: data.attempts ?? 0,
           last_error: data.lastError ?? null,
+          next_attempt_at: data.nextAttemptAt ?? null,
           delivered_at: data.deliveredAt ?? null,
         })
         .returning('*');
@@ -63,18 +64,73 @@ export function createPaymentModel(knexInstance = db) {
     },
 
     async updateWebhookDelivery(id, data) {
+      const updates = { updated_at: knexInstance.fn.now() };
+      if (data.deliveryStatus !== undefined) updates.delivery_status = data.deliveryStatus;
+      if (data.httpStatus !== undefined) updates.http_status = data.httpStatus;
+      if (data.attempts !== undefined) updates.attempts = data.attempts;
+      if (data.lastError !== undefined) updates.last_error = data.lastError;
+      if (data.signature !== undefined) updates.signature = data.signature;
+      if (data.nextAttemptAt !== undefined) updates.next_attempt_at = data.nextAttemptAt;
+      if (data.deliveredAt !== undefined) updates.delivered_at = data.deliveredAt;
+
       const [row] = await knexInstance('webhook_deliveries')
         .where({ id })
-        .update({
-          delivery_status: data.deliveryStatus,
-          http_status: data.httpStatus ?? null,
-          attempts: data.attempts,
-          last_error: data.lastError ?? null,
-          delivered_at: data.deliveredAt ?? null,
-          updated_at: knexInstance.fn.now(),
-        })
+        .update(updates)
         .returning('*');
       return row ?? null;
+    },
+
+    async claimDueWebhookDeliveries({
+      limit = 20,
+      staleAfterMs = 60_000,
+      maxAttempts = 5,
+    } = {}) {
+      return knexInstance.transaction(async (trx) => {
+        const staleBefore = new Date(Date.now() - staleAfterMs);
+        await trx('webhook_deliveries')
+          .where({ delivery_status: 'sending' })
+          .where('attempts', '>=', maxAttempts)
+          .andWhere('updated_at', '<=', staleBefore)
+          .update({
+            delivery_status: 'failed',
+            last_error: 'Maximum webhook delivery attempts reached',
+            next_attempt_at: null,
+            updated_at: trx.fn.now(),
+          });
+
+        const due = await trx('webhook_deliveries')
+          .where(function () {
+            this.where(function () {
+              this.where({ delivery_status: 'pending' })
+                .andWhere('attempts', '<', maxAttempts)
+                .andWhere(function () {
+                  this.where('next_attempt_at', '<=', trx.fn.now()).orWhereNull('next_attempt_at');
+                });
+            }).orWhere(function () {
+              this.where({ delivery_status: 'sending' })
+                .andWhere('attempts', '<', maxAttempts)
+                .andWhere('updated_at', '<=', staleBefore);
+            });
+          })
+          .orderBy('created_at', 'asc')
+          .forUpdate()
+          .skipLocked()
+          .limit(limit);
+
+        if (due.length === 0) return [];
+
+        return trx('webhook_deliveries')
+          .whereIn(
+            'id',
+            due.map((delivery) => delivery.id),
+          )
+          .update({
+            delivery_status: 'sending',
+            attempts: trx.raw('attempts + 1'),
+            updated_at: trx.fn.now(),
+          })
+          .returning('*');
+      });
     },
 
     async findWebhookDeliveriesByTransaction(transactionId) {
