@@ -25,3 +25,8 @@
 | 8 | `08_kiem-thu_tronghieu.tex` | Trọng Hiếu | Kết quả kiểm thử 3.2, độ bao phủ coverage |
 | 9 | `09_hieu-nang_thaonguyen.tex` | Thảo Nguyên | Hiệu năng (`EXPLAIN ANALYZE`, Lighthouse) |
 | 10 | `10_trien-khai-quy-trinh_hoangnhi.tex` | Hoàng Nhi | Quy trình làm việc, thống kê commit/PR, triển khai, bài học |
+| 11 | `11_tu-danh-gia-5-tieu-chi_tramanh.tex` | Trâm Anh (tổng hợp cả nhóm) | Tự đánh giá kết quả đồ án theo 5 tiêu chí đầu tiên + liên kết Contribution Report & Playlist |
+
+## 4. Hồ sơ nộp bài đi kèm
+
+Xem chi tiết quy định về **Project Contribution Report** (>= 10 task/thành viên), **Video cá nhân 1080p + YouTube Playlist** và **biểu mẫu nộp bài** tại `docs/05-YEU-CAU-NOP-BAI-VA-BAO-CAO.md`.
