@@ -6,9 +6,15 @@ export function createSeatModel(connection = db) {
       const result = await connection.raw(
         `
           WITH target_showtime AS (
-            SELECT id, screen_id
-            FROM showtimes
-            WHERE id = ?
+            SELECT st.id, st.screen_id
+            FROM showtimes st
+            JOIN screens sc
+              ON sc.id = st.screen_id
+              AND sc.is_active = true
+            JOIN cinemas c
+              ON c.id = sc.cinema_id
+              AND c.is_active = true
+            WHERE st.id = ?
           )
           SELECT
             s.id AS id,

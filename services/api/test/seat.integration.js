@@ -57,6 +57,7 @@ const app = createApp({
 });
 
 let showtimeId;
+let cinemaId;
 let screenId;
 let seatIds;
 
@@ -159,6 +160,8 @@ beforeEach(async () => {
       is_active: true,
     })
     .returning('id');
+
+  cinemaId = cinema.id;
 
   const [screen] = await db('screens')
     .insert({
@@ -285,6 +288,30 @@ test('returns an empty array when the screen has no active seats', async () => {
 
   assert.equal(response.status, 200);
   assert.deepEqual(response.body.data, []);
+});
+
+test('returns 404 when the screen is inactive', async () => {
+  await db('screens')
+    .where({ id: screenId })
+    .update({ is_active: false });
+
+  const response = await request(app)
+    .get(`/api/v1/showtimes/${showtimeId}/seats`);
+
+  assert.equal(response.status, 404);
+  assert.equal(response.body.error.code, 'SHOWTIME_NOT_FOUND');
+});
+
+test('returns 404 when the cinema is inactive', async () => {
+  await db('cinemas')
+    .where({ id: cinemaId })
+    .update({ is_active: false });
+
+  const response = await request(app)
+    .get(`/api/v1/showtimes/${showtimeId}/seats`);
+
+  assert.equal(response.status, 404);
+  assert.equal(response.body.error.code, 'SHOWTIME_NOT_FOUND');
 });
 
 test('returns 404 when the showtime does not exist', async () => {

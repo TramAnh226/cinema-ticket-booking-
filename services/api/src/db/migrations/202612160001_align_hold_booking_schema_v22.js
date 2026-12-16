@@ -1,5 +1,18 @@
-
 export async function up(knex) {
+  const refundedBookingCount = Number(
+    (
+      await knex('bookings')
+        .where('status', 'refunded')
+        .count({ count: '*' })
+        .first()
+    ).count,
+  );
+
+  if (refundedBookingCount > 0) {
+    throw new Error(
+      'Cannot migrate bookings: refunded bookings exist but refunded is not supported by V22.',
+    );
+  }
   // Preflight checks: do not partially migrate incompatible legacy data.
   const legacyHoldCount = Number(
     (await knex('seat_holds').count({ count: '*' }).first()).count,
@@ -180,6 +193,23 @@ export async function up(knex) {
     ALTER COLUMN unit_price TYPE BIGINT
     USING unit_price::BIGINT
   `);
+
+  await knex.raw(`
+    ALTER TABLE bookings
+    DROP CONSTRAINT IF EXISTS chk_bookings_status;
+
+    ALTER TABLE bookings
+    ADD CONSTRAINT chk_bookings_status
+    CHECK (
+      status IN (
+        'pending_payment',
+        'confirmed',
+        'checked_in',
+        'cancelled',
+        'expired'
+      )
+    );
+  `);
 }
 
 export async function down(knex) {
@@ -195,9 +225,18 @@ export async function down(knex) {
       .first()).count,
   );
 
-  if (holdCount > 0 || inactiveBookingSeatCount > 0) {
+  const checkedInBookingCount = Number(
+    (
+      await knex('bookings')
+        .where('status', 'checked_in')
+        .count({ count: '*' })
+        .first()
+    ).count,
+  );
+
+  if (holdCount > 0 || inactiveBookingSeatCount > 0 || checkedInBookingCount > 0) {
     throw new Error(
-      'Cannot safely roll back V22 with existing hold history or inactive booking seats. Preserve the data and apply a deliberate recovery migration instead.',
+      'Cannot safely roll back V22 with existing hold history, inactive booking seats, or checked-in bookings. Preserve the data and apply a deliberate recovery migration instead.',
     );
   }
 
@@ -260,6 +299,11 @@ export async function down(knex) {
       ['showtime_id', 'expires_at'],
       'idx_seat_holds_showtime_expiry',
     );
+
+    table.unique(
+      ['showtime_id', 'seat_id'],
+      'uq_seat_holds_showtime_seat',
+    );
   });
 
   await knex.schema.alterTable('booking_seats', (table) => {
@@ -275,5 +319,22 @@ export async function down(knex) {
     ALTER TABLE booking_combos
     ALTER COLUMN unit_price TYPE DECIMAL(12, 2)
     USING unit_price::DECIMAL(12, 2)
+  `);
+
+  await knex.raw(`
+    ALTER TABLE bookings
+    DROP CONSTRAINT IF EXISTS chk_bookings_status;
+
+    ALTER TABLE bookings
+    ADD CONSTRAINT chk_bookings_status
+    CHECK (
+      status IN (
+        'pending_payment',
+        'confirmed',
+        'cancelled',
+        'expired',
+        'refunded'
+      )
+    );
   `);
 }
