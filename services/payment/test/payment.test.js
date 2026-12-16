@@ -1,7 +1,7 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createPaymentApp } from '../src/app.js';
-import { env } from '../src/config/env.js';
+import { env, loadEnv } from '../src/config/env.js';
 import { signWebhookPayload, verifyWebhookSignature } from '../src/utils/hmac.js';
 
 describe('@cinema/payment security & HMAC', () => {
@@ -76,5 +76,32 @@ describe('@cinema/payment security & HMAC', () => {
         nowMs: now + 1000,
       }),
     ).toEqual({ valid: false, reason: 'INVALID_SIGNATURE' });
+  });
+
+  it('requires real DB URL & secrets in production while preserving dev/test defaults', () => {
+    expect(loadEnv({ NODE_ENV: 'test' }).PAYMENT_API_KEY).toContain('dev_payment_api_key');
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
+      expect(() =>
+        loadEnv({
+          NODE_ENV: 'production',
+          PAYMENT_DATABASE_URL: 'postgresql://prod_pay:strong@db:5432/cinema_payment',
+          PAYMENT_API_KEY: 'dev_payment_api_key_at_least_32_chars_long_abcdef',
+          PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
+        }),
+      ).toThrow(/Insecure production environment/);
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    const prodEnv = loadEnv({
+      NODE_ENV: 'production',
+      PAYMENT_DATABASE_URL: 'postgresql://prod_pay:strong@db:5432/cinema_payment',
+      PAYMENT_API_KEY: 'prod_payment_api_key_at_least_32_chars_long_98765',
+      PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
+    });
+    expect(prodEnv.NODE_ENV).toBe('production');
   });
 });

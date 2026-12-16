@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { createEnvLoader } from '../src/env.js';
 import {
   calculateBookingTotal,
   formatDateVN,
@@ -140,5 +142,59 @@ describe('Zod schemas', () => {
     expect(
       resendVerificationSchema.safeParse({ email: 'USER@EXAMPLE.COM' }).data.email,
     ).toBe('user@example.com');
+  });
+});
+
+describe('createEnvLoader (production secret enforcement)', () => {
+  const loadTestEnv = createEnvLoader({
+    serviceName: '@cinema/test',
+    schema: z.object({
+      NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+      SECRET_KEY: z.string().min(16),
+      DATABASE_URL: z.string().min(1),
+    }),
+    devDefaults: {
+      SECRET_KEY: 'dev_only_secret_key_for_local',
+      DATABASE_URL: 'postgresql://dev:dev@localhost:5432/dev_db',
+    },
+  });
+
+  it('uses dev defaults when NODE_ENV is development or test', () => {
+    expect(loadTestEnv({ NODE_ENV: 'development' })).toEqual({
+      NODE_ENV: 'development',
+      SECRET_KEY: 'dev_only_secret_key_for_local',
+      DATABASE_URL: 'postgresql://dev:dev@localhost:5432/dev_db',
+    });
+    expect(loadTestEnv({ NODE_ENV: 'test', SECRET_KEY: '' }).SECRET_KEY).toBe(
+      'dev_only_secret_key_for_local',
+    );
+  });
+
+  it('throws in production when required secrets are missing or reuse dev defaults', () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadTestEnv({ NODE_ENV: 'production' })).toThrow(
+        /Environment validation failed/,
+      );
+      expect(() =>
+        loadTestEnv({
+          NODE_ENV: 'production',
+          SECRET_KEY: 'dev_only_secret_key_for_local',
+          DATABASE_URL: 'postgresql://prod:strong@db:5432/prod_db',
+        }),
+      ).toThrow(/Insecure production environment/);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('accepts valid non-default secrets in production', () => {
+    const parsed = loadTestEnv({
+      NODE_ENV: 'production',
+      SECRET_KEY: 'prod_secret_key_very_strong_12345',
+      DATABASE_URL: 'postgresql://prod:strong@db:5432/prod_db',
+    });
+    expect(parsed.NODE_ENV).toBe('production');
+    expect(parsed.SECRET_KEY).toBe('prod_secret_key_very_strong_12345');
   });
 });
