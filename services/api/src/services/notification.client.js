@@ -58,6 +58,59 @@ export function createNotificationClient({
         return { sent: false };
       }
     },
+
+
+    async sendBookingCancelled({ bookingId, to, data, requestId }) {
+      try {
+        const serviceToken = await signNotificationServiceToken({
+          privateKeyPem: getPrivateKeyPem(),
+          scope: 'mail:send',
+        });
+
+        if (!serviceToken) {
+          logger.warn(
+            { requestId, bookingId },
+            'SERVICE_TOKEN_PRIVATE_KEY_PEM chưa cấu hình, bỏ qua gửi email hủy vé',
+          );
+          return { sent: false, skipped: true };
+        }
+
+        const res = await fetchImpl(
+          `${baseUrl.replace(/\/$/, '')}/api/v1/notifications/send`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${serviceToken}`,
+              ...(requestId ? { 'x-request-id': requestId } : {}),
+            },
+            body: JSON.stringify({
+              template: 'booking-cancelled',
+              to,
+              data,
+            }),
+            signal: AbortSignal.timeout(5000),
+          },
+        );
+
+        if (!res.ok) {
+          logger.error(
+            { requestId, bookingId, status: res.status },
+            'Notification Service trả về lỗi khi gửi email hủy vé',
+          );
+          return { sent: false };
+        }
+
+        return { sent: true };
+      } catch (err) {
+        logger.error(
+          { requestId, bookingId, err: err?.message },
+          'Không kết nối được Notification Service khi gửi email hủy vé',
+        );
+        return { sent: false };
+      }
+    },
+
   };
 }
 
