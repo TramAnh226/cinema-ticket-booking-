@@ -20,7 +20,7 @@ const CUSTOMER_ID = '44444444-4444-4444-8444-444444444444';
 
 async function makeCustomerToken(role = ROLES.CUSTOMER) {
   return signAccessToken({
-    id: CUSTOMER_ID,
+    userId: CUSTOMER_ID,
     role,
     cinemaIds: [],
   });
@@ -44,6 +44,16 @@ function createBookingTestApp({ bookingModelOverrides = {}, paymentClientOverrid
         bookingId: BOOKING_ID,
         paymentUrl: 'https://payment.example.com/pay/demo-session',
         paymentExpiresAt: '2026-12-17T12:14:00.000Z',
+      },
+    }),
+    lookupBooking: vi.fn().mockResolvedValue({
+      bookingId: BOOKING_ID,
+      bookingCode: 'K7M4Q9XT2P',
+      status: 'confirmed',
+      customer: {
+        fullName: 'Ng*** A*',
+        email: 'ng***@example.com',
+        phone: '090***4567',
       },
     }),
     ...bookingModelOverrides,
@@ -298,5 +308,61 @@ describe('POST /api/v1/bookings/:id/payment-sessions', () => {
       .send({ contact: 'an@example.com' });
     expect(expired.status).toBe(409);
     expect(expired.body.error.code).toBe('BOOKING_EXPIRED');
+  });
+});
+
+describe('POST /api/v1/bookings/lookup', () => {
+  it('allows Guest lookup with contact and returns no-store response', async () => {
+    const { app, bookingModel } = createBookingTestApp();
+
+    const res = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({
+        bookingCode: ' k7m4q9xt2p ',
+        contact: 'nguyenan@example.com',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('no-store');
+
+    expect(res.body.data).toEqual(
+      expect.objectContaining({
+        bookingId: BOOKING_ID,
+        bookingCode: 'K7M4Q9XT2P',
+        status: 'confirmed',
+      }),
+    );
+
+    expect(bookingModel.lookupBooking).toHaveBeenCalledWith({
+      actor: { type: 'guest', role: ROLES.GUEST },
+      bookingCode: 'K7M4Q9XT2P',
+      contact: 'nguyenan@example.com',
+    });
+  });
+
+  it('allows Customer lookup with JWT and passes customer actor to model', async () => {
+    const { app, bookingModel } = createBookingTestApp();
+    const customerToken = await makeCustomerToken();
+
+    const res = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        bookingCode: 'K7M4Q9XT2P',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('no-store');
+
+    expect(bookingModel.lookupBooking).toHaveBeenCalledWith({
+      actor: {
+        type: 'customer',
+        userId: CUSTOMER_ID,
+        role: ROLES.CUSTOMER,
+        ownerKey: `user:${CUSTOMER_ID}`,
+      },
+      bookingCode: 'K7M4Q9XT2P',
+      contact: undefined,
+    });
   });
 });
