@@ -23,6 +23,242 @@
       }
     },
     "schemas": {
+      "CatalogGenre": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ]
+      },
+      "CatalogMovie": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "director": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "castMembers": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ageRating": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "P",
+              "K",
+              "T13",
+              "T16",
+              "T18",
+              null
+            ]
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trailerUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "coming_soon",
+              "now_showing",
+              "ended"
+            ]
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "slug"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "originalTitle",
+          "slug",
+          "description",
+          "durationMinutes",
+          "director",
+          "castMembers",
+          "country",
+          "language",
+          "ageRating",
+          "releaseDate",
+          "posterUrl",
+          "trailerUrl",
+          "status",
+          "genres"
+        ]
+      },
+      "CatalogPagination": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "pageSize": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
+        ]
+      },
+      "CatalogMovieSuggestion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "coming_soon",
+              "now_showing",
+              "ended"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "originalTitle",
+          "slug",
+          "releaseDate",
+          "posterUrl",
+          "status"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -206,6 +442,1110 @@
     "parameters": {}
   },
   "paths": {
+    "/api/v1/genres": {
+      "get": {
+        "operationId": "listGenres",
+        "summary": "Danh sách thể loại có phân trang",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CatalogGenre"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/CatalogPagination"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postGenre",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Tạo thể loại — chỉ Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "slug"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "headers": {
+              "Location": {
+                "description": "Đường dẫn tài nguyên vừa tạo",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CatalogGenre"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi danh mục"
+          },
+          "409": {
+            "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống, không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/genres/{id}": {
+      "get": {
+        "operationId": "getGenre",
+        "summary": "Chi tiết thể loại theo ID",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CatalogGenre"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchGenre",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cập nhật thể loại — chỉ Admin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CatalogGenre"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi danh mục"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "409": {
+            "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống, không trả chi tiết SQL"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteGenre",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Xóa thể loại — chỉ Admin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi danh mục"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "409": {
+            "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống, không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/movies": {
+      "get": {
+        "operationId": "listMovies",
+        "summary": "Tìm và lọc phim có phân trang; mặc định không gồm phim ngừng chiếu",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "coming_soon",
+                "now_showing",
+                "ended",
+                "all"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "genreId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "P",
+                "K",
+                "T13",
+                "T16",
+                "T18"
+              ]
+            },
+            "required": false,
+            "name": "ageRating",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "release_desc",
+                "release_asc",
+                "title_asc",
+                "title_desc"
+              ]
+            },
+            "required": false,
+            "name": "sort",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CatalogMovie"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/CatalogPagination"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postMovie",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Tạo phim — chỉ Admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "originalTitle": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 10000
+                  },
+                  "durationMinutes": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "director": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "castMembers": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 5000
+                  },
+                  "country": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "language": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20
+                  },
+                  "ageRating": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "P",
+                      "K",
+                      "T13",
+                      "T16",
+                      "T18",
+                      null
+                    ]
+                  },
+                  "releaseDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "posterUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\/images\\/movies\\/[a-z0-9-]+\\.(?:svg|webp|jpg|jpeg|png)$"
+                  },
+                  "trailerUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uri"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "coming_soon",
+                      "now_showing",
+                      "ended"
+                    ]
+                  },
+                  "genreIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "title",
+                  "slug",
+                  "durationMinutes",
+                  "status",
+                  "genreIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Thành công",
+            "headers": {
+              "Location": {
+                "description": "Đường dẫn tài nguyên vừa tạo",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CatalogMovie"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi danh mục"
+          },
+          "409": {
+            "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống, không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/movies/suggest": {
+      "get": {
+        "operationId": "suggestMovies",
+        "summary": "Gợi ý tên phim theo từ khóa, tối đa 10 kết quả",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "coming_soon",
+                "now_showing",
+                "ended",
+                "all"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "genreId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "P",
+                "K",
+                "T13",
+                "T16",
+                "T18"
+              ]
+            },
+            "required": false,
+            "name": "ageRating",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            },
+            "required": true,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 8
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CatalogMovieSuggestion"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/movies/{id}": {
+      "get": {
+        "operationId": "getMovie",
+        "summary": "Chi tiết phim theo ID, gồm các thể loại",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CatalogMovie"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchMovie",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cập nhật phim — chỉ Admin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "originalTitle": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 10000
+                  },
+                  "durationMinutes": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "director": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "castMembers": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 5000
+                  },
+                  "country": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255
+                  },
+                  "language": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20
+                  },
+                  "ageRating": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "P",
+                      "K",
+                      "T13",
+                      "T16",
+                      "T18",
+                      null
+                    ]
+                  },
+                  "releaseDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "posterUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\/images\\/movies\\/[a-z0-9-]+\\.(?:svg|webp|jpg|jpeg|png)$"
+                  },
+                  "trailerUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uri"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "coming_soon",
+                      "now_showing",
+                      "ended"
+                    ]
+                  },
+                  "genreIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CatalogMovie"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi danh mục"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "409": {
+            "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống, không trả chi tiết SQL"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMovie",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Xóa phim — chỉ Admin",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Thành công"
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi danh mục"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "409": {
+            "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống, không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/movies/by-slug/{slug}": {
+      "get": {
+        "operationId": "getMovieBySlug",
+        "summary": "Chi tiết phim theo slug cho trang phim và SSR",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CatalogMovie"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ"
+          },
+          "404": {
+            "description": "Không tìm thấy tài nguyên"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",

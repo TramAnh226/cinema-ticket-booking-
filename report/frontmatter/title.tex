@@ -1,0 +1,83 @@
+% Bìa + thông tin nhóm. Logo: report/figures/Logo_HCMUS.png (thiếu vẫn dịch được).
+% Khung viền cần tikz + calc (nạp trong preamble.tex) và dịch ít nhất 2 lần.
+\begin{titlepage}
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width=0.8pt] ($(current page.north west)+(1.5cm,-1.5cm)$)
+    rectangle ($(current page.south east)+(-1.5cm,1.5cm)$);
+  \draw[line width=3pt] ($(current page.north west)+(1.7cm,-1.7cm)$)
+    rectangle ($(current page.south east)+(-1.7cm,1.7cm)$);
+\end{tikzpicture}
+
+\begin{center}
+  {\Large\bfseries ĐẠI HỌC QUỐC GIA TP.HCM\par}
+  {\Large\bfseries TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN\par}
+  {\Large\bfseries KHOA CÔNG NGHỆ THÔNG TIN\par}
+  \vspace{0.6cm}
+  \IfFileExists{figures/Logo_HCMUS.png}{%
+    \includegraphics[width=0.45\textwidth,height=6cm,keepaspectratio]{figures/Logo_HCMUS.png}\par
+  }{\vspace{6cm}}
+  \vspace{0.6cm}
+  {\LARGE\bfseries BÁO CÁO ĐỒ ÁN\par}
+  \vspace{0.3cm}
+  {\Large\bfseries Cinema Ticket Booking System\par}
+  \vspace{0.4cm}
+  {\large\bfseries Môn: Phát triển ứng dụng web\par}
+\end{center}
+\vspace{0.8cm}
+
+\noindent
+\begin{tabular}{l@{\hspace{1em}}l}
+\emph{Giảng viên hướng dẫn:} & \begin{tabular}[t]{@{}l@{}} Nguyễn Lê Hoàng Dũng \\ Nguyễn Huy Khánh \\ Mai Anh Tuấn \end{tabular} \\[0.8em]
+\emph{Sinh viên thực hiện:} &
+  \begin{tabular}[t]{@{}l@{\hspace{1.5em}}l@{}}
+    Nguyễn Ngọc Trâm Anh (nhóm trưởng) & MSSV: 24120019 \\
+    Nguyễn Trọng Hiếu & MSSV: 24120050 \\
+    Lý Thảo Nguyên & MSSV: 24120105 \\
+    Trần Hoàng Nhi & MSSV: 24120113 \\
+    Nguyễn Anh Thư & MSSV: 24120145 \\
+  \end{tabular} \\[0.8em]
+\emph{Lớp:} & 24\_3 \\
+\emph{Nhóm:} & 4 \\
+\end{tabular}
+
+\vfill
+\begin{center}
+  {\large\bfseries Thành phố Hồ Chí Minh, tháng 12/2026\par}
+\end{center}
+\end{titlepage}
+
+\section*{Thông tin nhóm và mức độ đóng góp}
+\addcontentsline{toc}{section}{Thông tin nhóm và mức độ đóng góp}
+
+\begin{table}[h!]
+\centering\small
+\begin{tabular}{clp{6cm}c}
+\toprule
+\textbf{STT} & \textbf{Họ và tên} & \textbf{Phân hệ phụ trách} & \textbf{Mục} \\
+\midrule
+1 & Nguyễn Ngọc Trâm Anh & Xác thực, phân quyền, webhook, người dùng & 1, 7 \\
+2 & Trần Hoàng Nhi & Rạp, suất chiếu, merge PR, triển khai & 3, 10 \\
+3 & Nguyễn Anh Thư & Phim, tìm kiếm, giữ ghế, thanh toán phía giao diện & 5, 6 \\
+4 & Nguyễn Trọng Hiếu & Đặt vé, tra cứu, kiểm thử E2E & 4, 8 \\
+5 & Lý Thảo Nguyên & Dịch vụ thanh toán và thông báo, soát vé, thống kê & 2, 9 \\
+\bottomrule
+\end{tabular}
+\caption{Phân công nhiệm vụ}
+\end{table}
+
+\begin{table}[h!]
+\centering\small
+\begin{tabular}{clcp{4.5cm}}
+\toprule
+\textbf{STT} & \textbf{Họ và tên} & \textbf{Mức độ hoàn thành} & \textbf{Ghi chú} \\
+\midrule
+1 & Nguyễn Ngọc Trâm Anh & 100\% & \\
+2 & Trần Hoàng Nhi & 100\% & \\
+3 & Nguyễn Anh Thư & 100\% & \\
+4 & Nguyễn Trọng Hiếu & 100\% & \\
+5 & Lý Thảo Nguyên & 100\% & \\
+\bottomrule
+\end{tabular}
+\caption{Đánh giá mức độ đóng góp}
+\end{table}
+\clearpage

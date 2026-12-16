@@ -1,0 +1,16 @@
+/* One artwork image; a static overlay keeps the hero copy readable. */
+.cinema-hero-shade {
+  background: linear-gradient(to top, var(--cinema-stage), transparent 55%);
+}
+@media (min-width: 640px) {
+  .cinema-hero-shade {
+    background: linear-gradient(to right, var(--cinema-stage), transparent 42%);
+  }
+}
+.cinema-stage :is(a, button):focus-visible {
+  outline: 2px solid var(--cinema-stage-accent);
+  outline-offset: 3px;
+}
+.cinema-stage .cinema-hero-art:focus-visible {
+  outline-offset: -4px;
+}

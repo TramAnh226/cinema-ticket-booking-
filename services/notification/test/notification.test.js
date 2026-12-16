@@ -1,7 +1,7 @@
 import crypto, { generateKeyPairSync } from 'node:crypto';
 import { importPKCS8, SignJWT } from 'jose';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNotificationApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { renderEmailTemplate, sanitizeHttpUrl } from '../src/services/notification.service.js';
@@ -168,15 +168,31 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
       expect(rendered.html).toContain('&lt;b&gt;Nguyên&lt;/b&gt;');
       expect(() => renderEmailTemplate('unknown-template', {})).toThrow();
     });
+  });
 
-    it('requires NOTIFICATION_DATABASE_URL in production env', () => {
+  it('requires real DB URL in production while preserving dev/test defaults', () => {
+    expect(loadEnv({ NODE_ENV: 'development' }).NOTIFICATION_DATABASE_URL).toContain(
+      'notification_dev_pass',
+    );
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
       expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
       expect(() =>
         loadEnv({
           NODE_ENV: 'production',
-          NOTIFICATION_DATABASE_URL: 'postgresql://u:p@db:5432/cinema_notification',
+          NOTIFICATION_DATABASE_URL:
+            'postgresql://notification_user:notification_dev_pass@localhost:5432/cinema_notification',
         }),
-      ).not.toThrow();
+      ).toThrow(/Insecure production environment/);
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    const prodEnv = loadEnv({
+      NODE_ENV: 'production',
+      NOTIFICATION_DATABASE_URL: 'postgresql://prod_notif:strong@db:5432/cinema_notification',
     });
+    expect(prodEnv.NODE_ENV).toBe('production');
   });
 });

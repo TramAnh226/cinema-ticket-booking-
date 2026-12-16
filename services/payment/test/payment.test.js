@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPaymentApp } from '../src/app.js';
 import { env, loadEnv } from '../src/config/env.js';
 import { isAllowedReturnUrl } from '../src/services/payment.service.js';
@@ -326,18 +326,6 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
     expect(webhookCalls).toHaveLength(1);
   });
 
-  it('requires secrets and DB URL in production env', () => {
-    expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
-    expect(() =>
-      loadEnv({
-        NODE_ENV: 'production',
-        PAYMENT_DATABASE_URL: 'postgresql://u:p@db:5432/cinema_payment',
-        PAYMENT_API_KEY: 'prod_payment_api_key_at_least_16_chars',
-        PAYMENT_WEBHOOK_SECRET: 'prod_webhook_secret_at_least_16_chars',
-      }),
-    ).not.toThrow();
-  });
-
   it('rejects invalid outcome with 400 and unknown session with 404 on simulate', async () => {
     const badOutcome = await request(app)
       .post(`/pay/${crypto.randomUUID()}/simulate`)
@@ -465,5 +453,32 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
       expect(isAllowedReturnUrl('https://evil.com/steal', 'http://localhost:5173')).toBe(false);
       expect(isAllowedReturnUrl('javascript:alert(1)', 'http://localhost:5173')).toBe(false);
     });
+  });
+
+  it('requires real DB URL & secrets in production while preserving dev/test defaults', () => {
+    expect(loadEnv({ NODE_ENV: 'test' }).PAYMENT_API_KEY).toContain('dev_payment_api_key');
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
+      expect(() =>
+        loadEnv({
+          NODE_ENV: 'production',
+          PAYMENT_DATABASE_URL: 'postgresql://prod_pay:strong@db:5432/cinema_payment',
+          PAYMENT_API_KEY: 'dev_payment_api_key_at_least_32_chars_long_abcdef',
+          PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
+        }),
+      ).toThrow(/Insecure production environment/);
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    const prodEnv = loadEnv({
+      NODE_ENV: 'production',
+      PAYMENT_DATABASE_URL: 'postgresql://prod_pay:strong@db:5432/cinema_payment',
+      PAYMENT_API_KEY: 'prod_payment_api_key_at_least_32_chars_long_98765',
+      PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
+    });
+    expect(prodEnv.NODE_ENV).toBe('production');
   });
 });
