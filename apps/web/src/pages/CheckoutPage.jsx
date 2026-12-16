@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { calculateBookingTotal, guestCheckoutInfoSchema, ROLES, SEAT_TYPES } from '@cinema/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
@@ -13,6 +13,12 @@ import { CheckoutSummary } from '@/components/booking/CheckoutSummary';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { useBooking } from '@/contexts/BookingContext';
 
+const conflictMessages = {
+  HOLD_EXPIRED: 'Đã hết thời gian giữ ghế. Vui lòng chọn lại ghế.',
+  PRICE_CHANGED: 'Giá đã thay đổi. Vui lòng kiểm tra lại tổng tiền.',
+  COMBO_UNAVAILABLE: 'Một số món không còn bán. Vui lòng chọn lại bắp nước.',
+};
+
 export function CheckoutPage(props) {
   const auth = useOptionalAuth();
   const { state } = useBooking();
@@ -25,13 +31,40 @@ export function CheckoutPage(props) {
   if (customer && customer.role !== ROLES.CUSTOMER) {
     return <p role="status">Vui lòng dùng tài khoản khách hàng để đặt vé.</p>;
   }
-  return <CheckoutFlow key={customer?.id ?? 'guest'} {...props} customer={customer} />;
+  return (
+    <CheckoutFlow
+      key={props.showtime.id + ':' + (customer?.id ?? 'guest')}
+      {...props}
+      customer={customer}
+    />
+  );
 }
 
-function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, onConfirm }) {
+function CheckoutFlow(props) {
+  const {
+    state: { customerInfo },
+  } = useBooking();
+  const form = useForm({
+    resolver: zodResolver(guestCheckoutInfoSchema),
+    defaultValues: customerInfo ?? { fullName: '', email: '', phone: '' },
+  });
+  // Keep the guest draft when a new hold replaces the current submission.
+  return <HoldCheckout key={props.holdId} {...props} form={form} />;
+}
+
+function HoldCheckout({ showtime, pricing, comboOptions = [], customer, holdId, onConfirm, form }) {
   const { state, dispatch } = useBooking();
   const { selectedSeats, customerInfo } = state;
-  const combos = Object.values(state.combos);
+  const [rejectedIds, setRejectedIds] = useState([]);
+  // Options may be paginated. Only explicit rejections invalidate a selection.
+  const unavailableIds = new Set(rejectedIds);
+  for (const item of comboOptions) {
+    if (item.isActive === false) unavailableIds.add(item.id);
+  }
+  const selected = Object.values(state.combos);
+  const unavailable = selected.filter((item) => unavailableIds.has(item.id));
+  const combos = selected.filter((item) => !unavailableIds.has(item.id));
+  const blocked = unavailable.length > 0;
   const seatMultipliers = {
     [SEAT_TYPES.NORMAL]: 1,
     [SEAT_TYPES.VIP]: pricing?.vipMultiplier,
@@ -51,14 +84,20 @@ function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, 
       })
     : null;
   const contact = customer || customerInfo;
-  const step = state.step === 'confirmed' && !contact ? 'checkout' : state.step;
+  let step = state.step;
+  if (step === 'seats' || blocked) step = 'combos';
+  else if (step === 'confirmed' && !contact) step = 'checkout';
   const formId = useId();
-  const form = useForm({
-    resolver: zodResolver(guestCheckoutInfoSchema),
-    defaultValues: customerInfo ?? { fullName: '', email: '', phone: '' },
-  });
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
+  const submitting = useRef(false);
+  // A late 422 must not update the shared form or navigate the next hold.
+  useLayoutEffect(
+    () => () => {
+      submitting.current = false;
+    },
+    [],
+  );
   const panel = useRef(null);
   const previousStep = useRef(step);
   const focusField = useRef(null);
@@ -85,7 +124,8 @@ function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, 
   });
 
   async function confirm() {
-    if (pending || !onConfirm || !holdId || !totals) return;
+    if (submitting.current || blocked || !onConfirm || !holdId || !totals) return;
+    submitting.current = true;
     setMessage('');
     setPending(true);
     try {
@@ -96,7 +136,16 @@ function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, 
         expectedTotalAmount: totals.totalAmount,
       });
     } catch (error) {
-      if (!customer && error.status === 422) {
+      if (!submitting.current) return;
+      if (error?.status === 409 && Object.hasOwn(conflictMessages, error.code)) {
+        if (error.code === 'COMBO_UNAVAILABLE' && Array.isArray(error.details?.comboIds)) {
+          setRejectedIds((ids) => [...ids, ...error.details.comboIds]);
+        }
+        const text = typeof error.message === 'string' && error.message.trim();
+        setMessage(text || conflictMessages[error.code]);
+        return;
+      }
+      if (!customer && error?.status === 422) {
         const fields = error.details?.fieldErrors;
         for (const name of ['fullName', 'email', 'phone']) {
           const messages = fields?.['guest.' + name];
@@ -113,6 +162,7 @@ function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, 
       }
       setMessage('Chưa thể xác nhận đơn vé. Vui lòng thử lại.');
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
@@ -127,7 +177,16 @@ function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, 
           tabIndex={-1}
           className="min-w-0 rounded-xl focus-visible:ring-2 focus-visible:ring-ring lg:col-start-1 lg:row-start-1"
         >
-          {step === 'combos' && <ComboSelection options={comboOptions} />}
+          {step === 'combos' && (
+            <ComboSelection
+              options={comboOptions.filter((item) => !unavailableIds.has(item.id))}
+              unavailable={unavailable}
+              onRemove={(id) => {
+                dispatch({ type: 'SET_COMBO_QTY', payload: { id, quantity: 0 } });
+                goTo('combos');
+              }}
+            />
+          )}
           {step === 'checkout' && (
             <CheckoutContact
               customer={customer}
@@ -157,9 +216,10 @@ function CheckoutFlow({ showtime, pricing, comboOptions = [], customer, holdId, 
             <Button
               type="button"
               className="mt-2 h-auto min-h-11 w-full whitespace-normal"
+              disabled={blocked}
               onClick={() => goTo('checkout')}
             >
-              {combos.length ? 'Tiếp tục' : 'Tiếp tục không chọn bắp nước'}{' '}
+              {combos.length || blocked ? 'Tiếp tục' : 'Tiếp tục không chọn bắp nước'}{' '}
               <ArrowRight aria-hidden="true" />
             </Button>
           )}

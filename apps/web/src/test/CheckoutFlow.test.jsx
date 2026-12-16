@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { BookingProvider, useBooking } from '@/contexts/BookingContext';
@@ -10,6 +10,9 @@ const customer = { ...guest, fullName: 'Trần Bình', id: 'member', role: 'cust
 const option = { id: 'solo', name: 'Solo', isActive: true, price: 65000 };
 
 function Fixture({
+  holdId = 'hold',
+  comboOptions = [option],
+  startAtSeats,
   onConfirm,
   member,
   seats = [{ id: 'd4', label: 'D4', type: 'normal' }],
@@ -21,7 +24,7 @@ function Fixture({
     if (member) setSession(customer, 'demo');
     dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId: 'show' } });
     for (const seat of seats) dispatch({ type: 'TOGGLE_SEAT', payload: seat });
-    dispatch({ type: 'SET_STEP', payload: 'combos' });
+    if (!startAtSeats) dispatch({ type: 'SET_STEP', payload: 'combos' });
   }
   return (
     <>
@@ -29,8 +32,8 @@ function Fixture({
       <CheckoutPage
         showtime={{ id: 'show', startsAt: '2026-12-17T13:00:00Z' }}
         pricing={pricing}
-        holdId="hold"
-        comboOptions={[option]}
+        holdId={holdId}
+        comboOptions={comboOptions}
         onConfirm={onConfirm}
       />
     </>
@@ -198,4 +201,173 @@ it('blocks checkout when the format surcharge is a string', async () => {
   await user.click(button('Bắt đầu'));
   expect(screen.getByText('Chưa có giá vé cho suất chiếu này.')).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Tiếp tục/ })).not.toBeInTheDocument();
+});
+
+it('opens snacks from the default seats step after seat selection', async () => {
+  const user = userEvent.setup();
+  render(
+    <AuthProvider skipInitialRefresh>
+      <BookingProvider>
+        <Fixture startAtSeats />
+      </BookingProvider>
+    </AuthProvider>,
+  );
+  await user.click(button('Bắt đầu'));
+  expect(button('Tăng số lượng Solo')).toBeEnabled();
+  await user.click(button(/^Tiếp tục/));
+  expect(input(/Email/)).toBeVisible();
+});
+
+it('keeps selections across pages but requires removal of explicitly inactive snacks', async () => {
+  const user = userEvent.setup();
+  const onConfirm = vi.fn();
+  const tea = { id: 'tea', name: 'Trà', price: 20000, isActive: true };
+  const view = (options) => (
+    <AuthProvider skipInitialRefresh>
+      <BookingProvider>
+        <Fixture member onConfirm={onConfirm} comboOptions={options} />
+      </BookingProvider>
+    </AuthProvider>
+  );
+  const { rerender } = render(view([option, tea]));
+  const click = (name) => user.click(button(name));
+  await click('Bắt đầu');
+  await click('Tăng số lượng Solo');
+  await click('Tăng số lượng Trà');
+  await click('Tiếp tục');
+  await click('Xem lại đơn vé');
+  rerender(view([tea]));
+  expect(screen.getByText('160.000 ₫')).toBeVisible();
+  expect(button('Thanh toán')).toBeEnabled();
+  rerender(view([{ ...option, isActive: false }, tea]));
+  expect(screen.queryByRole('button', { name: 'Thanh toán' })).not.toBeInTheDocument();
+  expect(button('Tiếp tục')).toBeDisabled();
+  expect(screen.getByText('95.000 ₫')).toBeVisible();
+  expect(onConfirm).not.toHaveBeenCalled();
+  await click('Gỡ món Solo');
+  await click('Tiếp tục');
+  await click('Xem lại đơn vé');
+  await click('Thanh toán');
+  expect(onConfirm).toHaveBeenCalledWith({
+    holdId: 'hold',
+    combos: [{ comboId: 'tea', quantity: 1 }],
+    expectedTotalAmount: 95000,
+  });
+});
+
+it('handles unavailable combo IDs from Booking even with stale options and preserves guest contact', async () => {
+  const { click, fill, onConfirm } = await setup({
+    withCombo: true,
+    onConfirm: vi.fn().mockRejectedValueOnce({
+      status: 409,
+      code: 'COMBO_UNAVAILABLE',
+      message: 'Solo đã hết.',
+      details: { comboIds: ['solo'] },
+    }),
+  });
+  await fill();
+  await click('Xem lại đơn vé');
+  await click('Thanh toán');
+  expect(await screen.findByText('Solo đã hết.')).toBeVisible();
+  await click('Gỡ món Solo');
+  expect(screen.queryByRole('button', { name: 'Tăng số lượng Solo' })).not.toBeInTheDocument();
+  await click(/^Tiếp tục/);
+  expect(input(/Email/)).toHaveValue(guest.email);
+  await click('Xem lại đơn vé');
+  await click('Thanh toán');
+  expect(onConfirm).toHaveBeenLastCalledWith({
+    holdId: 'hold',
+    guest,
+    combos: [],
+    expectedTotalAmount: 75000,
+  });
+});
+
+it('shows known conflicts and falls back safely for an empty rejection', async () => {
+  const { click } = await setup({
+    member: true,
+    onConfirm: vi
+      .fn()
+      .mockRejectedValueOnce({
+        status: 409,
+        code: 'PRICE_CHANGED',
+        message: 'Giá vé vừa thay đổi.',
+      })
+      .mockRejectedValueOnce({ status: 409, code: 'HOLD_EXPIRED' })
+      .mockRejectedValueOnce(null),
+  });
+  await click('Xem lại đơn vé');
+  await click('Thanh toán');
+  expect(await screen.findByText('Giá vé vừa thay đổi.')).toBeVisible();
+  await click('Thanh toán');
+  expect(await screen.findByText(/Đã hết thời gian giữ ghế/)).toBeVisible();
+  await click('Thanh toán');
+  expect(await screen.findByText(/Chưa thể xác nhận/)).toBeVisible();
+});
+
+it('blocks synchronous re-entry before the pending button renders', async () => {
+  const onConfirm = vi.fn().mockImplementationOnce(() => button('Thanh toán').click());
+  const { click } = await setup({ member: true, onConfirm });
+  await click('Xem lại đơn vé');
+  await click('Thanh toán');
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('isolates combo rejections by hold, including late responses, without losing guest input', async () => {
+  const user = userEvent.setup();
+  const sold = {
+    status: 409,
+    code: 'COMBO_UNAVAILABLE',
+    message: 'Solo đã hết.',
+    details: { comboIds: ['solo'] },
+  };
+  let rejectPrevious;
+  const onConfirm = vi
+    .fn()
+    .mockRejectedValueOnce(sold)
+    .mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectPrevious = reject;
+        }),
+    );
+  const view = (holdId) => (
+    <AuthProvider skipInitialRefresh>
+      <BookingProvider>
+        <Fixture holdId={holdId} onConfirm={onConfirm} />
+      </BookingProvider>
+    </AuthProvider>
+  );
+  const { rerender } = render(view('first'));
+  const click = (name) => user.click(button(name));
+  await click('Bắt đầu');
+  await click('Tăng số lượng Solo');
+  await click('Tiếp tục');
+  await user.type(input(/Họ và tên/), guest.fullName);
+  rerender(view('second'));
+  expect(input(/Họ và tên/)).toHaveValue(guest.fullName);
+  await user.type(input(/Email/), guest.email);
+  await user.type(input(/Số điện thoại/), guest.phone);
+  await click('Xem lại đơn vé');
+  await click('Thanh toán');
+  expect(await screen.findByText(sold.message)).toBeVisible();
+  expect(button('Gỡ món Solo')).toBeVisible();
+  rerender(view('third'));
+  expect(screen.queryByText(sold.message)).not.toBeInTheDocument();
+  expect(screen.getByText('140.000 ₫')).toBeVisible();
+  await click('Thanh toán');
+  expect(button(/Đang xử lý/)).toBeDisabled();
+  rerender(view('fourth'));
+  expect(button('Thanh toán')).toBeEnabled();
+  await act(async () => {
+    rejectPrevious(sold);
+  });
+  expect(screen.queryByText(sold.message)).not.toBeInTheDocument();
+  await click('Thanh toán');
+  expect(onConfirm).toHaveBeenLastCalledWith({
+    holdId: 'fourth',
+    guest,
+    combos: [{ comboId: 'solo', quantity: 1 }],
+    expectedTotalAmount: 140000,
+  });
 });

@@ -77,19 +77,46 @@ function ComboItem({ combo, quantity, onChange }) {
   );
 }
 
-export function ComboSelection({ options }) {
+export function ComboSelection({ options, unavailable = [], onRemove }) {
   const { state, dispatch } = useBooking();
   const available = options.filter((item) => item.isActive);
   return (
     <Card className="gap-4 p-4 sm:p-6">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">Bắp nước</h2>
-        <p className="mt-1 text-muted-foreground">
-          {available.length
-            ? 'Bạn có thể bỏ qua bước này.'
-            : 'Hiện chưa có bắp nước đang bán. Bạn có thể tiếp tục.'}
-        </p>
+        {unavailable.length ? (
+          <p role="alert" className="mt-1 text-destructive">
+            Vui lòng gỡ món ngừng bán để tiếp tục. Tạm tính đã trừ các món này.
+          </p>
+        ) : (
+          <p className="mt-1 text-muted-foreground">
+            {available.length
+              ? 'Bạn có thể bỏ qua bước này.'
+              : 'Hiện chưa có bắp nước đang bán. Bạn có thể tiếp tục.'}
+          </p>
+        )}
       </div>
+      {unavailable.map(({ id, name, quantity }) => (
+        <div
+          key={id}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/50 p-4"
+        >
+          <div className="wrap-anywhere">
+            <h3 className="text-base font-bold">
+              {quantity} × {name}
+            </h3>
+            <p className="text-destructive">Ngừng bán</p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={'Gỡ món ' + name}
+            onClick={() => onRemove(id)}
+          >
+            Gỡ món
+          </Button>
+        </div>
+      ))}
       {available.length > 0 && (
         <ul className="space-y-3" aria-label="Danh sách bắp nước">
           {available.map((combo) => (
