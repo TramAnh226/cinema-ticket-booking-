@@ -75,6 +75,16 @@ export function buildOpenApiDocument() {
     }),
   );
 
+  const GuestSessionResponse = registry.register(
+    'GuestSessionResponse',
+    z.object({
+      data: z.object({
+        guestToken: z.string(),
+        expiresAt: z.string(),
+      }),
+    }),
+  );
+
   registry.registerPath({
     method: 'get',
     path: '/health',
@@ -228,6 +238,22 @@ export function buildOpenApiDocument() {
         },
       },
       401: { description: 'Access token không hợp lệ hoặc hết hạn' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/guest-sessions',
+    operationId: 'createGuestSession',
+    tags: ['Guest'],
+    summary: 'Cấp Guest token (hạn 30 phút) để khách vãng lai giữ ghế',
+    security: [],
+    responses: {
+      201: {
+        description: 'Tạo phiên khách vãng lai thành công (Cache-Control: no-store)',
+        content: { 'application/json': { schema: GuestSessionResponse } },
+      },
+      429: { description: 'Vượt quá giới hạn yêu cầu theo IP' },
     },
   });
 

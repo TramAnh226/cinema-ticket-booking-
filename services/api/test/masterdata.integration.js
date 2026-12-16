@@ -108,7 +108,7 @@ test('requires authentication (401) and admin role (403) for all cinema and scre
   }
 });
 
-test('POST /cinemas creates cinema with 201 + Location, enforces unique slug (409) and strict validation (400)', async () => {
+test('POST /cinemas creates cinema with 201 + Location, enforces unique slug (409) and strict validation (422)', async () => {
   const payload = {
     name: 'CineVN Quận 1',
     slug: 'cinevn-quan-1',
@@ -137,7 +137,7 @@ test('POST /cinemas creates cinema with 201 + Location, enforces unique slug (40
   ];
   for (const invalid of invalidCases) {
     const res = await authRequest('post', '/api/v1/cinemas', adminToken).send(invalid);
-    assert.equal(res.status, 400);
+    assert.equal(res.status, 422);
     assert.equal(res.body.error.code, 'VALIDATION_ERROR');
   }
 });
@@ -177,7 +177,7 @@ test('GET /cinemas and GET /cinemas/:id support pagination, city/isActive filter
   assert.equal(unknownQuery.body.error.code, 'VALIDATION_ERROR');
 });
 
-test('PATCH and DELETE /cinemas/:id handle partial updates, empty body (400), 404, 409 RESTRICT and 204', async () => {
+test('PATCH and DELETE /cinemas/:id handle partial updates, empty body (422), 404, 409 RESTRICT and 204', async () => {
   const [c1, c2] = await db('cinemas')
     .insert([
       { name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM', is_active: true },
@@ -186,7 +186,7 @@ test('PATCH and DELETE /cinemas/:id handle partial updates, empty body (400), 40
     .returning('*');
 
   const emptyPatch = await authRequest('patch', `/api/v1/cinemas/${c1.id}`, adminToken).send({});
-  assert.equal(emptyPatch.status, 400);
+  assert.equal(emptyPatch.status, 422);
 
   const dupSlug = await authRequest('patch', `/api/v1/cinemas/${c1.id}`, adminToken).send({
     slug: c2.slug,
@@ -285,10 +285,10 @@ test('GET /screens, PATCH /screens/:id and DELETE /screens/:id (cascading seats)
   const rejectCinemaChange = await authRequest('patch', `/api/v1/screens/${s1.id}`, adminToken).send({
     cinemaId: randomUUID(),
   });
-  assert.equal(rejectCinemaChange.status, 400);
+  assert.equal(rejectCinemaChange.status, 422);
 
   const emptyPatch = await authRequest('patch', `/api/v1/screens/${s1.id}`, adminToken).send({});
-  assert.equal(emptyPatch.status, 400);
+  assert.equal(emptyPatch.status, 422);
 
   const dupName = await authRequest('patch', `/api/v1/screens/${s1.id}`, adminToken).send({
     name: 'Screen A',
@@ -360,7 +360,7 @@ test('POST /screens/:id/seats batch creates seats (201) with clean DTO and persi
   assert.equal(dbCount, 5);
 });
 
-test('POST /screens/:id/seats returns 404 SCREEN_NOT_FOUND and 400 VALIDATION_ERROR on invalid inputs', async () => {
+test('POST /screens/:id/seats returns 404 SCREEN_NOT_FOUND and 400/422 VALIDATION_ERROR on invalid inputs', async () => {
   const [cinema] = await db('cinemas')
     .insert({ name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM' })
     .returning('*');
@@ -391,7 +391,7 @@ test('POST /screens/:id/seats returns 404 SCREEN_NOT_FOUND and 400 VALIDATION_ER
   ];
   for (const body of invalidBodies) {
     const res = await authRequest('post', `/api/v1/screens/${screen.id}/seats`, adminToken).send(body);
-    assert.equal(res.status, 400);
+    assert.equal(res.status, 422);
     assert.equal(res.body.error.code, 'VALIDATION_ERROR');
   }
 });
@@ -454,7 +454,7 @@ test('GET /screens/:id/seats returns ordered seats publicly without leaking othe
   assert.equal((await request(app).get('/api/v1/screens/not-a-uuid/seats')).status, 400);
 });
 
-test('PATCH /seats/:id updates seatType/isActive, validates input (400) and handles 404 SEAT_NOT_FOUND', async () => {
+test('PATCH /seats/:id updates seatType/isActive, validates input (422) and handles 404 SEAT_NOT_FOUND', async () => {
   const [cinema] = await db('cinemas')
     .insert({ name: 'Rạp 1', slug: 'rap-1', address: 'A', city: 'HCM' })
     .returning('*');
@@ -481,7 +481,7 @@ test('PATCH /seats/:id updates seatType/isActive, validates input (400) and hand
   for (const invalid of [{}, { rowLabel: 'B' }, { seatType: 'invalid' }]) {
     assert.equal(
       (await authRequest('patch', `/api/v1/seats/${seat.id}`, adminToken).send(invalid)).status,
-      400,
+      422,
     );
   }
 
