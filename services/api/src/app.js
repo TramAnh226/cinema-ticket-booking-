@@ -1,4 +1,3 @@
-
 import './openapi/extendZod.js';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';

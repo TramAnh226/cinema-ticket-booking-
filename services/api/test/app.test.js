@@ -129,6 +129,28 @@ describe('@cinema/api base app', () => {
       loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '1' }).TRUST_PROXY,
     ).toBe(1);
 
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'loopback' }).TRUST_PROXY,
+    ).toBe('loopback');
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'loopback, 10.0.0.0/8' }).TRUST_PROXY,
+    ).toBe('loopback, 10.0.0.0/8');
+
+    expect(
+      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '::1' }).TRUST_PROXY,
+    ).toBe('::1');
+
     expect(loadEnv({ NODE_ENV: 'test' }).TRUST_PROXY).toBe(false);
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '-1' })).toThrow();
+      expect(() => loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'invalid-proxy' })).toThrow();
+      expect(() => loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '10.0.0.1/99' })).toThrow();
+      expect(() => loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '999.999.999.999' })).toThrow();
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });

@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -15,30 +16,61 @@ const DEV_DEFAULTS = Object.freeze({
   PAYMENT_WEBHOOK_SECRET: 'dev_webhook_hmac_secret_at_least_32_chars_long_xyz',
 });
 
+const TRUST_PROXY_PRESETS = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+function isValidTrustProxyToken(token) {
+  if (!token) return false;
+  if (TRUST_PROXY_PRESETS.has(token)) return true;
+
+  const slashIdx = token.indexOf('/');
+  if (slashIdx === -1) {
+    return net.isIP(token) !== 0;
+  }
+
+  const ip = token.slice(0, slashIdx);
+  const prefixRaw = token.slice(slashIdx + 1);
+  if (!/^\d+$/.test(prefixRaw)) return false;
+
+  const prefix = Number(prefixRaw);
+  const ipVersion = net.isIP(ip);
+  if (ipVersion === 4) return prefix >= 0 && prefix <= 32;
+  if (ipVersion === 6) return prefix >= 0 && prefix <= 128;
+  return false;
+}
+
+function isValidTrustProxyString(value) {
+  const tokens = value.split(',').map((part) => part.trim().toLowerCase());
+  return tokens.length > 0 && tokens.every(isValidTrustProxyToken);
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
   GLOBAL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
-  TRUST_PROXY: z.preprocess(
-    (value) => {
-      if (value === undefined || value === '') return false;
-      if (typeof value === 'boolean' || typeof value === 'number') return value;
+  TRUST_PROXY: z
+    .preprocess(
+      (value) => {
+        if (value === undefined || value === '') return false;
+        if (typeof value === 'boolean' || typeof value === 'number') return value;
 
-      const normalized = String(value).trim().toLowerCase();
+        const normalized = String(value).trim().toLowerCase();
+        if (normalized === 'true') return true;
+        if (normalized === 'false') return false;
+        if (/^\d+$/.test(normalized)) return Number(normalized);
 
-      if (normalized === 'true') return true;
-      if (normalized === 'false') return false;
-      if (/^\d+$/.test(normalized)) return Number(normalized);
-
-      return normalized;
-    },
-  z.union([
-    z.boolean(),
-    z.number().int().nonnegative(),
-    z.string().min(1),
-  ]),
-).default(false),
+        return normalized;
+      },
+      z.union([
+        z.boolean(),
+        z.number().int().nonnegative(),
+        z.string().refine(isValidTrustProxyString, {
+          message:
+            'TRUST_PROXY phải là boolean, số nguyên >= 0, hoặc danh sách loopback/linklocal/uniquelocal/IP/CIDR hợp lệ',
+        }),
+      ]),
+    )
+    .default(false),
   CORE_DATABASE_URL: z.string().min(1),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   PUBLIC_API_URL: z.string().default('http://localhost:4000'),
