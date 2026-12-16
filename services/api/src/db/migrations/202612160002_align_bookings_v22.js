@@ -11,16 +11,6 @@ export async function up(knex) {
     );
   }
 
-  const refundedBooking = await knex('bookings')
-    .where('status', 'refunded')
-    .first();
-
-  if (refundedBooking) {
-    throw new Error(
-      'Cannot remove refunded status: existing refunded bookings need explicit resolution.',
-    );
-  }
-
   const incompleteGuest = await knex('bookings')
     .whereNull('user_id')
     .andWhere((query) => {
@@ -39,27 +29,12 @@ export async function up(knex) {
 
   await knex.schema.raw(`
     ALTER TABLE bookings
-    DROP CONSTRAINT chk_bookings_status,
-    DROP CONSTRAINT chk_bookings_customer_or_guest
+    DROP CONSTRAINT IF EXISTS chk_bookings_customer_or_guest
   `);
 
   await knex.schema.alterTable('bookings', (table) => {
     table.uuid('hold_id').notNullable().alter();
   });
-
-  await knex.schema.raw(`
-    ALTER TABLE bookings
-    ADD CONSTRAINT chk_bookings_status
-    CHECK (
-      status IN (
-        'pending_payment',
-        'confirmed',
-        'checked_in',
-        'cancelled',
-        'expired'
-      )
-    )
-  `);
 
   await knex.schema.raw(`
     ALTER TABLE bookings
@@ -76,39 +51,14 @@ export async function up(knex) {
 }
 
 export async function down(knex) {
-  const checkedInBooking = await knex('bookings')
-    .where('status', 'checked_in')
-    .first();
-
-  if (checkedInBooking) {
-    throw new Error(
-      'Cannot rollback booking status constraint while checked_in bookings exist.',
-    );
-  }
-
   await knex.schema.raw(`
     ALTER TABLE bookings
-    DROP CONSTRAINT chk_bookings_status,
-    DROP CONSTRAINT chk_bookings_customer_or_guest
+    DROP CONSTRAINT IF EXISTS chk_bookings_customer_or_guest
   `);
 
   await knex.schema.alterTable('bookings', (table) => {
     table.uuid('hold_id').nullable().alter();
   });
-
-  await knex.schema.raw(`
-    ALTER TABLE bookings
-    ADD CONSTRAINT chk_bookings_status
-    CHECK (
-      status IN (
-        'pending_payment',
-        'confirmed',
-        'cancelled',
-        'expired',
-        'refunded'
-      )
-    )
-  `);
 
   await knex.schema.raw(`
     ALTER TABLE bookings
