@@ -1,10 +1,16 @@
 import { z } from 'zod';
 import {
   bookingCreatedDataSchema,
+  bookingDetailDataSchema,
+  bookingHistoryItemSchema,
   bookingIdParamsSchema,
+  bookingLookupRequestSchema,
   bookingPaymentSessionDataSchema,
+  cancelBookingRequestSchema,
+  catalogPaginationSchema,
   createBookingPaymentSessionSchema,
   createBookingSchema,
+  myBookingsQuerySchema,
 } from '@cinema/shared';
 
 export function registerBookingPaths(registry) {
@@ -12,6 +18,12 @@ export function registerBookingPaths(registry) {
   const BookingPaymentSessionData = registry.register(
     'BookingPaymentSessionData',
     bookingPaymentSessionDataSchema,
+  );
+  const BookingDetailData = registry.register('BookingDetailData', bookingDetailDataSchema);
+  const BookingHistoryItem = registry.register('BookingHistoryItem', bookingHistoryItemSchema);
+  const BookingHistoryPagination = registry.register(
+    'BookingHistoryPagination',
+    catalogPaginationSchema,
   );
 
   registry.registerPath({
@@ -100,6 +112,115 @@ export function registerBookingPaths(registry) {
       409: { description: 'Đơn đã hết hạn (BOOKING_EXPIRED) hoặc không còn chờ thanh toán' },
       422: { description: 'Body không hợp lệ' },
       502: { description: 'Không kết nối được Payment Service' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/bookings/lookup',
+    operationId: 'lookupBooking',
+    tags: ['Bookings'],
+    summary: 'Tra cứu vé theo mã đặt chỗ (Customer JWT hoặc Guest email/SĐT, che PII khi Guest)',
+    security: [],
+    request: {
+      body: {
+        required: true,
+        content: {
+          'application/json': { schema: bookingLookupRequestSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Tra cứu thành công (Cache-Control: no-store)',
+        content: {
+          'application/json': { schema: z.object({ data: BookingDetailData }) },
+        },
+      },
+      404: { description: 'Không tìm thấy đơn hoặc sai thông tin xác thực' },
+      422: { description: 'Mã đặt chỗ hoặc thông tin liên hệ không hợp lệ' },
+      429: { description: 'Vượt giới hạn tra cứu' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/bookings/me',
+    operationId: 'listMyBookings',
+    tags: ['Bookings'],
+    summary: 'Lịch sử đặt vé của Customer đang đăng nhập',
+    security: [{ bearerAuth: [] }],
+    request: { query: myBookingsQuerySchema },
+    responses: {
+      200: {
+        description: 'Danh sách đơn đặt vé có phân trang',
+        content: {
+          'application/json': {
+            schema: z.object({
+              data: z.array(BookingHistoryItem),
+              pagination: BookingHistoryPagination,
+            }),
+          },
+        },
+      },
+      400: { description: 'Tham số phân trang/trạng thái không hợp lệ' },
+      401: { description: 'Chưa xác thực' },
+      403: { description: 'Chỉ Customer được xem lịch sử đặt vé cá nhân' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/bookings/{id}',
+    operationId: 'getMyBookingById',
+    tags: ['Bookings'],
+    summary: 'Chi tiết đơn đặt vé và vé điện tử QR của Customer chủ đơn',
+    security: [{ bearerAuth: [] }],
+    request: { params: bookingIdParamsSchema },
+    responses: {
+      200: {
+        description: 'Chi tiết đơn đặt vé',
+        content: {
+          'application/json': { schema: z.object({ data: BookingDetailData }) },
+        },
+      },
+      400: { description: 'ID không hợp lệ' },
+      401: { description: 'Chưa xác thực' },
+      403: { description: 'Không có quyền' },
+      404: { description: 'Không tìm thấy đơn đặt vé' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/bookings/{id}/cancel',
+    operationId: 'cancelBooking',
+    tags: ['Bookings'],
+    summary: 'Hủy đơn đặt vé theo chính sách (trước giờ chiếu tối thiểu 2 giờ)',
+    security: [],
+    request: {
+      params: bookingIdParamsSchema,
+      body: {
+        required: false,
+        content: {
+          'application/json': { schema: cancelBookingRequestSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Hủy vé thành công và nhả ghế',
+        content: {
+          'application/json': { schema: z.object({ data: BookingDetailData }) },
+        },
+      },
+      400: { description: 'ID đơn đặt vé không hợp lệ' },
+      404: { description: 'Không tìm thấy đơn hoặc sai thông tin chủ đơn' },
+      409: {
+        description:
+          'Không thể hủy (BOOKING_ALREADY_CANCELLED, BOOKING_NOT_CANCELLABLE, CANCEL_WINDOW_CLOSED)',
+      },
+      422: { description: 'Thiếu hoặc sai định dạng dữ liệu đầu vào' },
     },
   });
 }

@@ -19,9 +19,11 @@ export function createV1Router(options = {}) {
     createBookingRouter({
       bookingModel: options.bookingModel,
       paymentClient: options.paymentClient,
+      notificationClient: options.notificationClient,
       authenticateOrGuest: options.authenticateOrGuest,
       optionalCustomerActor: options.optionalCustomerActor,
       idempotencyStore: options.idempotencyStore,
+      lookupRateLimitMax: options.lookupRateLimitMax,
     }),
   );
   router.use(

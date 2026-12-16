@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import rateLimit from 'express-rate-limit';
 import { jwtVerify } from 'jose';
 import { ROLES } from '@cinema/shared';
 import { env } from '../config/env.js';
@@ -389,4 +390,30 @@ export function createIdempotencyMiddleware({ operation, store = createInMemoryI
 
     return next();
   };
+}
+
+/**
+ * Giới hạn tần suất riêng cho endpoint tra cứu vé (theo IP + bookingCode).
+ */
+export function createLookupRateLimiter({ max } = {}) {
+  const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : 15);
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: resolvedMax,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator(req) {
+      const code =
+        typeof req.body?.bookingCode === 'string'
+          ? req.body.bookingCode.trim().toUpperCase()
+          : '';
+      return `${req.ip || 'unknown'}:${code}`;
+    },
+    message: {
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Quá nhiều lần tra cứu, vui lòng thử lại sau 1 phút',
+      },
+    },
+  });
 }

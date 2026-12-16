@@ -1,6 +1,6 @@
 import { AppError } from '../../middlewares/errorHandler.js';
 
-export function createBookingController({ bookingModel, paymentClient }) {
+export function createBookingController({ bookingModel, paymentClient, notificationClient }) {
   return {
     async createBooking(req, res) {
       try {
@@ -44,6 +44,50 @@ export function createBookingController({ bookingModel, paymentClient }) {
 
       res.set('Cache-Control', 'no-store');
       res.status(result.created ? 201 : 200).json({ data: result.data });
+    },
+
+    async lookupBooking(req, res) {
+      const data = await bookingModel.lookupBooking({
+        actor: req.actor,
+        bookingCode: req.validatedBody.bookingCode,
+        contact: req.validatedBody.contact,
+      });
+
+      res.set('Cache-Control', 'no-store');
+      res.json({ data });
+    },
+
+    async cancelBooking(req, res) {
+      const data = await bookingModel.cancelBooking({
+        bookingId: req.validatedParams.id,
+        actor: req.actor,
+        contact: req.validatedBody?.contact,
+        notificationClient,
+        requestId: req.id,
+      });
+
+      res.set('Cache-Control', 'no-store');
+      res.json({ data });
+    },
+
+    async listMyBookings(req, res) {
+      const result = await bookingModel.listCustomerBookings({
+        userId: req.user.id,
+        ...req.validatedQuery,
+      });
+
+      res.set('Cache-Control', 'no-store');
+      res.json(result);
+    },
+
+    async getMyBooking(req, res) {
+      const data = await bookingModel.getCustomerBookingById({
+        bookingId: req.validatedParams.id,
+        userId: req.user.id,
+      });
+
+      res.set('Cache-Control', 'no-store');
+      res.json({ data });
     },
   };
 }

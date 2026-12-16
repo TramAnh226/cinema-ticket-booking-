@@ -21,8 +21,6 @@ export function createPaymentClient({
       bookingId,
       bookingCode,
       amount,
-      description,
-      expiresAt,
       idempotencyKey,
       requestId,
     }) {
@@ -31,45 +29,56 @@ export function createPaymentClient({
       )}`;
 
       try {
-        const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/api/v1/payments/sessions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKey,
-            ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-            ...(requestId ? { 'x-request-id': requestId } : {}),
+        const response = await fetchImpl(
+          `${baseUrl.replace(/\/$/, '')}/api/v1/payments/sessions`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': apiKey,
+              ...(idempotencyKey
+                ? { 'Idempotency-Key': idempotencyKey }
+                : {}),
+              ...(requestId ? { 'x-request-id': requestId } : {}),
+            },
+            body: JSON.stringify({
+              bookingRef: bookingId,
+              bookingCode,
+              amount,
+              currency: 'VND',
+              returnUrl,
+            }),
+            signal: AbortSignal.timeout(5000),
           },
-          body: JSON.stringify({
-            bookingRef: bookingId,
-            amount,
-            currency: 'VND',
-            description: description || `Thanh toán đơn đặt vé ${bookingCode}`,
-            expiresAt: expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt,
-            returnUrl,
-            ...(idempotencyKey ? { idempotencyKey } : {}),
-          }),
-          signal: AbortSignal.timeout(5000),
-        });
+        );
 
         const payload = await response.json().catch(() => null);
-        if (!response.ok || !payload?.paymentUrl) {
+
+        if (
+          !response.ok ||
+          !payload?.sessionId ||
+          !payload?.paymentUrl ||
+          !payload?.expiresAt
+        ) {
           logger.error(
             { requestId, bookingId, status: response.status },
             'Payment Service trả về lỗi khi tạo phiên thanh toán',
           );
+
           return null;
         }
 
         return {
-          sessionId: payload.sessionId ?? null,
+          sessionId: payload.sessionId,
           paymentUrl: payload.paymentUrl,
-          expiresAt: payload.expiresAt ?? null,
+          expiresAt: payload.expiresAt,
         };
       } catch (err) {
         logger.error(
           { requestId, bookingId, err: err?.message },
           'Không kết nối được Payment Service để tạo phiên thanh toán',
         );
+
         return null;
       }
     },
