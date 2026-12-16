@@ -285,6 +285,71 @@ test('POST /bookings creates customer booking from hold, calculates E3 pricing, 
   assert.equal(reuseConsumed.body.error.code, 'HOLD_NOT_FOUND');
 });
 
+test('POST /bookings/lookup returns guest booking with masked PII and no-store', async () => {
+  const guestRawToken = 'guest-lookup-secret-token';
+  const guestHash = hashOpaqueToken(guestRawToken);
+
+  guestTokens.set(guestHash, {
+    id: 'gs-lookup-1',
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+  });
+
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      guest_token_hash: guestHash,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes = await request(app)
+    .post('/api/v1/bookings')
+    .set('X-Guest-Token', guestRawToken)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      holdId: hold.id,
+      guest: {
+        fullName: 'Khách Demo',
+        email: 'guest@example.com',
+        phone: '0909876543',
+      },
+      combos: [],
+      expectedTotalAmount: 80000,
+    });
+
+  assert.equal(createRes.status, 201);
+
+  const lookupRes = await request(app)
+    .post('/api/v1/bookings/lookup')
+    .send({
+      bookingCode: createRes.body.data.bookingCode,
+      contact: 'guest@example.com',
+    });
+
+  assert.equal(lookupRes.status, 200);
+  assert.equal(lookupRes.headers['cache-control'], 'no-store');
+  assert.equal(lookupRes.body.data.customer.fullName, 'Kh*** D***');
+  assert.equal(lookupRes.body.data.customer.email, 'gu***@example.com');
+  assert.equal(lookupRes.body.data.customer.phone, '090***6543');
+
+  const wrongContactRes = await request(app)
+    .post('/api/v1/bookings/lookup')
+    .send({
+      bookingCode: createRes.body.data.bookingCode,
+      contact: 'wrong@example.com',
+    });
+
+  assert.equal(wrongContactRes.status, 404);
+  assert.equal(wrongContactRes.body.error.code, 'BOOKING_NOT_FOUND');
+});
+
 test('expirePendingBookings marks expired pending_payment bookings and releases booking_seats.active', async () => {
   const guestRawToken = 'guest-secret-token';
   const guestHash = hashOpaqueToken(guestRawToken);
