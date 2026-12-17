@@ -205,6 +205,25 @@ describe('@cinema/api base app', () => {
 
     const posterRes = await request(testApp).put('/api/v1/movies/123/poster').send(largePayload);
     expect(posterRes.status).toBe(200);
+
+    // Webhook route (with or without trailing slash) must skip defaultJsonBody so express.raw can verify HMAC
+    const webhookApp = express();
+    webhookApp.use(defaultJsonBody());
+    webhookApp.post(
+      '/api/v1/webhooks/payment',
+      express.raw({ type: 'application/json' }),
+      (req, res) => res.json({ isBuffer: Buffer.isBuffer(req.body) }),
+    );
+    const wh1 = await request(webhookApp)
+      .post('/api/v1/webhooks/payment')
+      .set('Content-Type', 'application/json')
+      .send('{"ok":true}');
+    const wh2 = await request(webhookApp)
+      .post('/api/v1/webhooks/payment/')
+      .set('Content-Type', 'application/json')
+      .send('{"ok":true}');
+    expect(wh1.body.isBuffer).toBe(true);
+    expect(wh2.body.isBuffer).toBe(true);
   });
 
   it('configures Express trust proxy from environment', () => {

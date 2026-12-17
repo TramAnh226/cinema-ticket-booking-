@@ -54,6 +54,15 @@ async function parseErrorResponse(response, preParsedData = undefined) {
   err.status = response.status;
   err.code = data?.error?.code;
   err.details = data?.error?.details;
+  const requestId = data?.error?.requestId || response.headers?.get?.('x-request-id');
+  if (requestId) {
+    err.requestId = requestId;
+  }
+  const retryAfterHeader = response.headers?.get?.('retry-after');
+  if (retryAfterHeader !== null && retryAfterHeader !== undefined && retryAfterHeader !== '') {
+    const parsedRetryAfter = Number(retryAfterHeader);
+    err.retryAfter = Number.isFinite(parsedRetryAfter) ? parsedRetryAfter : retryAfterHeader;
+  }
   return err;
 }
 
