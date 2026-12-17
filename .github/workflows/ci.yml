@@ -90,6 +90,12 @@ jobs:
           NODE_ENV: test
           GUEST_IDEMPOTENCY_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
 
+      - name: Run Seat Hold PostgreSQL Integration Tests
+        run: npm run test:seat-hold:db --workspace=@cinema/api
+        env:
+          NODE_ENV: test
+          SEAT_HOLD_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
+
       - name: Build Front-end SPA
         run: npm run build
         env:
