@@ -241,9 +241,15 @@ test('rejects a started showtime even if the status is still on_sale', async () 
 
 test('active hold is private, transfer and retry preserve the seats and deadline', async () => {
   const owner = guest();
+  const orderedIds = seats.slice(0, 3);
+  const record = vi.fn(async (_trx, response) => {
+    expect(response.body.data.seatIds).toEqual(orderedIds);
+  });
   const {
     body: { data },
-  } = await create(owner, first, seats.slice(4));
+  } = await create(owner, first, [seats[2], seats[0], seats[1]], record);
+  expect(record).toHaveBeenCalledOnce();
+  expect(data.seatIds).toEqual(orderedIds);
   const expected = { status: 200, headers: { 'Cache-Control': 'no-store' }, body: { data } };
   expect(await service.getActiveHold(owner)).toEqual(expected);
   expect((await service.getActiveHold(customer)).body.data).toBeNull();
