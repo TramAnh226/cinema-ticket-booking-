@@ -1104,6 +1104,123 @@
           "totalPages"
         ]
       },
+      "PricingRuleItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "2D",
+              "3D",
+              "IMAX"
+            ]
+          },
+          "dayType": {
+            "type": "string",
+            "enum": [
+              "weekday",
+              "weekend"
+            ]
+          },
+          "basePrice": {
+            "type": "integer"
+          },
+          "formatSurcharge": {
+            "type": "integer"
+          },
+          "vipMultiplier": {
+            "type": "number"
+          },
+          "coupleMultiplier": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "format",
+          "dayType",
+          "basePrice",
+          "formatSurcharge",
+          "vipMultiplier",
+          "coupleMultiplier"
+        ],
+        "additionalProperties": false
+      },
+      "ComboItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": "integer"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "description",
+          "price",
+          "imageUrl",
+          "isActive"
+        ],
+        "additionalProperties": false
+      },
+      "ComboPagination": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "pageSize": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -5137,6 +5254,696 @@
           },
           "422": {
             "description": "Thiếu hoặc sai định dạng dữ liệu đầu vào"
+          }
+        }
+      }
+    },
+    "/api/v1/pricing-rules": {
+      "get": {
+        "operationId": "listPricingRules",
+        "tags": [
+          "PricingRules"
+        ],
+        "summary": "Danh sách quy tắc giá vé sắp theo định dạng và loại ngày",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PricingRuleItem"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPricingRule",
+        "tags": [
+          "PricingRules"
+        ],
+        "summary": "Tạo quy tắc giá vé — chỉ Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "2D",
+                      "3D",
+                      "IMAX"
+                    ]
+                  },
+                  "dayType": {
+                    "type": "string",
+                    "enum": [
+                      "weekday",
+                      "weekend"
+                    ]
+                  },
+                  "basePrice": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "formatSurcharge": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000,
+                    "default": 0
+                  },
+                  "vipMultiplier": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 99.99,
+                    "default": 1.25
+                  },
+                  "coupleMultiplier": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 99.99,
+                    "default": 2.1
+                  }
+                },
+                "required": [
+                  "format",
+                  "dayType",
+                  "basePrice"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tạo thành công",
+            "headers": {
+              "Location": {
+                "description": "Đường dẫn quy tắc giá vừa tạo",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PricingRuleItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi quy tắc giá"
+          },
+          "409": {
+            "description": "Quy tắc giá cho định dạng và loại ngày này đã tồn tại"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/pricing-rules/{id}": {
+      "patch": {
+        "operationId": "patchPricingRule",
+        "tags": [
+          "PricingRules"
+        ],
+        "summary": "Cập nhật quy tắc giá vé — chỉ Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "basePrice": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "formatSurcharge": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "vipMultiplier": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 99.99
+                  },
+                  "coupleMultiplier": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 99.99
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PricingRuleItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi quy tắc giá"
+          },
+          "404": {
+            "description": "Không tìm thấy quy tắc giá"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deletePricingRule",
+        "tags": [
+          "PricingRules"
+        ],
+        "summary": "Xóa quy tắc giá vé — chỉ Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Xóa thành công"
+          },
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi quy tắc giá"
+          },
+          "404": {
+            "description": "Không tìm thấy quy tắc giá"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/combos": {
+      "get": {
+        "operationId": "listCombos",
+        "tags": [
+          "Combos"
+        ],
+        "summary": "Danh sách combo bắp nước có phân trang và lọc theo trạng thái",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "required": false,
+            "name": "isActive",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ComboItem"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/ComboPagination"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số truy vấn không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCombo",
+        "tags": [
+          "Combos"
+        ],
+        "summary": "Tạo combo bắp nước — chỉ Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 1000
+                  },
+                  "price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "imageUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2048,
+                    "format": "uri"
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "slug",
+                  "price"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tạo thành công",
+            "headers": {
+              "Location": {
+                "description": "Đường dẫn combo vừa tạo",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ComboItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi combo"
+          },
+          "409": {
+            "description": "Slug đã tồn tại"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/combos/{id}": {
+      "get": {
+        "operationId": "getCombo",
+        "tags": [
+          "Combos"
+        ],
+        "summary": "Chi tiết combo theo ID",
+        "security": [],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ComboItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ"
+          },
+          "404": {
+            "description": "Không tìm thấy combo"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchCombo",
+        "tags": [
+          "Combos"
+        ],
+        "summary": "Cập nhật combo bắp nước — chỉ Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "slug": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 1000
+                  },
+                  "price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "imageUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2048,
+                    "format": "uri"
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ComboItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi combo"
+          },
+          "404": {
+            "description": "Không tìm thấy combo"
+          },
+          "409": {
+            "description": "Slug đã tồn tại"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteCombo",
+        "tags": [
+          "Combos"
+        ],
+        "summary": "Xóa combo bắp nước — chỉ Admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Xóa thành công"
+          },
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ"
+          },
+          "403": {
+            "description": "Chỉ Admin được thay đổi combo"
+          },
+          "404": {
+            "description": "Không tìm thấy combo"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL"
           }
         }
       }
