@@ -1,0 +1,509 @@
+import '../src/openapi/extendZod.js';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, test } from 'vitest';
+import createKnex from 'knex';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import {
+  createAuthenticateOrGuest,
+  createInMemoryIdempotencyStore,
+  hashOpaqueToken,
+} from '../src/middlewares/bookingAuth.js';
+import {
+  createBookingModel,
+  markBookingPaymentSessionFailed,
+} from '../src/models/booking.model.js';
+import { createPaymentIdempotencyKey } from '../src/services/payment.client.js';
+import { signAccessToken } from '../src/services/token.service.js';
+
+const connection = process.env.BOOKING_TEST_DATABASE_URL || process.env.CORE_TEST_DATABASE_URL;
+
+if (!connection || !new URL(connection).pathname.endsWith('_test')) {
+  throw new Error(
+    'Set BOOKING_TEST_DATABASE_URL (or CORE_TEST_DATABASE_URL) to a dedicated database ending in _test',
+  );
+}
+
+const schema = `booking_test_${randomUUID().replaceAll('-', '')}`;
+
+const admin = createKnex({
+  client: 'pg',
+  connection,
+  pool: { min: 0, max: 1 },
+});
+
+const db = createKnex({
+  client: 'pg',
+  connection,
+  searchPath: [schema, 'public'],
+  pool: { min: 0, max: 2 },
+  migrations: {
+    directory: fileURLToPath(new URL('../src/db/migrations/', import.meta.url)),
+    schemaName: schema,
+  },
+});
+
+const requiredMigrations = [
+  '202612070001_create_users.js',
+  '202612070002_create_refresh_tokens.js',
+  '202612070003_create_cinema_staff_assignments.js',
+  '202612080001_create_movie_catalog.js',
+  '202612080002_add_movie_search_indexes.js',
+  '202612090001_create_cinemas.js',
+  '202612090002_create_screens.js',
+  '202612090003_create_seats.js',
+  '202612090004_create_pricing_rules.js',
+  '202612090005_create_combos.js',
+  '202612090006_add_cinema_staff_assignments_fk.js',
+  '202612090007_create_showtimes.js',
+  '202612090008_create_seat_holds.js',
+  '202612090009_create_bookings.js',
+  '202612090010_create_booking_seats.js',
+  '202612090011_create_booking_combos.js',
+  '202612090012_create_processed_webhook_events.js',
+  '202612160001_align_hold_booking_schema_v22.js',
+  '202612160002_align_bookings_v22.js',
+  '202612160003_add_booking_payment_and_lifecycle_columns.js',
+];
+
+const bookingModel = createBookingModel(db);
+const guestTokens = new Map();
+const paymentCalls = [];
+const cancelledEmails = [];
+let paymentCounter = 0;
+
+const paymentClient = {
+  async createSession({ bookingId, bookingCode, amount, expiresAt, idempotencyKey }) {
+    paymentCounter += 1;
+    paymentCalls.push({ bookingId, bookingCode, amount, expiresAt, idempotencyKey });
+    return {
+      sessionId: randomUUID(),
+      paymentUrl: `https://payment.example.com/pay/session-${paymentCounter}-${bookingId}-${amount}`,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    };
+  },
+};
+
+const notificationClient = {
+  async sendBookingCancelled(payload) {
+    cancelledEmails.push(payload);
+    return { sent: true, accepted: true, emailLogId: randomUUID() };
+  },
+};
+
+const app = createApp({
+  bookingModel,
+  paymentClient,
+  notificationClient,
+  authenticateOrGuest: createAuthenticateOrGuest({
+    resolveGuestSession: async (hash) => guestTokens.get(hash) ?? null,
+  }),
+  idempotencyStore: createInMemoryIdempotencyStore(),
+});
+
+let customerUser;
+let customerToken;
+let showtime;
+let seats;
+let combo;
+
+beforeAll(async () => {
+  await admin.raw('CREATE SCHEMA ??', [schema]);
+  for (const name of requiredMigrations) {
+    await db.migrate.up({ name });
+  }
+});
+
+afterAll(async () => {
+  await db.destroy();
+  try {
+    await admin.raw('DROP SCHEMA IF EXISTS ?? CASCADE', [schema]);
+  } finally {
+    await admin.destroy();
+  }
+});
+
+beforeEach(async () => {
+  guestTokens.clear();
+  paymentCalls.length = 0;
+  cancelledEmails.length = 0;
+  paymentCounter = 0;
+
+  await db('booking_combos').delete();
+  await db('booking_seats').delete();
+  await db('seat_hold_items').delete();
+  await db('seat_holds').update({ booking_id: null });
+  await db('bookings').delete();
+  await db('seat_holds').delete();
+  await db('showtimes').delete();
+  await db('pricing_rules').delete();
+  await db('combos').delete();
+  await db('seats').delete();
+  await db('screens').delete();
+  await db('cinemas').delete();
+  await db('movies').delete();
+  await db('users').delete();
+
+  [customerUser] = await db('users')
+    .insert({
+      full_name: 'Nguyễn Customer',
+      email: 'customer@example.com',
+      phone: '0901112223',
+      password_hash: 'hash',
+      role: 'customer',
+      is_active: true,
+    })
+    .returning('*');
+
+  customerToken = await signAccessToken({
+    userId: customerUser.id,
+    role: 'customer',
+    cinemaIds: [],
+  });
+
+  const [cinema] = await db('cinemas')
+    .insert({
+      name: 'CineVN Q1',
+      slug: 'cinevn-q1',
+      address: '123 Lê Lợi',
+      city: 'HCM',
+      is_active: true,
+    })
+    .returning('*');
+
+  const [screen] = await db('screens')
+    .insert({
+      cinema_id: cinema.id,
+      name: 'Screen 1',
+      is_active: true,
+    })
+    .returning('*');
+
+  seats = await db('seats')
+    .insert([
+      { screen_id: screen.id, row_label: 'A', col_number: 1, seat_type: 'normal', is_active: true },
+      { screen_id: screen.id, row_label: 'A', col_number: 2, seat_type: 'vip', is_active: true },
+    ])
+    .returning('*');
+
+  const [movie] = await db('movies')
+    .insert({
+      title: 'Phim Test Booking',
+      slug: 'phim-test-booking',
+      duration_minutes: 120,
+      status: 'now_showing',
+      age_rating: 'T13',
+    })
+    .returning('*');
+
+  // 2026-12-24 19:00+07:00 (Thursday = weekday)
+  [showtime] = await db('showtimes')
+    .insert({
+      movie_id: movie.id,
+      screen_id: screen.id,
+      format: '2D',
+      starts_at: '2026-12-24T12:00:00.000Z',
+      ends_at: '2026-12-24T14:00:00.000Z',
+      status: 'on_sale',
+    })
+    .returning('*');
+
+  await db('pricing_rules').insert({
+    format: '2D',
+    day_type: 'weekday',
+    base_price: 80000,
+    format_surcharge: 0,
+    vip_multiplier: 1.25,
+    couple_multiplier: 2.1,
+  });
+
+  [combo] = await db('combos')
+    .insert({
+      name: 'Combo Solo',
+      slug: 'combo-solo',
+      price: 65000,
+      is_active: true,
+    })
+    .returning('*');
+});
+
+test('POST /bookings creates customer booking from hold, calculates E3 pricing, consumes hold, and allows idempotent replay', async () => {
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+
+  await db('seat_hold_items').insert(
+    seats.map((seat) => ({
+      hold_id: hold.id,
+      showtime_id: showtime.id,
+      seat_id: seat.id,
+    })),
+  );
+
+  // normal (80000) + vip (80000 * 1.25 = 100000) + combo (65000 * 2 = 130000) = 310000
+  const idemKey = randomUUID();
+  const res = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', idemKey)
+    .send({
+      holdId: hold.id,
+      combos: [{ comboId: combo.id, quantity: 2 }],
+      expectedTotalAmount: 310000,
+    });
+
+  assert.equal(res.status, 201);
+  assert.equal(res.body.data.seatSubtotal, 180000);
+  assert.equal(res.body.data.comboSubtotal, 130000);
+  assert.equal(res.body.data.totalAmount, 310000);
+  assert.match(res.body.data.bookingCode, /^[A-Z0-9]{10}$/);
+  assert.ok(res.body.data.paymentUrl);
+
+  const updatedHold = await db('seat_holds').where({ id: hold.id }).first();
+  assert.equal(updatedHold.status, 'consumed');
+  assert.equal(updatedHold.booking_id, res.body.data.bookingId);
+  assert.equal((await db('seat_hold_items').where({ hold_id: hold.id })).length, 0);
+
+  const bookedSeats = await db('booking_seats').where({ booking_id: res.body.data.bookingId });
+  assert.equal(bookedSeats.length, 2);
+  assert.equal(bookedSeats.every((s) => s.active === true), true);
+
+  // Replay with same key returns same booking
+  const replay = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', idemKey)
+    .send({
+      holdId: hold.id,
+      combos: [{ comboId: combo.id, quantity: 2 }],
+      expectedTotalAmount: 310000,
+    });
+  assert.equal(replay.status, 201);
+  assert.equal(replay.body.data.bookingId, res.body.data.bookingId);
+
+  // New key on consumed hold -> 404 HOLD_NOT_FOUND
+  const reuseConsumed = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      holdId: hold.id,
+      combos: [],
+      expectedTotalAmount: 180000,
+    });
+  assert.equal(reuseConsumed.status, 404);
+  assert.equal(reuseConsumed.body.error.code, 'HOLD_NOT_FOUND');
+});
+
+test('POST /bookings/lookup returns guest booking with masked PII and no-store', async () => {
+  const guestRawToken = 'guest-lookup-secret-token';
+  const guestHash = hashOpaqueToken(guestRawToken);
+
+  guestTokens.set(guestHash, {
+    id: 'gs-lookup-1',
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+  });
+
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      guest_token_hash: guestHash,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes = await request(app)
+    .post('/api/v1/bookings')
+    .set('X-Guest-Token', guestRawToken)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      holdId: hold.id,
+      guest: {
+        fullName: 'Khách Demo',
+        email: 'guest@example.com',
+        phone: '0909876543',
+      },
+      combos: [],
+      expectedTotalAmount: 80000,
+    });
+
+  assert.equal(createRes.status, 201);
+
+  const lookupRes = await request(app)
+    .post('/api/v1/bookings/lookup')
+    .send({
+      bookingCode: createRes.body.data.bookingCode,
+      contact: 'guest@example.com',
+    });
+
+  assert.equal(lookupRes.status, 200);
+  assert.equal(lookupRes.headers['cache-control'], 'no-store');
+  assert.equal(lookupRes.body.data.customer.fullName, 'Kh*** D***');
+  assert.equal(lookupRes.body.data.customer.email, 'gu***@example.com');
+  assert.equal(lookupRes.body.data.customer.phone, '090***6543');
+
+  const wrongContactRes = await request(app)
+    .post('/api/v1/bookings/lookup')
+    .send({
+      bookingCode: createRes.body.data.bookingCode,
+      contact: 'wrong@example.com',
+    });
+
+  assert.equal(wrongContactRes.status, 404);
+  assert.equal(wrongContactRes.body.error.code, 'BOOKING_NOT_FOUND');
+});
+
+test('expirePendingBookings marks expired pending_payment bookings and releases booking_seats.active', async () => {
+  const guestRawToken = 'guest-secret-token';
+  const guestHash = hashOpaqueToken(guestRawToken);
+  guestTokens.set(guestHash, {
+    id: 'gs-1',
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+  });
+
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      guest_token_hash: guestHash,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const res = await request(app)
+    .post('/api/v1/bookings')
+    .set('X-Guest-Token', guestRawToken)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      holdId: hold.id,
+      guest: {
+        fullName: 'Khách Demo',
+        email: 'guest@example.com',
+        phone: '0909876543',
+      },
+      combos: [],
+      expectedTotalAmount: 80000,
+    });
+
+  assert.equal(res.status, 201);
+  const bookingId = res.body.data.bookingId;
+
+  // Move expires_at past buffer cutoff
+  await db('bookings')
+    .where({ id: bookingId })
+    .update({ expires_at: new Date(Date.now() - 120 * 1000) });
+
+  const expiredCount = await bookingModel.expirePendingBookings({ bufferSeconds: 60 });
+  assert.equal(expiredCount, 1);
+
+  const expiredBooking = await db('bookings').where({ id: bookingId }).first();
+  assert.equal(expiredBooking.status, 'expired');
+
+  const bookingSeats = await db('booking_seats').where({ booking_id: bookingId });
+  assert.equal(bookingSeats[0].active, false);
+
+  // Payment session endpoint rejects expired booking with 409 BOOKING_EXPIRED
+  const payRes = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
+    .send({ contact: 'guest@example.com' });
+  assert.equal(payRes.status, 409);
+  assert.equal(payRes.body.error.code, 'BOOKING_EXPIRED');
+});
+
+test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logged-in Customer can lookup Guest booking with masked PII, and cancel sends string seat labels', async () => {
+  const guestRawToken = 'guest-full-flow-token';
+  const guestHash = hashOpaqueToken(guestRawToken);
+  guestTokens.set(guestHash, {
+    id: 'gs-flow-1',
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+  });
+
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      guest_token_hash: guestHash,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes = await request(app)
+    .post('/api/v1/bookings')
+    .set('X-Guest-Token', guestRawToken)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      holdId: hold.id,
+      guest: {
+        fullName: 'Khách Demo',
+        email: 'guest@example.com',
+        phone: '0909876543',
+      },
+      combos: [],
+      expectedTotalAmount: 80000,
+    });
+  assert.equal(createRes.status, 201);
+  const { bookingId, bookingCode } = createRes.body.data;
+  assert.equal(paymentCalls[0].idempotencyKey, createPaymentIdempotencyKey(bookingId, 1));
+  assert.ok(paymentCalls[0].expiresAt);
+
+  // Mark session #1 failed (even though still before expiry) -> next payment-sessions must create attempt 2
+  const bookingBeforeFail = await db('bookings').where({ id: bookingId }).first();
+  await db.transaction(async (trx) => {
+    await markBookingPaymentSessionFailed(trx, {
+      bookingId,
+      sessionId: bookingBeforeFail.payment_session_id,
+    });
+  });
+
+  const retryPayRes = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
+    .send({ contact: 'guest@example.com' });
+  assert.equal(retryPayRes.status, 201);
+  assert.equal(paymentCalls[1].idempotencyKey, createPaymentIdempotencyKey(bookingId, 2));
+  assert.ok(paymentCalls[1].expiresAt);
+
+  // Logged-in Customer can still lookup a Guest booking with matching contact, PII remains masked
+  const customerLookupGuest = await request(app)
+    .post('/api/v1/bookings/lookup')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({ bookingCode, contact: 'guest@example.com' });
+  assert.equal(customerLookupGuest.status, 200);
+  assert.equal(customerLookupGuest.body.data.customer.email, 'gu***@example.com');
+
+  // Confirm then cancel -> releases seats and sends string seat labels ["A1"]
+  await db('bookings').where({ id: bookingId }).update({ status: 'confirmed' });
+  const cancelRes = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/cancel`)
+    .send({ contact: 'guest@example.com' });
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelRes.body.data.status, 'cancelled');
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId }))[0].active, false);
+  assert.equal(cancelledEmails.length, 1);
+  assert.deepEqual(cancelledEmails[0].data.seats, ['A1']);
+});

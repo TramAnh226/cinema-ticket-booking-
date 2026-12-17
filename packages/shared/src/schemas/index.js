@@ -6,6 +6,7 @@ export * from './showtime.js';
 export * from './seat.js';
 export * from './masterdata.js';
 export * from './seats.js';
+export * from './booking.js';
 
 
 export const paginationQuerySchema = z.object({

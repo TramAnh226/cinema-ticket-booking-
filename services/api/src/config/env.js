@@ -90,6 +90,10 @@ const envSchema = z.object({
   PAYMENT_WEBHOOK_SECRET: z.string().min(16),
   NOTIFICATION_SERVICE_URL: z.string().default('http://localhost:4002'),
   SERVICE_TOKEN_PRIVATE_KEY_PEM: z.string().optional().default(''),
+  BOOKING_PAYMENT_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+  BOOKING_EXPIRY_BUFFER_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
+  BOOKING_EXPIRY_JOB_INTERVAL_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
+  BOOKING_CANCEL_MIN_MINUTES: z.coerce.number().int().min(0).max(1440).default(120),
 });
 
 const parseEnv = createEnvLoader({
