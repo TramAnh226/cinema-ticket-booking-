@@ -139,12 +139,13 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
     expect(res2.status).toBe(401);
   });
 
-  it('rejects invalid payload or disallowed returnUrl with 400', async () => {
+  it('rejects invalid payload or disallowed returnUrl with 422', async () => {
     const resInvalid = await request(app)
       .post('/api/v1/payments/sessions')
       .set('x-api-key', env.PAYMENT_API_KEY)
       .send({ bookingRef: '', amount: -10 });
-    expect(resInvalid.status).toBe(400);
+    expect(resInvalid.status).toBe(422);
+    expect(resInvalid.body.error.requestId).toBeTruthy();
 
     const resOpenRedirect = await request(app)
       .post('/api/v1/payments/sessions')
@@ -154,7 +155,7 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
         amount: 190000,
         returnUrl: 'https://evil.example.com/phish',
       });
-    expect(resOpenRedirect.status).toBe(400);
+    expect(resOpenRedirect.status).toBe(422);
     expect(resOpenRedirect.body.error.code).toBe('INVALID_RETURN_URL');
   });
 
@@ -172,14 +173,31 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
     expect(res1.body.bookingRef).toBe('BK123456');
     expect(res1.body.status).toBe('pending');
     expect(res1.body.paymentUrl).toContain(`/pay/${res1.body.sessionId}`);
+    expect(res1.headers.location).toBe(res1.body.paymentUrl);
 
     const res2 = await request(app)
       .post('/api/v1/payments/sessions')
       .set('x-api-key', env.PAYMENT_API_KEY)
       .set('idempotency-key', 'idem-booking-1')
-      .send({ bookingRef: 'BK123456', amount: 190000 });
+      .send({
+        bookingRef: 'BK123456',
+        amount: 190000,
+        returnUrl: `${env.CLIENT_ORIGIN}/checkout/result?bookingCode=BK123456`,
+      });
     expect(res2.status).toBe(200);
     expect(res2.body.sessionId).toBe(res1.body.sessionId);
+
+    const mismatch = await request(app)
+      .post('/api/v1/payments/sessions')
+      .set('x-api-key', env.PAYMENT_API_KEY)
+      .set('idempotency-key', 'idem-booking-1')
+      .send({
+        bookingRef: 'BK123456',
+        amount: 190001,
+        returnUrl: `${env.CLIENT_ORIGIN}/checkout/result?bookingCode=BK123456`,
+      });
+    expect(mismatch.status).toBe(422);
+    expect(mismatch.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
   });
 
   it('renders escaped HTML mock checkout page and returns 404 for unknown session', async () => {
