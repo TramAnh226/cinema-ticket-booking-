@@ -31,7 +31,7 @@ import { apiFetch } from '@/lib/apiClient';
 const SELECT_CLASS =
   'h-9 rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
-const screenNameSchema = createScreenSchema.pick({ name: true });
+const screenFormSchema = createScreenSchema.pick({ name: true, isActive: true });
 
 export default function AdminScreensPage() {
   const queryClient = useQueryClient();
@@ -46,6 +46,7 @@ export default function AdminScreensPage() {
   const cinemaSelectId = useId();
   const statusFilterId = useId();
   const nameId = useId();
+  const isActiveId = useId();
 
   const { data: cinemasResp } = useQuery({
     queryKey: ['admin-cinemas-for-screens'],
@@ -62,11 +63,7 @@ export default function AdminScreensPage() {
   } = useQuery({
     queryKey: ['admin-screens', selectedCinemaId, statusFilter],
     queryFn: () =>
-      apiFetch(
-        statusFilter
-          ? `/screens?cinemaId=${selectedCinemaId}&pageSize=100&isActive=${statusFilter}`
-          : `/screens?cinemaId=${selectedCinemaId}&pageSize=100`,
-      ),
+      apiFetch(`/screens?cinemaId=${selectedCinemaId}&pageSize=100&isActive=${statusFilter}`),
     enabled: Boolean(selectedCinemaId),
   });
   const screens = screensResp?.data ?? [];
@@ -77,19 +74,26 @@ export default function AdminScreensPage() {
     reset,
     formState: { errors, isSubmitting },
   } = useForm({
-    resolver: zodResolver(screenNameSchema),
-    defaultValues: { name: '' },
+    resolver: zodResolver(screenFormSchema),
+    defaultValues: { name: '', isActive: true },
   });
 
   const saveMutation = useMutation({
     mutationFn: async (values) => {
       if (editingScreen) {
-        if (values.name === editingScreen.name) {
+        const payload = {};
+        if (values.name !== editingScreen.name) {
+          payload.name = values.name;
+        }
+        if (Boolean(values.isActive) !== Boolean(editingScreen.isActive)) {
+          payload.isActive = Boolean(values.isActive);
+        }
+        if (Object.keys(payload).length === 0) {
           return null;
         }
         return apiFetch(`/screens/${editingScreen.id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ name: values.name }),
+          body: JSON.stringify(payload),
         });
       }
 
@@ -131,14 +135,14 @@ export default function AdminScreensPage() {
   function openCreate() {
     setEditingScreen(null);
     setSaveError('');
-    reset({ name: '' });
+    reset({ name: '', isActive: true });
     setDialogOpen(true);
   }
 
   function openEdit(screenItem) {
     setEditingScreen(screenItem);
     setSaveError('');
-    reset({ name: screenItem.name ?? '' });
+    reset({ name: screenItem.name ?? '', isActive: Boolean(screenItem.isActive) });
     setDialogOpen(true);
   }
 
@@ -181,7 +185,6 @@ export default function AdminScreensPage() {
             >
               <option value="true">Đang hoạt động</option>
               <option value="false">Đã ẩn</option>
-              <option value="">Tất cả</option>
             </select>
           </div>
           {selectedCinemaId && (
@@ -299,6 +302,18 @@ export default function AdminScreensPage() {
               <Input id={nameId} {...register('name')} />
               {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
             </div>
+
+            {editingScreen && (
+              <div className="flex items-center gap-2">
+                <input
+                  id={isActiveId}
+                  type="checkbox"
+                  className="size-4 rounded border border-input accent-primary"
+                  {...register('isActive')}
+                />
+                <Label htmlFor={isActiveId}>Trạng thái hoạt động</Label>
+              </div>
+            )}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
