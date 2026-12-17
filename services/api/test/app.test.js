@@ -1,10 +1,15 @@
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { createApp } from '../src/app.js';
 import { env, loadEnv } from '../src/config/env.js';
+import { httpLogger } from '../src/config/logger.js';
+import { errorHandler } from '../src/middlewares/errorHandler.js';
+import { defaultJsonBody, jsonBody } from '../src/middlewares/jsonBody.js';
 import { createGlobalRateLimiter } from '../src/middlewares/security.js';
+import { validateBody, validateParams, validateQuery } from '../src/middlewares/validate.js';
 
 
 describe('@cinema/api base app', () => {
@@ -84,9 +89,9 @@ describe('@cinema/api base app', () => {
     expect(prodEnv.NODE_ENV).toBe('production');
   });
 
-  it('returns 429 when requests exceed the global rate limit', async () => {
+  it('returns 429 RATE_LIMITED with Retry-After and requestId when requests exceed global rate limit', async () => {
     const testApp = express();
-
+    testApp.use(httpLogger);
     testApp.use(
       createGlobalRateLimiter({
         max: 2,
@@ -97,6 +102,7 @@ describe('@cinema/api base app', () => {
     testApp.get('/health', (_req, res) => {
       res.status(200).json({ status: 'ok' });
     });
+    testApp.use(errorHandler);
 
     const first = await request(testApp).get('/health');
     const second = await request(testApp).get('/health');
@@ -106,10 +112,118 @@ describe('@cinema/api base app', () => {
     expect(second.status).toBe(200);
 
     expect(third.status).toBe(429);
-    expect(third.body.error.code).toBe('TOO_MANY_REQUESTS');
-    expect(third.body.error.message).toBe(
-      'Quá nhiều yêu cầu, vui lòng thử lại sau',
+    expect(third.headers['retry-after']).toBeTruthy();
+    expect(third.body.error.code).toBe('RATE_LIMITED');
+    expect(third.body.error.requestId).toBeTruthy();
+  });
+
+  it('returns 400 MALFORMED_JSON on invalid JSON syntax (never 500)', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"email": "broken"');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('MALFORMED_JSON');
+    expect(res.body.error.requestId).toBeTruthy();
+  });
+
+  it('returns 422 VALIDATION_ERROR with flat fieldErrors for validateBody and 400 for params/query', async () => {
+    const testApp = express();
+    testApp.use(httpLogger);
+    testApp.use(defaultJsonBody());
+
+    const nestedBodySchema = z.object({
+      guest: z.object({
+        email: z.string().email('Email không hợp lệ'),
+      }),
+      combos: z.array(
+        z.object({
+          quantity: z.number().int().min(1, 'Số lượng tối thiểu 1'),
+        }),
+      ),
+    });
+
+    testApp.post('/test-validate/:id', validateParams(z.object({ id: z.string().uuid() })), validateQuery(z.object({ page: z.coerce.number().int().min(1) })), validateBody(nestedBodySchema), (_req, res) => {
+      res.json({ ok: true });
+    });
+    testApp.use(errorHandler);
+
+    const badParams = await request(testApp)
+      .post('/test-validate/not-uuid?page=1')
+      .send({ guest: { email: 'a@b.com' }, combos: [] });
+    expect(badParams.status).toBe(400);
+    expect(badParams.body.error.code).toBe('VALIDATION_ERROR');
+
+    const badQuery = await request(testApp)
+      .post('/test-validate/0fc36fee-1956-4a16-b33d-f6fc0a150eb5?page=0')
+      .send({ guest: { email: 'a@b.com' }, combos: [] });
+    expect(badQuery.status).toBe(400);
+
+    const badBody = await request(testApp)
+      .post('/test-validate/0fc36fee-1956-4a16-b33d-f6fc0a150eb5?page=1')
+      .send({ guest: { email: 'bad' }, combos: [{ quantity: 0 }] });
+    expect(badBody.status).toBe(422);
+    expect(badBody.body.error.code).toBe('VALIDATION_ERROR');
+    expect(badBody.body.error.details.fieldErrors['guest.email']).toEqual(['Email không hợp lệ']);
+    expect(badBody.body.error.details.fieldErrors['combos.0.quantity']).toEqual([
+      'Số lượng tối thiểu 1',
+    ]);
+  });
+
+  it('configures CORS allowedHeaders and exposedHeaders for Idempotency-Key and X-Guest-Token', async () => {
+    const preflight = await request(app)
+      .options('/api/v1/guest-sessions')
+      .set('Origin', env.allowedOrigins[0])
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'Content-Type, Idempotency-Key, X-Guest-Token');
+
+    expect(preflight.status).toBe(204);
+    const allowed = String(preflight.headers['access-control-allow-headers'] || '').toLowerCase();
+    expect(allowed).toContain('idempotency-key');
+    expect(allowed).toContain('x-guest-token');
+    const exposed = String(preflight.headers['access-control-expose-headers'] || '').toLowerCase();
+    expect(exposed).toContain('location');
+    expect(exposed).toContain('retry-after');
+    expect(exposed).toContain('x-request-id');
+  });
+
+  it('enforces 100kb default json limit while allowing 512kb on poster upload route', async () => {
+    const testApp = express();
+    testApp.use(defaultJsonBody());
+    testApp.post('/api/v1/normal', (req, res) => res.json({ size: req.body.data.length }));
+    testApp.put('/api/v1/movies/123/poster', jsonBody('512kb'), (req, res) =>
+      res.json({ size: req.body.data.length }),
     );
+    testApp.use(errorHandler);
+
+    const largePayload = { data: 'a'.repeat(180 * 1024) };
+
+    const normalRes = await request(testApp).post('/api/v1/normal').send(largePayload);
+    expect(normalRes.status).toBe(413);
+    expect(normalRes.body.error.code).toBe('PAYLOAD_TOO_LARGE');
+
+    const posterRes = await request(testApp).put('/api/v1/movies/123/poster').send(largePayload);
+    expect(posterRes.status).toBe(200);
+
+    // Webhook route (with or without trailing slash) must skip defaultJsonBody so express.raw can verify HMAC
+    const webhookApp = express();
+    webhookApp.use(defaultJsonBody());
+    webhookApp.post(
+      '/api/v1/webhooks/payment',
+      express.raw({ type: 'application/json' }),
+      (req, res) => res.json({ isBuffer: Buffer.isBuffer(req.body) }),
+    );
+    const wh1 = await request(webhookApp)
+      .post('/api/v1/webhooks/payment')
+      .set('Content-Type', 'application/json')
+      .send('{"ok":true}');
+    const wh2 = await request(webhookApp)
+      .post('/api/v1/webhooks/payment/')
+      .set('Content-Type', 'application/json')
+      .send('{"ok":true}');
+    expect(wh1.body.isBuffer).toBe(true);
+    expect(wh2.body.isBuffer).toBe(true);
   });
 
   it('configures Express trust proxy from environment', () => {

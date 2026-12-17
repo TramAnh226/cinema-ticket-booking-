@@ -1,22 +1,21 @@
 import { jwtVerify } from 'jose';
 import { ROLES } from '@cinema/shared';
 import { env } from '../config/env.js';
+import { createKnexGuestSessionModel } from '../models/guestSession.model.js';
+import { hashToken } from '../services/token.service.js';
 import { AppError } from './errorHandler.js';
 
 const secretKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
+const defaultGuestSessionModel = createKnexGuestSessionModel();
 
-/**
- * Xác thực JWT Access Token (HS256 only, kiểm tra iss, aud, exp).
- */
-export async function authenticate(req, _res, next) {
-  const authHeader = req.headers.authorization;
+async function verifyBearerToken(authHeader) {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return next(new AppError(401, 'UNAUTHORIZED', 'Thiếu access token hợp lệ'));
+    throw new AppError(401, 'UNAUTHORIZED', 'Thiếu access token hợp lệ');
   }
 
   const token = authHeader.slice(7).trim();
   if (!token) {
-    return next(new AppError(401, 'UNAUTHORIZED', 'Token rỗng'));
+    throw new AppError(401, 'UNAUTHORIZED', 'Token rỗng');
   }
 
   try {
@@ -26,15 +25,129 @@ export async function authenticate(req, _res, next) {
       audience: env.JWT_AUDIENCE,
     });
 
-    req.user = {
+    return {
       id: payload.sub,
       role: payload.role,
       cinemaIds: Array.isArray(payload.cinemaIds) ? payload.cinemaIds : [],
     };
-    return next();
   } catch {
-    return next(new AppError(401, 'INVALID_TOKEN', 'Access token không hợp lệ hoặc đã hết hạn'));
+    throw new AppError(401, 'INVALID_TOKEN', 'Access token không hợp lệ hoặc đã hết hạn');
   }
+}
+
+async function verifyGuestTokenHeader(rawGuestToken, guestSessionModel) {
+  const token = typeof rawGuestToken === 'string' ? rawGuestToken.trim() : '';
+  if (!token) {
+    throw new AppError(401, 'UNAUTHORIZED', 'Thiếu thông tin xác thực');
+  }
+
+  const tokenHash = hashToken(token);
+  const session = await guestSessionModel.findGuestSessionByHash(tokenHash);
+  if (!session) {
+    throw new AppError(401, 'GUEST_TOKEN_INVALID', 'Guest token không hợp lệ');
+  }
+
+  const expiresAtMs = new Date(session.expires_at).getTime();
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+    throw new AppError(401, 'GUEST_TOKEN_EXPIRED', 'Guest token đã hết hạn');
+  }
+
+  return {
+    id: session.id,
+    tokenHash,
+    expiresAt: new Date(expiresAtMs).toISOString(),
+  };
+}
+
+/**
+ * Xác thực JWT Access Token (HS256 only, kiểm tra iss, aud, exp).
+ */
+export async function authenticate(req, _res, next) {
+  try {
+    req.user = await verifyBearerToken(req.headers.authorization);
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * Tạo bộ middleware xác thực chủ sở hữu (Customer JWT hoặc Guest token).
+ */
+export function createOwnerAuthMiddlewares({ guestSessionModel = defaultGuestSessionModel } = {}) {
+  async function authenticateOrGuest(req, _res, next) {
+    try {
+      const authHeader = req.headers.authorization;
+      if (authHeader !== undefined) {
+        const user = await verifyBearerToken(authHeader);
+        if (user.role !== ROLES.CUSTOMER) {
+          return next(
+            new AppError(403, 'FORBIDDEN', 'Chỉ khách hàng hoặc khách vãng lai mới được thao tác'),
+          );
+        }
+        req.user = user;
+        req.owner = { type: 'customer', userId: user.id };
+        return next();
+      }
+
+      const rawGuestToken = req.headers['x-guest-token'];
+      const guest = await verifyGuestTokenHeader(rawGuestToken, guestSessionModel);
+      req.guest = guest;
+      req.owner = { type: 'guest', tokenHash: guest.tokenHash, expiresAt: guest.expiresAt };
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async function requireJwtAndGuestToken(req, _res, next) {
+    try {
+      const user = await verifyBearerToken(req.headers.authorization);
+      if (user.role !== ROLES.CUSTOMER) {
+        return next(
+          new AppError(403, 'FORBIDDEN', 'Chỉ tài khoản khách hàng mới được nhận chuyển giữ ghế'),
+        );
+      }
+      const guest = await verifyGuestTokenHeader(req.headers['x-guest-token'], guestSessionModel);
+
+      req.user = user;
+      req.guest = guest;
+      req.owner = { type: 'customer', userId: user.id };
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  return { authenticateOrGuest, requireJwtAndGuestToken };
+}
+
+const defaultOwnerMiddlewares = createOwnerAuthMiddlewares();
+export const authenticateOrGuest = defaultOwnerMiddlewares.authenticateOrGuest;
+export const requireJwtAndGuestToken = defaultOwnerMiddlewares.requireJwtAndGuestToken;
+
+/**
+ * Yêu cầu Guest token còn tối thiểu `minMinutes` phút trước khi tạo hold mới.
+ */
+export function guestTokenMinRemaining(minMinutes = env.GUEST_TOKEN_MIN_REMAINING_SECONDS / 60) {
+  const minMs = minMinutes * 60 * 1000;
+  return (req, _res, next) => {
+    if (req.owner?.type !== 'guest') {
+      return next();
+    }
+
+    const expiresAtMs = new Date(req.owner.expiresAt).getTime();
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs - Date.now() < minMs) {
+      return next(
+        new AppError(
+          401,
+          'GUEST_TOKEN_EXPIRED',
+          'Phiên khách không đủ thời gian còn lại, vui lòng tạo phiên mới',
+        ),
+      );
+    }
+    return next();
+  };
 }
 
 /**

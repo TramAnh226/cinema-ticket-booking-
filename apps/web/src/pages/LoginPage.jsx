@@ -117,9 +117,14 @@ function LoginPageContent({ onSubmitLogin, inRouter, navigate, from }) {
             <Link to="/register" className="font-medium text-brand hover:underline">
               Chưa có tài khoản? Đăng ký
             </Link>
-            <Link to="/verify-email" className="hover:text-foreground hover:underline">
-              Xác thực email
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link to="/forgot-password" className="hover:text-foreground hover:underline">
+                Quên mật khẩu?
+              </Link>
+              <Link to="/verify-email" className="hover:text-foreground hover:underline">
+                Xác thực email
+              </Link>
+            </div>
           </div>
         )}
       </CardContent>

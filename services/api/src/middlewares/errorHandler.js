@@ -18,11 +18,14 @@ export function notFoundHandler(req, res) {
 }
 
 export function errorHandler(err, req, res, _next) {
-  if (err?.type === 'entity.parse.failed') {
+  if (
+    err?.type === 'entity.parse.failed' ||
+    (err instanceof SyntaxError && err?.status === 400 && 'body' in err)
+  ) {
     return res.status(400).json({
       error: {
         code: 'MALFORMED_JSON',
-        message: 'Dữ liệu JSON không hợp lệ',
+        message: 'Dữ liệu JSON không đúng cú pháp',
         requestId: req.id,
       },
     });

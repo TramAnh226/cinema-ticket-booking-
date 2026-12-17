@@ -7,8 +7,12 @@ const LazyMovieOverviewPage = lazy(() => import('../pages/MovieOverviewPage'));
 const LazyLoginPage = lazy(() => import('../pages/LoginPage'));
 const LazyRegisterPage = lazy(() => import('../pages/RegisterPage'));
 const LazyVerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage'));
+const LazyForgotPasswordPage = lazy(() => import('../pages/ForgotPasswordPage'));
+const LazyResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage'));
+const LazyProfilePage = lazy(() => import('../pages/ProfilePage'));
 const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
+const LazyAdminUsersPage = lazy(() => import('../pages/AdminUsersPage'));
 
 function PageSuspense({ children }) {
   return (
@@ -78,6 +82,38 @@ export function MovieOverviewRoute() {
   return (
     <PageSuspense>
       <LazyMovieOverviewPage />
+    </PageSuspense>
+  );
+}
+
+export function ForgotPasswordRoute() {
+  return (
+    <PageSuspense>
+      <LazyForgotPasswordPage />
+    </PageSuspense>
+  );
+}
+
+export function ResetPasswordRoute() {
+  return (
+    <PageSuspense>
+      <LazyResetPasswordPage />
+    </PageSuspense>
+  );
+}
+
+export function ProfileRoute() {
+  return (
+    <PageSuspense>
+      <LazyProfilePage />
+    </PageSuspense>
+  );
+}
+
+export function AdminUsersRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminUsersPage />
     </PageSuspense>
   );
 }

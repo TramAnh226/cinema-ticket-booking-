@@ -1,8 +1,12 @@
 import { Router } from 'express';
 import {
+  changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
   resendVerificationSchema,
+  resetPasswordSchema,
+  updateProfileSchema,
   verifyEmailSchema,
 } from '@cinema/shared';
 import { createAuthController } from '../../controllers/api/auth.controller.js';
@@ -48,6 +52,28 @@ export function createAuthRouter({ authModel, notificationClient, authRateLimitM
     authController.login,
   );
   router.post(
+    '/forgot-password',
+    authRateLimiter,
+    noStorePersonalData,
+    validateBody(forgotPasswordSchema),
+    authController.forgotPassword,
+  );
+  router.post(
+    '/reset-password',
+    authRateLimiter,
+    noStorePersonalData,
+    validateBody(resetPasswordSchema),
+    authController.resetPassword,
+  );
+  router.post(
+    '/change-password',
+    authenticate,
+    authRateLimiter,
+    noStorePersonalData,
+    validateBody(changePasswordSchema),
+    authController.changePassword,
+  );
+  router.post(
     '/refresh',
     verifyCookieOrigin,
     authRateLimiter,
@@ -56,6 +82,13 @@ export function createAuthRouter({ authModel, notificationClient, authRateLimitM
   );
   router.post('/logout', verifyCookieOrigin, noStorePersonalData, authController.logout);
   router.get('/me', authenticate, noStorePersonalData, authController.me);
+  router.patch(
+    '/me',
+    authenticate,
+    noStorePersonalData,
+    validateBody(updateProfileSchema),
+    authController.updateMe,
+  );
 
   return router;
 }

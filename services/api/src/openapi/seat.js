@@ -37,6 +37,7 @@ export function registerSeatPaths(registry) {
       },
       400: { description: 'Showtime ID không hợp lệ' },
       404: { description: 'Không tìm thấy suất chiếu' },
+      429: { description: 'Vượt giới hạn tần suất tải sơ đồ ghế' },
       500: { description: 'Lỗi hệ thống; không trả chi tiết SQL' },
     },
   });

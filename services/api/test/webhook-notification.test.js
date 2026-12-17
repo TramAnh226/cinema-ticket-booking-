@@ -1,0 +1,408 @@
+import '../src/openapi/extendZod.js';
+import crypto from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
+import { importSPKI, jwtVerify } from 'jose';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { BOOKING_STATUSES } from '@cinema/shared';
+import { createApp } from '../src/app.js';
+import { env } from '../src/config/env.js';
+import {
+  createNotificationClient,
+  createNotificationIdempotencyKey,
+} from '../src/services/notification.client.js';
+import { signPaymentWebhookPayload } from '../src/utils/webhookHmac.js';
+
+function createInMemoryWebhookModel(initialBookings = []) {
+  const bookings = new Map(initialBookings.map((b) => [b.id, { ...b }]));
+  const processedEvents = new Set();
+  const transitions = [];
+
+  return {
+    bookings,
+    processedEvents,
+    transitions,
+    async withTransaction(fn) {
+      return fn({});
+    },
+    async hasProcessedEvent(_trx, eventId) {
+      return processedEvents.has(eventId);
+    },
+    async markEventProcessed(_trx, eventId) {
+      if (processedEvents.has(eventId)) return false;
+      processedEvents.add(eventId);
+      return true;
+    },
+    async findBookingByIdForUpdate(_trx, bookingId) {
+      return bookings.get(bookingId) || null;
+    },
+    async transitionBooking(_trx, { bookingId, to, actor, sessionId, occurredAt }) {
+      const b = bookings.get(bookingId);
+      if (!b) return null;
+      b.status = to;
+      transitions.push({ bookingId, to, actor, sessionId, occurredAt });
+      return b;
+    },
+    async getTicketNotificationData(_trx, bookingId) {
+      const b = bookings.get(bookingId);
+      if (!b) return null;
+      return {
+        bookingId: b.id,
+        to: b.guestEmail || 'customer@example.com',
+        data: {
+          fullName: 'Nguyễn An',
+          bookingCode: b.bookingCode,
+          movieTitle: 'Mùa hè bên sông',
+          cinemaName: 'CineVN Quận 1',
+          screenName: 'Phòng 2',
+          startsAt: '2026-12-17T13:00:00.000Z',
+          seats: ['A1', 'A2'],
+          combos: [{ name: 'Combo Solo', quantity: 2 }],
+          totalAmount: b.totalAmount,
+          qrPayload: b.bookingCode,
+        },
+      };
+    },
+  };
+}
+
+describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment Webhook', () => {
+  it('notification client generates deterministic UUID v5 keys, signs Ed25519 token, and retries 5xx/429 up to 3 times', async () => {
+    const bookingId = '0fc36fee-1956-4a16-b33d-f6fc0a150eb5';
+    const k1 = createNotificationIdempotencyKey(bookingId, 'ticket-issued');
+    const k2 = createNotificationIdempotencyKey(bookingId, 'ticket-issued');
+    const kCancel = createNotificationIdempotencyKey(bookingId, 'booking-cancelled');
+
+    expect(k1).toBe(k2);
+    expect(k1).not.toBe(kCancel);
+    expect(k1).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+    const publicPem = publicKey.export({ type: 'spki', format: 'pem' });
+
+    let calls = 0;
+    const fetchMock = vi.fn(async (_url, init) => {
+      calls += 1;
+      const auth = init.headers.Authorization;
+      expect(auth).toMatch(/^Bearer /);
+      const verified = await jwtVerify(auth.slice(7), await importSPKI(publicPem, 'EdDSA'), {
+        algorithms: ['EdDSA'],
+        issuer: 'cinema-core-api',
+        audience: 'notification-service',
+      });
+      expect(verified.payload.scope).toBe('mail:send');
+      expect(init.headers['Idempotency-Key']).toBe(k1);
+
+      if (calls <= 2) {
+        return new Response(JSON.stringify({ error: { code: 'EMAIL_SEND_FAILED' } }), { status: 502 });
+      }
+      return new Response(JSON.stringify({ accepted: true, emailLogId: 'log-123' }), { status: 202 });
+    });
+
+    const client = createNotificationClient({
+      baseUrl: 'http://notification.local',
+      getPrivateKeyPem: () => privatePem,
+      fetchImpl: fetchMock,
+      retryDelaysMs: [0, 0, 0],
+    });
+
+    const res = await client.sendTicketIssued({
+      bookingId,
+      to: 'an@example.com',
+      data: {
+        fullName: 'Nguyễn An',
+        bookingCode: 'K7M4Q9XT2P',
+        movieTitle: 'Phim A',
+        cinemaName: 'Rạp 1',
+        screenName: 'Phòng 1',
+        startsAt: '2026-12-17T13:00:00Z',
+        seats: ['A1'],
+        combos: [],
+        totalAmount: 75000,
+        qrPayload: 'K7M4Q9XT2P',
+      },
+      requestId: 'req-123',
+    });
+
+    expect(calls).toBe(3);
+    expect(res).toEqual({ sent: true, accepted: true, emailLogId: 'log-123' });
+
+    // 422 should NOT retry
+    let badCalls = 0;
+    const clientNoRetry = createNotificationClient({
+      baseUrl: 'http://notification.local',
+      getPrivateKeyPem: () => privatePem,
+      fetchImpl: async () => {
+        badCalls += 1;
+        return new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR' } }), { status: 422 });
+      },
+      retryDelaysMs: [0, 0, 0],
+    });
+    const badRes = await clientNoRetry.sendBookingCancelled({
+      bookingId,
+      to: 'an@example.com',
+      data: { bookingCode: 'K7M4Q9XT2P' },
+    });
+    expect(badCalls).toBe(1);
+    expect(badRes.sent).toBe(false);
+  });
+
+  it('POST /api/v1/webhooks/payment verifies HMAC/timestamp, handles idempotency, transitions, late payments, and notification failures safely', async () => {
+    const bookingId1 = '0fc36fee-1956-4a16-b33d-f6fc0a150eb5';
+    const bookingIdExpired = '1fc36fee-1956-4a16-b33d-f6fc0a150eb6';
+    const bookingIdExpireTarget = '2fc36fee-1956-4a16-b33d-f6fc0a150eb7';
+
+    const webhookModel = createInMemoryWebhookModel([
+      {
+        id: bookingId1,
+        bookingCode: 'K7M4Q9XT2P',
+        status: BOOKING_STATUSES.PENDING_PAYMENT,
+        totalAmount: 280000,
+        currency: 'VND',
+        paymentSessionId: 'ps_1',
+        guestEmail: 'an@example.com',
+      },
+      {
+        id: bookingIdExpired,
+        bookingCode: 'EXP1234567',
+        status: BOOKING_STATUSES.EXPIRED,
+        totalAmount: 150000,
+        currency: 'VND',
+        paymentSessionId: 'ps_late',
+      },
+      {
+        id: bookingIdExpireTarget,
+        bookingCode: 'EXP9999999',
+        status: BOOKING_STATUSES.PENDING_PAYMENT,
+        totalAmount: 100000,
+        currency: 'VND',
+        paymentSessionId: 'ps_exp',
+      },
+    ]);
+
+    const ticketCalls = [];
+    const notificationClient = {
+      async sendTicketIssued(payload) {
+        ticketCalls.push(payload);
+        throw new Error('Notification down should not fail webhook');
+      },
+    };
+
+    const app = createApp({
+      webhookModel,
+      notificationClient,
+      getWebhookSecret: () => env.PAYMENT_WEBHOOK_SECRET,
+    });
+
+    const sendSigned = (payloadObj, { eventIdOverride, timestampOverride, sigOverride, rawOverride } = {}) => {
+      const rawBody = rawOverride ?? JSON.stringify(payloadObj);
+      const eventId = eventIdOverride ?? payloadObj?.eventId ?? 'evt_default';
+      const timestamp = timestampOverride ?? String(Date.now());
+      const signature =
+        sigOverride ??
+        signPaymentWebhookPayload({
+          eventId,
+          timestamp,
+          rawBody,
+          secret: env.PAYMENT_WEBHOOK_SECRET,
+        });
+
+      return request(app)
+        .post('/api/v1/webhooks/payment')
+        .set('Content-Type', 'application/json')
+        .set('X-Event-Id', eventId)
+        .set('X-Timestamp', timestamp)
+        .set('X-Signature', signature)
+        .send(rawBody);
+    };
+
+    // Missing headers -> 401
+    const missingHdr = await request(app).post('/api/v1/webhooks/payment').send('{}');
+    expect(missingHdr.status).toBe(401);
+
+    // Expired timestamp (> 5m) -> 401
+    const oldTs = String(Date.now() - 6 * 60 * 1000);
+    const expiredTsRes = await sendSigned(
+      {
+        eventId: 'evt_old',
+        type: 'payment.succeeded',
+        sessionId: 'ps_1',
+        bookingRef: bookingId1,
+        amount: 280000,
+        currency: 'VND',
+        occurredAt: '2026-12-17T12:05:00Z',
+      },
+      { timestampOverride: oldTs },
+    );
+    expect(expiredTsRes.status).toBe(401);
+
+    // Tampered signature -> 401
+    const badSigRes = await sendSigned(
+      {
+        eventId: 'evt_bad_sig',
+        type: 'payment.succeeded',
+        sessionId: 'ps_1',
+        bookingRef: bookingId1,
+        amount: 280000,
+        occurredAt: '2026-12-17T12:05:00Z',
+      },
+      { sigOverride: '0'.repeat(64) },
+    );
+    expect(badSigRes.status).toBe(401);
+
+    // Wrong amount -> 422 (and NOT marked processed)
+    const badAmountRes = await sendSigned({
+      eventId: 'evt_bad_amt',
+      type: 'payment.succeeded',
+      sessionId: 'ps_1',
+      bookingRef: bookingId1,
+      amount: 999999,
+      occurredAt: '2026-12-17T12:05:00Z',
+    });
+    expect(badAmountRes.status).toBe(422);
+    expect(webhookModel.processedEvents.has('evt_bad_amt')).toBe(false);
+
+    // Unknown booking -> 404
+    const notFoundRes = await sendSigned({
+      eventId: 'evt_404',
+      type: 'payment.succeeded',
+      sessionId: 'ps_1',
+      bookingRef: crypto.randomUUID(),
+      amount: 280000,
+      occurredAt: '2026-12-17T12:05:00Z',
+    });
+    expect(notFoundRes.status).toBe(404);
+
+    // payment.failed -> keeps pending_payment
+    const failedRes = await sendSigned({
+      eventId: 'evt_fail_1',
+      type: 'payment.failed',
+      sessionId: 'ps_1',
+      bookingRef: bookingId1,
+      amount: 280000,
+      occurredAt: '2026-12-17T12:04:00Z',
+    });
+    expect(failedRes.status).toBe(200);
+    expect(failedRes.body).toEqual({ received: true, duplicate: false });
+    expect(webhookModel.bookings.get(bookingId1).status).toBe(BOOKING_STATUSES.PENDING_PAYMENT);
+
+    // payment.succeeded -> confirmed + notification even if notification throws!
+    const okRes = await sendSigned({
+      eventId: 'evt_ok_1',
+      type: 'payment.succeeded',
+      sessionId: 'ps_1',
+      bookingRef: bookingId1,
+      amount: 280000,
+      currency: 'VND',
+      occurredAt: '2026-12-17T12:05:00Z',
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.body).toEqual({ received: true, duplicate: false });
+    expect(webhookModel.bookings.get(bookingId1).status).toBe(BOOKING_STATUSES.CONFIRMED);
+    expect(ticketCalls).toHaveLength(1);
+
+    // Duplicate eventId -> 200 duplicate: true, no second transition or email
+    const dupRes = await sendSigned({
+      eventId: 'evt_ok_1',
+      type: 'payment.succeeded',
+      sessionId: 'ps_1',
+      bookingRef: bookingId1,
+      amount: 280000,
+      currency: 'VND',
+      occurredAt: '2026-12-17T12:05:00Z',
+    });
+    expect(dupRes.status).toBe(200);
+    expect(dupRes.body).toEqual({ received: true, duplicate: true });
+    expect(ticketCalls).toHaveLength(1);
+
+    // Late payment on expired booking -> does NOT restore, returns 200
+    const lateRes = await sendSigned({
+      eventId: 'evt_late_1',
+      type: 'payment.succeeded',
+      sessionId: 'ps_late',
+      bookingRef: bookingIdExpired,
+      amount: 150000,
+      occurredAt: '2026-12-17T12:20:00Z',
+    });
+    expect(lateRes.status).toBe(200);
+    expect(webhookModel.bookings.get(bookingIdExpired).status).toBe(BOOKING_STATUSES.EXPIRED);
+
+    // payment.expired -> transitions pending_payment to expired
+    const expRes = await sendSigned({
+      eventId: 'evt_exp_1',
+      type: 'payment.expired',
+      sessionId: 'ps_exp',
+      bookingRef: bookingIdExpireTarget,
+      amount: 100000,
+      occurredAt: '2026-12-17T12:25:00Z',
+    });
+    expect(expRes.status).toBe(200);
+    expect(webhookModel.bookings.get(bookingIdExpireTarget).status).toBe(BOOKING_STATUSES.EXPIRED);
+  });
+
+  it('returns 200 immediately after DB commit without waiting for slow Notification retries', async () => {
+    const bookingId = '3fc36fee-1956-4a16-b33d-f6fc0a150eb8';
+    const webhookModel = createInMemoryWebhookModel([
+      {
+        id: bookingId,
+        bookingCode: 'ASYNC12345',
+        status: BOOKING_STATUSES.PENDING_PAYMENT,
+        totalAmount: 150000,
+        currency: 'VND',
+        paymentSessionId: 'ps_async',
+        guestEmail: 'async@example.com',
+      },
+    ]);
+
+    let resolveSlowEmail;
+    let notifyDispatched = false;
+    const notificationClient = {
+      sendTicketIssued: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            notifyDispatched = true;
+            resolveSlowEmail = resolve;
+          }),
+      ),
+    };
+
+    const app = createApp({
+      webhookModel,
+      notificationClient,
+      getWebhookSecret: () => env.PAYMENT_WEBHOOK_SECRET,
+    });
+
+    const payload = {
+      eventId: 'evt_async_1',
+      type: 'payment.succeeded',
+      sessionId: 'ps_async',
+      bookingRef: bookingId,
+      amount: 150000,
+      currency: 'VND',
+      occurredAt: '2026-12-17T12:05:00Z',
+    };
+    const rawBody = JSON.stringify(payload);
+    const timestamp = String(Date.now());
+    const signature = signPaymentWebhookPayload({
+      eventId: payload.eventId,
+      timestamp,
+      rawBody,
+      secret: env.PAYMENT_WEBHOOK_SECRET,
+    });
+
+    const res = await request(app)
+      .post('/api/v1/webhooks/payment')
+      .set('Content-Type', 'application/json')
+      .set('X-Event-Id', payload.eventId)
+      .set('X-Timestamp', timestamp)
+      .set('X-Signature', signature)
+      .send(rawBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ received: true, duplicate: false });
+    expect(notifyDispatched).toBe(true);
+    expect(webhookModel.bookings.get(bookingId).status).toBe(BOOKING_STATUSES.CONFIRMED);
+    resolveSlowEmail({ sent: true });
+  });
+});

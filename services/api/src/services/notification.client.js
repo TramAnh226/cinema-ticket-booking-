@@ -47,7 +47,6 @@ export function createNotificationClient({
   timeoutMs = 5000,
 } = {}) {
   const normalizedBaseUrl = baseUrl.replace(/\/$/, '');
-
   async function sendTemplate({ template, to, data, idempotencyKey, requestId, maxRetries = 0 }) {
     const attempts = 1 + Math.max(0, maxRetries);
 
@@ -128,6 +127,16 @@ export function createNotificationClient({
           fullName,
           verifyUrl,
         },
+        requestId,
+        maxRetries: 0,
+      });
+    },
+
+    async sendPasswordResetEmail({ to, fullName, resetUrl, requestId }) {
+      return sendTemplate({
+        template: 'reset-password',
+        to,
+        data: { fullName, resetUrl },
         requestId,
         maxRetries: 0,
       });

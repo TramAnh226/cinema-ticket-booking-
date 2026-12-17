@@ -1,7 +1,8 @@
 import cors from 'cors';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { env } from '../config/env.js';
+import { AppError } from './errorHandler.js';
 
 export function buildHelmetMiddleware() {
   return helmet({
@@ -29,46 +30,115 @@ export function buildCorsMiddleware() {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'Idempotency-Key', 'X-Guest-Token'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Idempotency-Key',
+      'X-Guest-Token',
+      'x-request-id',
+    ],
     exposedHeaders: ['Location', 'Retry-After', 'x-request-id'],
   });
 }
 
-export function createGlobalRateLimiter({
-  max = env.GLOBAL_RATE_LIMIT_MAX,
-  windowMs = env.GLOBAL_RATE_LIMIT_WINDOW_MS,
+export function createRateLimiter({
+  windowMs = 60 * 1000,
+  max,
+  message = 'Quá nhiều yêu cầu, vui lòng thử lại sau',
+  keyGenerator,
+  skip,
 } = {}) {
   return rateLimit({
     windowMs,
     max,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    message: {
-      error: {
-        code: 'TOO_MANY_REQUESTS',
-        message: 'Quá nhiều yêu cầu, vui lòng thử lại sau',
-      },
+    ...(keyGenerator ? { keyGenerator } : {}),
+    ...(skip ? { skip } : {}),
+    handler(req, res, next) {
+      const resetTime = req.rateLimit?.resetTime;
+      const retryAfterSeconds =
+        resetTime instanceof Date
+          ? Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000))
+          : Math.max(1, Math.ceil(windowMs / 1000));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      return next(new AppError(429, 'RATE_LIMITED', message));
     },
+  });
+}
+
+const SEAT_POLLING_PATHS_RE = /^\/api\/v1\/(showtimes\/[^/]+\/seats|seat-holds\/active)\/?$/;
+const PAYMENT_WEBHOOK_PATH_RE = /^\/api\/v1\/webhooks\/payment\/?$/;
+
+export function createGlobalRateLimiter({
+  max = env.GLOBAL_RATE_LIMIT_MAX,
+  windowMs = env.GLOBAL_RATE_LIMIT_WINDOW_MS,
+  skip,
+} = {}) {
+  return createRateLimiter({
+    windowMs,
+    max,
+    message: 'Quá nhiều yêu cầu, vui lòng thử lại sau',
+    skip:
+      skip ??
+      ((req) =>
+        PAYMENT_WEBHOOK_PATH_RE.test(req.path) ||
+        (req.method === 'GET' && SEAT_POLLING_PATHS_RE.test(req.path))),
   });
 }
 
 export const globalRateLimiter = createGlobalRateLimiter();
 
-
 export function createSensitiveAuthRateLimiter({ max } = {}) {
   const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : 10);
-  return rateLimit({
+  return createRateLimiter({
     windowMs: 60 * 1000,
     max: resolvedMax,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    message: {
-      error: { code: 'RATE_LIMITED', message: 'Thao tác quá nhanh, vui lòng chờ 1 phút' },
-    },
+    message: 'Thao tác quá nhanh, vui lòng chờ 1 phút',
   });
 }
 
 export const sensitiveAuthRateLimiter = createSensitiveAuthRateLimiter();
+
+export function createGuestSessionRateLimiter({
+  max,
+  windowMs = env.GUEST_SESSION_RATE_LIMIT_WINDOW_MS,
+} = {}) {
+  const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : env.GUEST_SESSION_RATE_LIMIT_MAX);
+  return createRateLimiter({
+    windowMs,
+    max: resolvedMax,
+    message: 'Bạn yêu cầu phiên khách quá nhanh, vui lòng thử lại sau',
+  });
+}
+
+export function createSeatPollingRateLimiter({
+  max = env.SEAT_POLLING_RATE_LIMIT_MAX,
+  windowMs = 60 * 1000,
+} = {}) {
+  return createRateLimiter({
+    windowMs,
+    max,
+    message: 'Tần suất tải sơ đồ ghế quá nhanh, vui lòng chờ giây lát',
+  });
+}
+
+export function createOwnerRateLimiter({
+  max = env.SEAT_HOLD_RATE_LIMIT_MAX,
+  windowMs = 60 * 1000,
+  message = 'Thao tác giữ ghế quá nhanh, vui lòng thử lại sau',
+} = {}) {
+  return createRateLimiter({
+    windowMs,
+    max,
+    message,
+    keyGenerator(req) {
+      if (req.owner?.type === 'customer') return `customer:${req.owner.userId}`;
+      if (req.owner?.type === 'guest') return `guest:${req.owner.tokenHash}`;
+      return ipKeyGenerator(req.ip || '');
+    },
+  });
+}
 
 /**
  * Bảo vệ CSRF cho các endpoint dựa trên cookie (/auth/refresh, /auth/logout):
