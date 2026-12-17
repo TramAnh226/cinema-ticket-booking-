@@ -205,7 +205,7 @@ export function createPaymentService({
         const err = new Error('Dữ liệu tạo phiên thanh toán không hợp lệ');
         err.status = 422;
         err.code = 'VALIDATION_ERROR';
-        err.details = parsed.error.flatten().fieldErrors;
+        err.details = { fieldErrors: parsed.error.flatten().fieldErrors };
         throw err;
       }
 

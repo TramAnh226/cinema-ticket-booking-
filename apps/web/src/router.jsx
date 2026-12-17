@@ -13,6 +13,7 @@ import {
   RegisterRoute,
   ResetPasswordRoute,
   VerifyEmailRoute,
+  StaffCheckinRoute,
 } from './routes/LazyPages';
 
 export const router = createBrowserRouter([
@@ -31,6 +32,7 @@ export const router = createBrowserRouter([
       { path: 'profile', element: <ProfileRoute /> },
       { path: 'lookup', element: <LookupRoute /> },
       { path: 'admin', element: <AdminDashboardRoute /> },
+      { path: 'staff/check-in', element: <StaffCheckinRoute /> },
       { path: 'admin/users', element: <AdminUsersRoute /> },
     ],
   },

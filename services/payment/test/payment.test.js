@@ -145,6 +145,7 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
       .set('x-api-key', env.PAYMENT_API_KEY)
       .send({ bookingRef: '', amount: -10 });
     expect(resInvalid.status).toBe(422);
+    expect(resInvalid.body.error.details?.fieldErrors).toBeTruthy();
     expect(resInvalid.body.error.requestId).toBeTruthy();
 
     const resOpenRedirect = await request(app)
@@ -215,6 +216,10 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
 
     const pageRes = await request(app).get(`/pay/${createRes.body.sessionId}`);
     expect(pageRes.status).toBe(200);
+    expect(pageRes.headers['content-security-policy']).toContain('form-action');
+    expect(pageRes.headers['content-security-policy']).toContain(
+      new URL(env.CLIENT_ORIGIN).origin,
+    );
     expect(pageRes.text).toContain('BK999');
     expect(pageRes.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(pageRes.text).not.toContain('<script>alert(1)</script>');

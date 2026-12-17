@@ -111,5 +111,35 @@ export function createBookingController({ bookingModel, paymentClient, notificat
       res.set('Cache-Control', 'no-store');
       res.json({ data });
     },
+
+    async checkInBooking(req, res) {
+      const booking = req.staffBooking;
+      if (booking.status !== 'confirmed') {
+        throw new AppError(409, 'BOOKING_NOT_CHECKIN_ELIGIBLE', 'Chỉ đơn đã xác nhận mới được soát vé');
+      }
+      const data = await bookingModel.checkInBooking({
+        bookingId: booking.bookingId,
+        actor: 'staff',
+      });
+      if (!data) {
+        throw new AppError(409, 'BOOKING_NOT_CHECKIN_ELIGIBLE', 'Đơn đã được xử lý hoặc không còn hợp lệ');
+      }
+      res.set('Cache-Control', 'no-store').json({ data });
+    },
+
+    async listShowtimeAudience(req, res) {
+      const result = await bookingModel.listShowtimeAudienceForStaff(
+        req.validatedParams.showtimeId,
+      );
+      if (!result) throw new AppError(404, 'SHOWTIME_NOT_FOUND', 'Không tìm thấy suất chiếu');
+      res.set('Cache-Control', 'no-store').json({ data: result });
+    },
+
+    async listStaffShowtimes(req, res) {
+      const data = await bookingModel.listUpcomingShowtimesForStaff(req.user.cinemaIds, {
+        includeAll: req.user.role === 'admin',
+      });
+      res.set('Cache-Control', 'no-store').json({ data });
+    },
   };
 }

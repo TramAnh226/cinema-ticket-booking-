@@ -142,6 +142,17 @@ export function createNotificationClient({
       });
     },
 
+    async sendTicketIssued({ bookingId, to, data, requestId }) {
+      return sendTemplate({
+        template: 'ticket-issued',
+        to,
+        data,
+        idempotencyKey: createNotificationIdempotencyKey(bookingId, 'ticket-issued'),
+        requestId,
+        maxRetries: 3,
+      });
+    },
+
     async sendBookingCancelled({ bookingId, to, data, requestId }) {
       return sendTemplate({
         template: 'booking-cancelled',

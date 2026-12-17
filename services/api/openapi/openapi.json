@@ -2149,8 +2149,7 @@
                     "type": [
                       "string",
                       "null"
-                    ],
-                    "pattern": "^\\/images\\/movies\\/[a-z0-9-]+\\.(?:svg|webp|jpg|jpeg|png)$"
+                    ]
                   },
                   "trailerUrl": {
                     "type": [
@@ -2505,8 +2504,7 @@
                     "type": [
                       "string",
                       "null"
-                    ],
-                    "pattern": "^\\/images\\/movies\\/[a-z0-9-]+\\.(?:svg|webp|jpg|jpeg|png)$"
+                    ]
                   },
                   "trailerUrl": {
                     "type": [
@@ -4201,6 +4199,400 @@
           },
           "500": {
             "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/staff/showtimes": {
+      "get": {
+        "operationId": "listStaffShowtimes",
+        "tags": [
+          "Staff"
+        ],
+        "summary": "Suất chiếu sắp tới thuộc cụm rạp nhân viên được gán",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Các suất đang mở bán",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "movieTitle": {
+                            "type": "string"
+                          },
+                          "cinemaId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "cinemaName": {
+                            "type": "string"
+                          },
+                          "screenName": {
+                            "type": "string"
+                          },
+                          "startsAt": {
+                            "type": "string"
+                          },
+                          "format": {
+                            "type": "string",
+                            "enum": [
+                              "2D",
+                              "3D",
+                              "IMAX"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "movieTitle",
+                          "cinemaId",
+                          "cinemaName",
+                          "screenName",
+                          "startsAt",
+                          "format"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token không hợp lệ"
+          },
+          "403": {
+            "description": "Vai trò không được phép"
+          }
+        }
+      }
+    },
+    "/api/v1/staff/bookings/check-in": {
+      "post": {
+        "operationId": "checkInBooking",
+        "tags": [
+          "Staff"
+        ],
+        "summary": "Soát vé theo mã đặt chỗ hoặc nội dung QR",
+        "description": "Chỉ đơn confirmed được chuyển sang checked_in. Cụm rạp lấy từ suất chiếu và được đối chiếu với cinemaIds trong JWT; đơn thuộc cụm khác trả 404. Thay đổi phân công nhân viên có hiệu lực khi JWT được làm mới, tối đa 15 phút.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bookingCode": {
+                    "type": "string",
+                    "pattern": "^[A-Z0-9]{8,16}$"
+                  }
+                },
+                "required": [
+                  "bookingCode"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã soát vé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "bookingId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "bookingCode": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "checked_in"
+                          ]
+                        },
+                        "checkedInAt": {
+                          "type": "string"
+                        },
+                        "qrPayload": {
+                          "type": "string"
+                        },
+                        "seats": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "showtime": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "movieId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "movieTitle": {
+                              "type": "string"
+                            },
+                            "posterUrl": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "cinemaId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "cinemaName": {
+                              "type": "string"
+                            },
+                            "cinemaAddress": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "screenId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "screenName": {
+                              "type": "string"
+                            },
+                            "startsAt": {
+                              "type": "string"
+                            },
+                            "endsAt": {
+                              "type": "string"
+                            },
+                            "format": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "movieId",
+                            "movieTitle",
+                            "posterUrl",
+                            "cinemaId",
+                            "cinemaName",
+                            "cinemaAddress",
+                            "screenId",
+                            "screenName",
+                            "startsAt",
+                            "endsAt",
+                            "format"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "bookingId",
+                        "bookingCode",
+                        "status",
+                        "checkedInAt",
+                        "qrPayload",
+                        "seats",
+                        "showtime"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token không hợp lệ"
+          },
+          "403": {
+            "description": "Vai trò không được phép soát vé"
+          },
+          "404": {
+            "description": "Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác"
+          },
+          "409": {
+            "description": "Đơn chưa confirmed hoặc đã được xử lý"
+          },
+          "422": {
+            "description": "Mã đặt chỗ không hợp lệ"
+          }
+        }
+      }
+    },
+    "/api/v1/staff/showtimes/{showtimeId}/audience": {
+      "get": {
+        "operationId": "listShowtimeAudienceForStaff",
+        "tags": [
+          "Staff"
+        ],
+        "summary": "Danh sách khán giả của suất chiếu trong cụm rạp được gán",
+        "description": "Chỉ trả các đơn confirmed/checked_in. Cụm rạp được lấy từ suất chiếu và đối chiếu với cinemaIds trong JWT; yêu cầu ngoài phạm vi trả 404. Thay đổi phân công có hiệu lực khi JWT được làm mới, tối đa 15 phút.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "showtimeId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách khán giả",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "showtime": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "movieTitle": {
+                              "type": "string"
+                            },
+                            "cinemaName": {
+                              "type": "string"
+                            },
+                            "screenName": {
+                              "type": "string"
+                            },
+                            "startsAt": {
+                              "type": "string"
+                            },
+                            "format": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "movieTitle",
+                            "cinemaName",
+                            "screenName",
+                            "startsAt",
+                            "format"
+                          ]
+                        },
+                        "audience": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "bookingId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "bookingCode": {
+                                "type": "string"
+                              },
+                              "customerName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "confirmed",
+                                  "checked_in"
+                                ]
+                              },
+                              "checkedInAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "seats": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "bookingId",
+                              "bookingCode",
+                              "customerName",
+                              "status",
+                              "checkedInAt",
+                              "seats"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "showtime",
+                        "audience"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token không hợp lệ"
+          },
+          "403": {
+            "description": "Vai trò không được phép xem danh sách"
+          },
+          "404": {
+            "description": "Không tìm thấy suất chiếu hoặc suất thuộc cụm rạp khác"
           }
         }
       }
