@@ -250,4 +250,241 @@ describe('AdminScreensPage', () => {
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
     expect(await screen.findByText('Screen 1')).toBeInTheDocument();
   });
+
+  it('only renders Đang hoạt động and Đã ẩn filter options and always passes isActive in GET /screens', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: SAMPLE_SCREENS,
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: '00000000-0000-4000-8000-000000000012',
+            cinemaId: CINEMA_ID,
+            name: 'Screen Ẩn',
+            isActive: false,
+          },
+        ],
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      });
+
+    renderScreensPage();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'CineVN Quận 1' })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText('Cụm rạp'), CINEMA_ID);
+    await screen.findByText('Screen 1');
+
+    const statusSelect = screen.getByLabelText('Trạng thái hiển thị');
+    const options = within(statusSelect).getAllByRole('option');
+    expect(options.map((opt) => opt.textContent)).toEqual(['Đang hoạt động', 'Đã ẩn']);
+    expect(options.map((opt) => opt.value)).toEqual(['true', 'false']);
+    expect(within(statusSelect).queryByRole('option', { name: 'Tất cả' })).not.toBeInTheDocument();
+
+    await user.selectOptions(statusSelect, 'false');
+    expect(await screen.findByText('Screen Ẩn')).toBeInTheDocument();
+
+    const screenCalls = apiFetch.mock.calls
+      .map(([url]) => url)
+      .filter((url) => typeof url === 'string' && url.includes('/screens'));
+    expect(screenCalls).toHaveLength(2);
+    for (const url of screenCalls) {
+      expect(url).toMatch(/isActive=(true|false)/);
+    }
+  });
+
+  it('allows disabling isActive in edit modal and sends PATCH with only isActive: false', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: SAMPLE_SCREENS,
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: { ...SAMPLE_SCREENS[0], isActive: false },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      });
+
+    renderScreensPage();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'CineVN Quận 1' })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText('Cụm rạp'), CINEMA_ID);
+    await screen.findByText('Screen 1');
+
+    await user.click(screen.getByRole('button', { name: 'Sửa Screen 1' }));
+    const dialog = await screen.findByRole('dialog');
+    const activeCheckbox = within(dialog).getByLabelText('Trạng thái hoạt động');
+    expect(activeCheckbox).toBeChecked();
+
+    await user.click(activeCheckbox);
+    expect(activeCheckbox).not.toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        `/screens/${SCREEN_ID}`,
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: false }),
+        }),
+      );
+    });
+  });
+
+  it('allows re-enabling a hidden screen in edit modal and sends PATCH with only isActive: true', async () => {
+    const user = userEvent.setup();
+    const hiddenScreenId = '00000000-0000-4000-8000-000000000012';
+    const hiddenScreen = {
+      id: hiddenScreenId,
+      cinemaId: CINEMA_ID,
+      name: 'Screen Ẩn',
+      isActive: false,
+    };
+
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: SAMPLE_SCREENS,
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: [hiddenScreen],
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: { ...hiddenScreen, isActive: true },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      });
+
+    renderScreensPage();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'CineVN Quận 1' })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText('Cụm rạp'), CINEMA_ID);
+    await screen.findByText('Screen 1');
+
+    await user.selectOptions(screen.getByLabelText('Trạng thái hiển thị'), 'false');
+    await screen.findByText('Screen Ẩn');
+
+    await user.click(screen.getByRole('button', { name: 'Sửa Screen Ẩn' }));
+    const dialog = await screen.findByRole('dialog');
+    const activeCheckbox = within(dialog).getByLabelText('Trạng thái hoạt động');
+    expect(activeCheckbox).not.toBeChecked();
+
+    await user.click(activeCheckbox);
+    expect(activeCheckbox).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        `/screens/${hiddenScreenId}`,
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: true }),
+        }),
+      );
+    });
+  });
+
+  it('sends both name and isActive in PATCH when both fields change without extra keys', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: SAMPLE_SCREENS,
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: { ...SAMPLE_SCREENS[0], name: 'Screen 1 Deluxe', isActive: false },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      });
+
+    renderScreensPage();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'CineVN Quận 1' })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText('Cụm rạp'), CINEMA_ID);
+    await screen.findByText('Screen 1');
+
+    await user.click(screen.getByRole('button', { name: 'Sửa Screen 1' }));
+    const dialog = await screen.findByRole('dialog');
+    const nameInput = within(dialog).getByLabelText('Tên');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Screen 1 Deluxe');
+    await user.click(within(dialog).getByLabelText('Trạng thái hoạt động'));
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      const patchCall = apiFetch.mock.calls.find(
+        ([url, opts]) => url === `/screens/${SCREEN_ID}` && opts?.method === 'PATCH',
+      );
+      expect(patchCall).toBeDefined();
+      expect(JSON.parse(patchCall[1].body)).toEqual({
+        name: 'Screen 1 Deluxe',
+        isActive: false,
+      });
+    });
+  });
+
+  it('shows error alert and keeps edit modal open when PATCH /screens/:id fails', async () => {
+    const user = userEvent.setup();
+    const patchErr = new Error('Tên phòng chiếu đã tồn tại');
+    patchErr.status = 409;
+    patchErr.code = 'NAME_EXISTS';
+
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_CINEMAS,
+        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: SAMPLE_SCREENS,
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      })
+      .mockRejectedValueOnce(patchErr);
+
+    renderScreensPage();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'CineVN Quận 1' })).toBeInTheDocument();
+    });
+    await user.selectOptions(screen.getByLabelText('Cụm rạp'), CINEMA_ID);
+    await screen.findByText('Screen 1');
+
+    await user.click(screen.getByRole('button', { name: 'Sửa Screen 1' }));
+    const dialog = await screen.findByRole('dialog');
+    const nameInput = within(dialog).getByLabelText('Tên');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Screen 2');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent('Tên phòng chiếu đã tồn tại');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
 });
