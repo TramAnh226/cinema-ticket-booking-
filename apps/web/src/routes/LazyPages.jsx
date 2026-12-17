@@ -11,6 +11,7 @@ const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
 const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
 const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
+const LazyAdminShowtimesPage = lazy(() => import('../pages/admin/AdminShowtimesPage'));
 
 function PageSuspense({ children }) {
   return (
@@ -96,6 +97,14 @@ export function AdminScreensRoute() {
   return (
     <PageSuspense>
       <LazyAdminScreensPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminShowtimesRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminShowtimesPage />
     </PageSuspense>
   );
 }
