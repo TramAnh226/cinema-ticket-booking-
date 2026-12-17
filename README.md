@@ -49,7 +49,11 @@ Chạy seed từ máy host (cần cài `npm install` và biến `CORE_DATABASE_U
 npm run seed --workspace=@cinema/api
 ```
 
-> Lưu ý *(chưa kiểm chứng)*: Có thể chạy seed trực tiếp trong container `api` bằng lệnh `docker compose exec api ./node_modules/.bin/knex seed:run --knexfile services/api/src/db/knexfile.js` (cách này chưa được kiểm chứng thực tế).
+> Hoặc chạy seed trực tiếp trong container `api` (đã kiểm chứng trên compose sạch với volume Postgres trống; chạy lặp lại không nhân đôi dữ liệu):
+
+```bash
+docker compose exec api ./node_modules/.bin/knex seed:run --knexfile services/api/src/db/knexfile.js
+```
 
 ## Cổng dịch vụ mặc định
 
