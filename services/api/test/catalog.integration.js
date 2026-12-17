@@ -283,7 +283,7 @@ test('supports admin genre CRUD with 201/Location, PATCH, duplicate slugs, 404 a
   assert.equal(changed.status, 200);
   assert.equal(changed.body.data.name, 'Đã đổi tên');
   assert.equal(changed.body.data.slug, 'the-loai-moi');
-  assert.equal((await adminRequest('patch', path).send({})).status, 400);
+  assert.equal((await adminRequest('patch', path).send({})).status, 422);
   const deleted = await adminRequest('delete', path);
   assert.equal(deleted.status, 204);
   assert.equal(deleted.text, '');

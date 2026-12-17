@@ -319,7 +319,8 @@ describe('Showtime operations API (admin & manager)', () => {
       .post('/api/v1/showtimes')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ ...basePayload, endsAt: basePayload.startsAt });
-    expect(badTime.status).toBe(400);
+    expect(badTime.status).toBe(422);
+    expect(badTime.body.error.code).toBe('VALIDATION_ERROR');
 
     const okRes = await request(app)
       .post('/api/v1/showtimes')
