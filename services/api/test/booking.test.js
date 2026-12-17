@@ -420,6 +420,25 @@ describe('POST /api/v1/bookings/:id/payment-sessions', () => {
     );
   });
 
+  it('accepts requests with no body and no Content-Type header for logged-in Customer', async () => {
+    const { app, bookingModel } = createBookingTestApp();
+    const customerToken = await makeCustomerToken();
+
+    const res = await request(app)
+      .post(`/api/v1/bookings/${BOOKING_ID}/payment-sessions`)
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.paymentUrl).toBe('https://payment.example.com/pay/demo-session');
+    expect(bookingModel.createOrReusePaymentSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingId: BOOKING_ID,
+        contact: undefined,
+        actor: expect.objectContaining({ type: 'customer', userId: CUSTOMER_ID }),
+      }),
+    );
+  });
+
   it('validates :id UUID (400) and propagates 409 BOOKING_EXPIRED', async () => {
     const { app, bookingModel } = createBookingTestApp({
       bookingModelOverrides: {

@@ -119,7 +119,7 @@ export function createBookingRouter({
     noStorePersonalData,
     validateParams(bookingIdParamsSchema),
     optionalCustomerActor,
-    validateBody422(createBookingPaymentSessionSchema),
+    validateBody422(createBookingPaymentSessionSchema.optional()),
     controller.createPaymentSession,
   );
 
