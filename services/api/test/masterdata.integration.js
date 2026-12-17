@@ -571,7 +571,7 @@ test('GET /pricing-rules returns ordered rules publicly with numeric fields and 
   }
 });
 
-test('POST /pricing-rules creates rule (201 + Location + defaults), rejects duplicate (409) and invalid (400)', async () => {
+test('POST /pricing-rules creates rule (201 + Location + defaults), rejects duplicate (409) and invalid body (422)', async () => {
   const res = await authRequest('post', '/api/v1/pricing-rules', adminToken).send({
     format: '2D',
     dayType: 'weekday',
@@ -601,12 +601,12 @@ test('POST /pricing-rules creates rule (201 + Location + defaults), rejects dupl
     { format: '3D', dayType: 'weekday', basePrice: 75000, extra: 1 },
   ]) {
     const bad = await authRequest('post', '/api/v1/pricing-rules', adminToken).send(invalid);
-    assert.equal(bad.status, 400);
+    assert.equal(bad.status, 422);
     assert.equal(bad.body.error.code, 'VALIDATION_ERROR');
   }
 });
 
-test('PATCH /pricing-rules/:id updates numeric fields, rejects empty/immutable/invalid (400) and handles 404', async () => {
+test('PATCH /pricing-rules/:id updates numeric fields, rejects empty/immutable/invalid body (422) and handles 404', async () => {
   const [rule] = await db('pricing_rules')
     .insert({ format: '2D', day_type: 'weekday', base_price: 75000 })
     .returning('*');
@@ -622,7 +622,7 @@ test('PATCH /pricing-rules/:id updates numeric fields, rejects empty/immutable/i
     assert.equal(
       (await authRequest('patch', `/api/v1/pricing-rules/${rule.id}`, adminToken).send(invalid))
         .status,
-      400,
+      422,
     );
   }
 
@@ -690,7 +690,7 @@ test('GET /combos and GET /combos/:id support pagination, isActive filter, numer
   assert.equal(notFound.body.error.code, 'COMBO_NOT_FOUND');
 });
 
-test('POST /combos creates combo (201 + Location), rejects duplicate slug (409) and invalid data (400)', async () => {
+test('POST /combos creates combo (201 + Location), rejects duplicate slug (409) and invalid data (422)', async () => {
   const payload = {
     name: 'Combo Solo',
     slug: 'combo-solo',
@@ -717,12 +717,12 @@ test('POST /combos creates combo (201 + Location), rejects duplicate slug (409) 
     { ...payload, extra: 1 },
   ]) {
     const res = await authRequest('post', '/api/v1/combos', adminToken).send(invalid);
-    assert.equal(res.status, 400);
+    assert.equal(res.status, 422);
     assert.equal(res.body.error.code, 'VALIDATION_ERROR');
   }
 });
 
-test('PATCH and DELETE /combos/:id handle updates, duplicate slug (409), 400, 404 and 204', async () => {
+test('PATCH and DELETE /combos/:id handle updates, duplicate slug (409), invalid body (422), 404 and 204', async () => {
   const [c1, c2] = await db('combos')
     .insert([
       { name: 'Combo 1', slug: 'combo-1', price: 65000, is_active: true },
@@ -747,7 +747,7 @@ test('PATCH and DELETE /combos/:id handle updates, duplicate slug (409), 400, 40
   for (const invalid of [{}, { extra: 1 }]) {
     assert.equal(
       (await authRequest('patch', `/api/v1/combos/${c1.id}`, adminToken).send(invalid)).status,
-      400,
+      422,
     );
   }
 
@@ -807,13 +807,13 @@ test('uses bigint for money columns and keeps numeric for seat multipliers in Po
   assert.equal(typeOf('pricing_rules', 'couple_multiplier'), 'numeric');
 });
 
-test('POST /pricing-rules and POST /combos reject non-integer money values with 400 VALIDATION_ERROR', async () => {
+test('POST /pricing-rules and POST /combos reject non-integer money values with 422 VALIDATION_ERROR', async () => {
   const badPricing = await authRequest('post', '/api/v1/pricing-rules', adminToken).send({
     format: '2D',
     dayType: 'weekday',
     basePrice: 75000.5,
   });
-  assert.equal(badPricing.status, 400);
+  assert.equal(badPricing.status, 422);
   assert.equal(badPricing.body.error.code, 'VALIDATION_ERROR');
 
   const badCombo = await authRequest('post', '/api/v1/combos', adminToken).send({
@@ -821,7 +821,7 @@ test('POST /pricing-rules and POST /combos reject non-integer money values with 
     slug: 'combo-le',
     price: 65000.5,
   });
-  assert.equal(badCombo.status, 400);
+  assert.equal(badCombo.status, 422);
   assert.equal(badCombo.body.error.code, 'VALIDATION_ERROR');
 });
 
