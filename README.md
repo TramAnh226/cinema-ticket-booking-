@@ -1,41 +1,97 @@
 # Cinema Ticket Booking System (CineVN)
 
-Ứng dụng đặt vé xem phim trực tuyến theo kiến trúc hướng dịch vụ (**SOA**): 1 SPA React + 3 dịch vụ Express + PostgreSQL 17.
+Hệ thống đặt vé xem phim trực tuyến theo kiến trúc hướng dịch vụ (**SOA**): **1 SPA React 19** (`apps/web`) + **3 dịch vụ Express 5** (`services/api`, `services/payment`, `services/notification`) + **PostgreSQL 17** theo mô hình **database-per-service** (3 cơ sở dữ liệu độc lập `cinema_core`, `cinema_payment`, `cinema_notification` được khởi tạo qua `docker/postgres/init-databases.sql`).
 
 ## Tài liệu dự án
-* [Tổng quan hệ thống](docs/01-TONG-QUAN-HE-THONG.md)
-* [Phân công 4 tuần cho 5 thành viên](docs/02-PHAN-CONG-4-TUAN.md)
-* [Handoff cài đặt môi trường & quy trình Git](docs/03-HANDOFF-CAI-DAT-VA-CONG-VIEC.md)
+
+- [Tổng quan hệ thống](docs/01-TONG-QUAN-HE-THONG.md)
+- [Phân công 4 tuần cho 5 thành viên](docs/02-PHAN-CONG-4-TUAN.md)
+- [Handoff cài đặt môi trường & quy trình Git](docs/03-HANDOFF-CAI-DAT-VA-CONG-VIEC.md)
+- [Điều chỉnh phân công](docs/04-DIEU-CHINH-PHAN-CONG.md)
+- [Yêu cầu nộp bài và báo cáo](docs/05-YEU-CAU-NOP-BAI-VA-BAO-CAO.md)
+- [Hợp đồng API Hold & Checkout](docs/HOLD-CHECKOUT-API-CONTRACT.md)
 
 ## Thành phần hệ thống
-* [packages/shared](packages/shared/README.md) — Schema Zod 4, quy tắc ghế lẻ, tính giá, định dạng `Intl`
-* [apps/web](apps/web/README.md) — Front-end React 19 SPA
-* [services/api](services/api/README.md) — Dịch vụ Lõi (Core API, Swagger UI, SSR `/share`)
-* [services/payment](services/payment/README.md) — Dịch vụ Thanh toán giả lập & Webhook HMAC
-* [services/notification](services/notification/README.md) — Dịch vụ Thông báo Email & Mã QR
 
-## Khởi chạy nhanh bằng Docker Compose
+- [packages/shared](packages/shared/README.md) — Schema Zod 4 dùng chung, hằng số, quy tắc ghế lẻ, tính giá và định dạng `Intl`
+- [apps/web](apps/web/README.md) — Front-end SPA (React 19, Vite, Tailwind CSS, shadcn/ui)
+- [services/api](services/api/README.md) — Dịch vụ Lõi (Core API, Swagger UI, SSR `/share`), DB `cinema_core`
+- [services/payment](services/payment/README.md) — Dịch vụ Thanh toán giả lập & Webhook HMAC, DB `cinema_payment`
+- [services/notification](services/notification/README.md) — Dịch vụ Thông báo Email & QR (xác thực Ed25519), DB `cinema_notification`
+
+## Khởi chạy bằng Docker Compose
+
+Yêu cầu: Docker Desktop (Docker Compose v2) và Node.js `>= 22.0.0` (để sinh khóa Ed25519).
+
 ```bash
 cp .env.example .env
-node scripts/generate-ed25519-keys.mjs   # dán 2 khóa vào .env
+# (Windows PowerShell: Copy-Item .env.example .env)
+
+node scripts/generate-ed25519-keys.mjs
+# Dán 2 dòng SERVICE_TOKEN_PRIVATE_KEY_PEM và SERVICE_TOKEN_PUBLIC_KEY_PEM vừa in ra vào .env
+
 docker compose up --build
 ```
-* SPA: `http://localhost:5173`
-* Swagger UI: `http://localhost:4000/api-docs`
-* Mailpit UI: `http://localhost:8025`
 
-## Kiểm thử & Chất lượng
+- Khi khởi chạy, các service chạy một lần `api-migrate`, `payment-migrate`, `notification-migrate` sẽ tự động chạy Knex `migrate:latest` cho từng database trước khi `api`, `payment`, `notification` khởi động.
+- Không commit file `.env` lên Git.
+
+## Seed dữ liệu mẫu (chạy tay)
+
+`docker compose up` **không** tự chạy seed. Dữ liệu seed hiện có trong `services/api/src/db/seeds/` gồm:
+
+- `010_master_data.js`: cụm rạp, phòng chiếu, ghế (có phòng mẫu lối đi và ghế tắt), quy tắc giá, combo.
+- `020_catalog.js`: thể loại và danh mục phim.
+
+Chạy seed từ máy host (cần cài `npm install` và biến `CORE_DATABASE_URL` trong `.env` trỏ tới PostgreSQL đang chạy):
+
+```bash
+npm run seed --workspace=@cinema/api
+```
+
+> Lưu ý *(chưa kiểm chứng)*: Có thể chạy seed trực tiếp trong container `api` bằng lệnh `docker compose exec api ./node_modules/.bin/knex seed:run --knexfile services/api/src/db/knexfile.js` (cách này chưa được kiểm chứng thực tế).
+
+## Cổng dịch vụ mặc định
+
+Theo `docker-compose.yml` và `.env.example`:
+
+| Thành phần | Cổng mặc định | Địa chỉ cục bộ |
+| --- | --- | --- |
+| Front-end SPA (`web`) | `5173` (`WEB_PORT`) | `http://localhost:5173` |
+| Core API (`api`) | `4000` (`API_PORT`) | `http://localhost:4000` (`/health`, `/api-docs`) |
+| Payment Service (`payment`) | `4001` (`PAYMENT_PORT`) | `http://localhost:4001` (`/health`) |
+| Notification Service (`notification`) | `4002` (`NOTIFICATION_PORT`) | `http://localhost:4002` (`/health`) |
+| Mailpit Web UI / SMTP (`mailpit`) | `8025` / `1025` | `http://localhost:8025` |
+| PostgreSQL 17 (`postgres`) | `5432` (`POSTGRES_PORT`) | `localhost:5432` |
+
+## Chạy dev không cần Docker cho mã nguồn
+
+Theo [docs/03-HANDOFF-CAI-DAT-VA-CONG-VIEC.md](docs/03-HANDOFF-CAI-DAT-VA-CONG-VIEC.md), cài đặt Node.js `>= 22` (`npm >= 10`), chạy `npm install`, tạo `.env` + khóa Ed25519 như trên, bật hạ tầng PostgreSQL và Mailpit rồi chạy từng workspace:
+
+```bash
+docker compose up -d postgres mailpit
+npm run migrate --workspace=@cinema/api
+npm run dev:api
+npm run dev:payment
+npm run dev:notification
+npm run dev:web
+```
+
+## Kiểm thử & Chất lượng mã
+
+Các script ở `package.json` gốc:
+
 ```bash
 npm install
 npm run lint
+npm run format:check
 npm test
+npm run test:coverage
 npm run openapi:export
 npm run openapi:lint
 npm run build
 ```
 
-## Tài khoản Demo (cập nhật sau Seed Tuần 1)
-* `admin`: `admin@cinevn.local`
-* `manager`: `manager.hcm@cinevn.local`
-* `staff`: `staff.hcm@cinevn.local`
-* `customer`: `customer@cinevn.local`
+## Tài khoản demo
+
+Chưa có seed tài khoản demo; sẽ cập nhật sau khi #23 hoàn tất.
