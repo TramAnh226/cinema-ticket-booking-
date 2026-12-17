@@ -38,7 +38,7 @@ export function createNotificationApp({
   app.get('/health', systemController.getHealth);
   app.use('/api/v1', createV1Router({ getPublicKeyPem, notificationApiController }));
 
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     const status = err.status && Number.isInteger(err.status) ? err.status : 500;
     if (status >= 500) {
       logger.error({ err: err?.message }, 'Unhandled error in notification service');
@@ -48,6 +48,7 @@ export function createNotificationApp({
         code: err.code || (status >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST'),
         message: status >= 500 ? 'Lỗi hệ thống thông báo' : err.message,
         ...(err.details ? { details: err.details } : {}),
+        requestId: req.id,
       },
     });
   });

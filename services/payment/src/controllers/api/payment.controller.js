@@ -11,6 +11,7 @@ export function createPaymentApiController(paymentService) {
           headerIdempotencyKey,
         });
 
+        if (created) res.location(session.paymentUrl);
         res.status(created ? 201 : 200).json(session);
       } catch (err) {
         next(err);

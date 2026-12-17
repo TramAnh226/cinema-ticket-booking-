@@ -27,7 +27,30 @@ export function createPaymentApp({ paymentModel, fetchImpl = fetch, retryDelaysM
       },
     }),
   );
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'form-action': [
+            "'self'",
+            ...new Set(
+              env.CLIENT_ORIGIN.split(',')
+                .map((origin) => {
+                  try {
+                    return new URL(origin.trim()).origin;
+                  } catch {
+                    return null;
+                  }
+                })
+                .filter(Boolean),
+            ),
+          ],
+          'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
+        },
+      },
+    }),
+  );
   app.use(express.json({ limit: '50kb' }));
 
   const paymentService = createPaymentService({ paymentModel, fetchImpl, logger, retryDelaysMs });
@@ -39,7 +62,7 @@ export function createPaymentApp({ paymentModel, fetchImpl = fetch, retryDelaysM
   app.use('/', createPayRouter(payController));
   app.use('/api/v1', createV1Router(paymentApiController));
 
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     const status = err.status && Number.isInteger(err.status) ? err.status : 500;
     if (status >= 500) {
       logger.error({ err: err?.message }, 'Unhandled error in payment service');
@@ -49,6 +72,7 @@ export function createPaymentApp({ paymentModel, fetchImpl = fetch, retryDelaysM
         code: err.code || (status >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST'),
         message: status >= 500 ? 'Lỗi hệ thống thanh toán' : err.message,
         ...(err.details ? { details: err.details } : {}),
+        requestId: req.id,
       },
     });
   });

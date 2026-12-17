@@ -11,8 +11,8 @@ const WEBHOOK_MAX_ATTEMPTS = WEBHOOK_RETRY_DELAYS_MS.length + 1;
 
 export const createSessionSchema = z.object({
   bookingRef: z.string().trim().min(1, 'bookingRef là bắt buộc').max(64),
-  amount: z.coerce.number().int().min(0).default(0),
-  currency: z.string().trim().min(3).max(10).default('VND'),
+  amount: z.coerce.number().int().positive(),
+  currency: z.literal('VND').default('VND'),
   description: z.string().trim().max(255).optional(),
   expiresAt: z.string().datetime().optional(),
   returnUrl: z.string().url().optional(),
@@ -203,7 +203,7 @@ export function createPaymentService({
       const parsed = createSessionSchema.safeParse(input);
       if (!parsed.success) {
         const err = new Error('Dữ liệu tạo phiên thanh toán không hợp lệ');
-        err.status = 400;
+        err.status = 422;
         err.code = 'VALIDATION_ERROR';
         err.details = parsed.error.flatten().fieldErrors;
         throw err;
@@ -212,7 +212,7 @@ export function createPaymentService({
       const data = parsed.data;
       if (data.returnUrl && !isAllowedReturnUrl(data.returnUrl)) {
         const err = new Error('returnUrl không thuộc origin được phép');
-        err.status = 400;
+        err.status = 422;
         err.code = 'INVALID_RETURN_URL';
         throw err;
       }
@@ -221,6 +221,15 @@ export function createPaymentService({
       if (idempotencyKey) {
         const existing = await paymentModel.findByIdempotencyKey(idempotencyKey);
         if (existing) {
+          const samePayload = existing.booking_ref === data.bookingRef &&
+            Number(existing.amount) === data.amount && existing.currency === data.currency &&
+            (existing.return_url ?? null) === (data.returnUrl ?? null);
+          if (!samePayload) {
+            const err = new Error('Idempotency-Key đã được dùng với payload khác');
+            err.status = 422;
+            err.code = 'IDEMPOTENCY_KEY_REUSED';
+            throw err;
+          }
           return { created: false, session: formatSessionResponse(existing) };
         }
       }
@@ -230,17 +239,47 @@ export function createPaymentService({
         ? new Date(data.expiresAt)
         : new Date(Date.now() + DEFAULT_SESSION_TTL_MS);
 
-      const tx = await paymentModel.createTransaction({
-        sessionId,
-        bookingRef: data.bookingRef,
-        amount: data.amount,
-        currency: data.currency,
-        description: data.description ?? null,
-        status: 'pending',
-        idempotencyKey,
-        returnUrl: data.returnUrl ?? null,
-        expiresAt,
-      });
+      let tx;
+      try {
+        tx = await paymentModel.createTransaction({
+          sessionId,
+          bookingRef: data.bookingRef,
+          amount: data.amount,
+          currency: data.currency,
+          description: data.description ?? null,
+          status: 'pending',
+          idempotencyKey,
+          returnUrl: data.returnUrl ?? null,
+          expiresAt,
+        });
+      } catch (cause) {
+        if (
+          idempotencyKey &&
+          (cause.code === '23505' || cause.constraint?.includes('idempotency'))
+        ) {
+          const existing = await paymentModel.findByIdempotencyKey(idempotencyKey);
+          if (existing) {
+            const samePayload = existing.booking_ref === data.bookingRef &&
+              Number(existing.amount) === data.amount && existing.currency === data.currency &&
+              (existing.return_url ?? null) === (data.returnUrl ?? null);
+            if (!samePayload) {
+              const err = new Error('Idempotency-Key đã được dùng với payload khác');
+              err.status = 422;
+              err.code = 'IDEMPOTENCY_KEY_REUSED';
+              throw err;
+            }
+            const err = new Error('Yêu cầu cùng Idempotency-Key đang được xử lý');
+            err.status = 409;
+            err.code = 'REQUEST_IN_PROGRESS';
+            throw err;
+          }
+          const err = new Error('Yêu cầu cùng Idempotency-Key đang được xử lý');
+          err.status = 409;
+          err.code = 'REQUEST_IN_PROGRESS';
+          throw err;
+        }
+        throw cause;
+      }
 
       return { created: true, session: formatSessionResponse(tx) };
     },

@@ -8,7 +8,7 @@ export function createNotificationApiController(notificationService) {
         const result = await notificationService.sendEmail(req.body ?? {}, { requestId });
         res.status(202).json({
           accepted: result.accepted,
-          logId: result.logId,
+          emailLogId: result.emailLogId,
           caller: req.serviceCaller,
           to: result.to,
           template: result.template,

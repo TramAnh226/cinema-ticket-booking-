@@ -51,7 +51,7 @@ export function renderEmailTemplate(template, data = {}) {
   }
 
   const err = new Error('Template email không được hỗ trợ');
-  err.status = 400;
+  err.status = 422;
   err.code = 'UNSUPPORTED_TEMPLATE';
   throw err;
 }
@@ -74,7 +74,7 @@ export function createNotificationService({
       const parsed = sendNotificationSchema.safeParse(input);
       if (!parsed.success) {
         const err = new Error('Dữ liệu gửi thông báo không hợp lệ');
-        err.status = 400;
+        err.status = 422;
         err.code = 'VALIDATION_ERROR';
         err.details = parsed.error.flatten().fieldErrors;
         throw err;
@@ -105,7 +105,7 @@ export function createNotificationService({
           sentAt: new Date(),
         });
 
-        return { accepted: true, logId: logRow.id, template, to };
+        return { accepted: true, emailLogId: logRow.id, template, to };
       } catch (err) {
         logger?.error?.({ requestId, err: err?.message }, 'Gửi email thất bại');
         await emailLogModel.updateLog(logRow.id, {
@@ -116,7 +116,7 @@ export function createNotificationService({
 
         const serviceErr = new Error('Không thể gửi email qua máy chủ SMTP');
         serviceErr.status = 502;
-        serviceErr.code = 'EMAIL_DELIVERY_FAILED';
+        serviceErr.code = 'EMAIL_SEND_FAILED';
         throw serviceErr;
       }
     },
