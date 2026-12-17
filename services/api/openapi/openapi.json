@@ -985,6 +985,29 @@
         "required": [
           "message"
         ]
+      },
+      "GuestSessionResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "guestToken": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "guestToken",
+              "expiresAt"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
       }
     },
     "parameters": {}
@@ -1124,7 +1147,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -1134,6 +1157,9 @@
           },
           "409": {
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -1261,7 +1287,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -1274,6 +1300,9 @@
           },
           "409": {
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -1310,7 +1339,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -1630,7 +1659,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -1640,6 +1669,9 @@
           },
           "409": {
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -1968,7 +2000,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -1981,6 +2013,9 @@
           },
           "409": {
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -2017,7 +2052,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ hoặc vi phạm quy tắc phim/thể loại"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -2361,7 +2396,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu đầu vào không hợp lệ",
+            "description": "JSON không đúng cú pháp hoặc thời lượng suất chiếu không hợp lệ",
             "content": {
               "application/json": {
                 "schema": {
@@ -2502,6 +2537,41 @@
           },
           "409": {
             "description": "Khung giờ bị trùng với suất chiếu khác cùng phòng hoặc phim đã ngừng chiếu (MOVIE_ENDED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema",
             "content": {
               "application/json": {
                 "schema": {
@@ -2867,7 +2937,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu đầu vào không hợp lệ",
+            "description": "Tham số, JSON hoặc thời lượng suất chiếu không hợp lệ",
             "content": {
               "application/json": {
                 "schema": {
@@ -3008,6 +3078,41 @@
           },
           "409": {
             "description": "Suất chiếu không còn scheduled, trùng khung giờ hoặc đổi sang phim đã ngừng chiếu (MOVIE_ENDED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema",
             "content": {
               "application/json": {
                 "schema": {
@@ -3494,7 +3599,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu đầu vào không hợp lệ",
+            "description": "Tham số hoặc JSON không hợp lệ",
             "content": {
               "application/json": {
                 "schema": {
@@ -3668,6 +3773,41 @@
               }
             }
           },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
           "429": {
             "description": "Vượt giới hạn yêu cầu",
             "content": {
@@ -3787,6 +3927,9 @@
           },
           "404": {
             "description": "Không tìm thấy suất chiếu"
+          },
+          "429": {
+            "description": "Vượt giới hạn tần suất tải sơ đồ ghế"
           },
           "500": {
             "description": "Lỗi hệ thống; không trả chi tiết SQL"
@@ -3969,7 +4112,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -3979,6 +4122,9 @@
           },
           "409": {
             "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -4127,7 +4273,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4140,6 +4286,9 @@
           },
           "409": {
             "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -4176,7 +4325,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4352,7 +4501,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4362,6 +4511,9 @@
           },
           "409": {
             "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -4487,7 +4639,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4500,6 +4652,9 @@
           },
           "409": {
             "description": "Dữ liệu trùng hoặc đang được tham chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -4536,7 +4691,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc dữ liệu không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4716,7 +4871,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc JSON không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4729,6 +4884,9 @@
           },
           "409": {
             "description": "Ghế đã tồn tại trong phòng chiếu"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -4806,7 +4964,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc JSON không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4816,6 +4974,9 @@
           },
           "404": {
             "description": "Không tìm thấy ghế"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5005,7 +5166,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "JSON không đúng cú pháp"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -5015,6 +5176,9 @@
           },
           "409": {
             "description": "Quy tắc giá cho định dạng và loại ngày này đã tồn tại"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5101,7 +5265,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc JSON không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -5111,6 +5275,9 @@
           },
           "404": {
             "description": "Không tìm thấy quy tắc giá"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5333,7 +5500,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "JSON không đúng cú pháp"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -5343,6 +5510,9 @@
           },
           "409": {
             "description": "Slug đã tồn tại"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5493,7 +5663,7 @@
             }
           },
           "400": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Tham số hoặc JSON không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -5506,6 +5676,9 @@
           },
           "409": {
             "description": "Slug đã tồn tại"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5628,10 +5801,13 @@
             }
           },
           "400": {
-            "description": "Dữ liệu đầu vào không hợp lệ"
+            "description": "JSON không đúng cú pháp"
           },
           "409": {
             "description": "Email đã tồn tại"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào không hợp lệ"
           },
           "429": {
             "description": "Vượt quá giới hạn thao tác"
@@ -5670,6 +5846,9 @@
           "400": {
             "description": "Token xác thực không hợp lệ hoặc hết hạn"
           },
+          "422": {
+            "description": "Dữ liệu đầu vào không hợp lệ"
+          },
           "429": {
             "description": "Vượt quá giới hạn thao tác"
           }
@@ -5705,6 +5884,9 @@
             }
           },
           "400": {
+            "description": "JSON không đúng cú pháp"
+          },
+          "422": {
             "description": "Email không hợp lệ"
           },
           "429": {
@@ -5741,11 +5923,17 @@
               }
             }
           },
+          "400": {
+            "description": "JSON không đúng cú pháp"
+          },
           "401": {
             "description": "Sai thông tin đăng nhập"
           },
           "403": {
             "description": "Tài khoản chưa xác thực email hoặc đã bị khóa"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào không hợp lệ"
           },
           "429": {
             "description": "Vượt quá giới hạn đăng nhập"
@@ -5842,6 +6030,31 @@
           },
           "401": {
             "description": "Access token không hợp lệ hoặc hết hạn"
+          }
+        }
+      }
+    },
+    "/api/v1/guest-sessions": {
+      "post": {
+        "operationId": "createGuestSession",
+        "tags": [
+          "Guest"
+        ],
+        "summary": "Cấp Guest token (hạn 30 phút) để khách vãng lai giữ ghế",
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "Tạo phiên khách vãng lai thành công (Cache-Control: no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestSessionResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt quá giới hạn yêu cầu theo IP"
           }
         }
       }

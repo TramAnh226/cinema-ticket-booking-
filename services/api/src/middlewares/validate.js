@@ -1,5 +1,28 @@
 import { AppError } from './errorHandler.js';
 
+/**
+ * Chuẩn hóa lỗi Zod về { formErrors, fieldErrors } với khóa phẳng (vd: "guest.email", "combos.0.quantity").
+ */
+export function formatValidationDetails(zodError) {
+  const formErrors = [];
+  const fieldErrors = {};
+
+  for (const issue of zodError?.issues || []) {
+    if (!issue.path || issue.path.length === 0) {
+      formErrors.push(issue.message);
+      continue;
+    }
+
+    const key = issue.path.map((segment) => String(segment)).join('.');
+    if (!fieldErrors[key]) {
+      fieldErrors[key] = [];
+    }
+    fieldErrors[key].push(issue.message);
+  }
+
+  return { formErrors, fieldErrors };
+}
+
 export function validateParams(schema) {
   return (req, _res, next) => {
     const parsed = schema.safeParse(req.params);
@@ -9,7 +32,7 @@ export function validateParams(schema) {
           400,
           'VALIDATION_ERROR',
           'Tham số đường dẫn không hợp lệ',
-          parsed.error.flatten(),
+          formatValidationDetails(parsed.error),
         ),
       );
     }
@@ -24,10 +47,10 @@ export function validateBody(schema) {
     if (!parsed.success) {
       return next(
         new AppError(
-          400,
+          422,
           'VALIDATION_ERROR',
           'Dữ liệu đầu vào không hợp lệ',
-          parsed.error.flatten(),
+          formatValidationDetails(parsed.error),
         ),
       );
     }
@@ -45,7 +68,7 @@ export function validateQuery(schema) {
           400,
           'VALIDATION_ERROR',
           'Tham số truy vấn không hợp lệ',
-          parsed.error.flatten(),
+          formatValidationDetails(parsed.error),
         ),
       );
     }
