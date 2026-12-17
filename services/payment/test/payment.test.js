@@ -6,9 +6,10 @@ import { env, loadEnv } from '../src/config/env.js';
 import { isAllowedReturnUrl } from '../src/services/payment.service.js';
 import { signWebhookPayload, verifyWebhookSignature } from '../src/utils/hmac.js';
 
-function createInMemoryPaymentModel() {
+function createInMemoryPaymentModel({ now = () => Date.now() } = {}) {
   const transactions = new Map();
   const byIdempotency = new Map();
+  const idempotencyRecords = new Map();
   const deliveries = [];
 
   return {
@@ -17,13 +18,19 @@ function createInMemoryPaymentModel() {
       return transactions.get(sessionId) ?? null;
     },
     async findByIdempotencyKey(key) {
-      return byIdempotency.get(key) ?? null;
+      const row = idempotencyRecords.get(key);
+      if (row && row.expires_at.getTime() <= now()) {
+        idempotencyRecords.delete(key);
+        return null;
+      }
+      return row ?? null;
     },
     async createTransaction(data) {
       const row = {
         id: crypto.randomUUID(),
         session_id: data.sessionId,
         booking_ref: data.bookingRef,
+        booking_code: data.bookingCode,
         amount: data.amount,
         currency: data.currency ?? 'VND',
         description: data.description ?? null,
@@ -38,6 +45,34 @@ function createInMemoryPaymentModel() {
         byIdempotency.set(row.idempotency_key, row);
       }
       return row;
+    },
+    async claimIdempotencyKey({ idempotencyKey, payloadHash, expiresAt }) {
+      const current = await this.findByIdempotencyKey(idempotencyKey);
+      if (current) return { claimed: false, existing: current };
+      const record = {
+        idempotency_key: idempotencyKey,
+        payload_hash: payloadHash,
+        status: 'processing',
+        response_status: null,
+        response_body: null,
+        expires_at: expiresAt,
+      };
+      idempotencyRecords.set(idempotencyKey, record);
+      return { claimed: true, record };
+    },
+    async completeIdempotencyKey(key, { responseStatus, responseBody }) {
+      const record = idempotencyRecords.get(key);
+      if (!record) return null;
+      Object.assign(record, {
+        status: 'completed',
+        response_status: responseStatus,
+        response_body: responseBody,
+      });
+      return record;
+    },
+    async releaseIdempotencyKey(key) {
+      const record = idempotencyRecords.get(key);
+      if (record?.status === 'processing') idempotencyRecords.delete(key);
     },
     async updateTransactionStatus(sessionId, { status, paidAt = null }) {
       const existing = transactions.get(sessionId);
@@ -110,16 +145,40 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
   let webhookCalls;
   let fetchResponse;
   let app;
+  let nowMs;
+
+  function sessionBody(overrides = {}) {
+    const bookingCode = overrides.bookingCode ?? 'DEMO0001';
+    return {
+      bookingRef: overrides.bookingRef ?? crypto.randomUUID(),
+      bookingCode,
+      amount: overrides.amount ?? 190000,
+      currency: overrides.currency ?? 'VND',
+      returnUrl: overrides.returnUrl ?? `${env.CLIENT_ORIGIN}/lookup?bookingCode=${bookingCode}`,
+      ...overrides,
+    };
+  }
+
+  function postSession(overrides = {}, idempotencyKey) {
+    const body = sessionBody(overrides);
+    return request(app)
+      .post('/api/v1/payments/sessions')
+      .set('x-api-key', env.PAYMENT_API_KEY)
+      .set('Idempotency-Key', idempotencyKey ?? body.bookingRef)
+      .send(body);
+  }
 
   beforeEach(() => {
-    paymentModel = createInMemoryPaymentModel();
+    nowMs = Date.now();
+    const now = () => nowMs;
+    paymentModel = createInMemoryPaymentModel({ now });
     webhookCalls = [];
     fetchResponse = async () => ({ ok: true, status: 200 });
     const fetchImpl = async (url, options) => {
       webhookCalls.push({ url, options });
       return fetchResponse(url, options);
     };
-    app = createPaymentApp({ paymentModel, fetchImpl, retryDelaysMs: [0, 0, 0, 0] });
+    app = createPaymentApp({ paymentModel, fetchImpl, retryDelaysMs: [0, 0, 0, 0], now });
   });
 
   it('GET /health returns 200', async () => {
@@ -148,71 +207,94 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
     expect(resInvalid.body.error.details?.fieldErrors).toBeTruthy();
     expect(resInvalid.body.error.requestId).toBeTruthy();
 
-    const resOpenRedirect = await request(app)
+    const invalidBookingRef = await postSession({ bookingRef: 'BK123456', bookingCode: 'DEMO1234' });
+    expect(invalidBookingRef.status).toBe(422);
+    expect(invalidBookingRef.body.error.details.fieldErrors.bookingRef).toBeTruthy();
+
+    const missingBookingCode = await request(app)
       .post('/api/v1/payments/sessions')
       .set('x-api-key', env.PAYMENT_API_KEY)
-      .send({
-        bookingRef: 'BK123456',
-        amount: 190000,
-        returnUrl: 'https://evil.example.com/phish',
-      });
+      .set('Idempotency-Key', crypto.randomUUID())
+      .send({ ...sessionBody(), bookingCode: undefined });
+    expect(missingBookingCode.status).toBe(422);
+    expect(missingBookingCode.body.error.details.fieldErrors.bookingCode).toBeTruthy();
+
+    const resOpenRedirect = await postSession({ returnUrl: 'https://evil.example.com/phish' });
     expect(resOpenRedirect.status).toBe(422);
     expect(resOpenRedirect.body.error.code).toBe('INVALID_RETURN_URL');
   });
 
-  it('accepts valid API key and supports idempotencyKey', async () => {
-    const res1 = await request(app)
-      .post('/api/v1/payments/sessions')
-      .set('x-api-key', env.PAYMENT_API_KEY)
-      .set('idempotency-key', 'idem-booking-1')
-      .send({
-        bookingRef: 'BK123456',
-        amount: 190000,
-        returnUrl: `${env.CLIENT_ORIGIN}/checkout/result?bookingCode=BK123456`,
-      });
+  it('replays the original 201 response for the same idempotency key and body', async () => {
+    const bookingRef = crypto.randomUUID();
+    const body = sessionBody({ bookingRef, bookingCode: 'DEMO1234', amount: 190000 });
+    const res1 = await postSession(body, bookingRef);
     expect(res1.status).toBe(201);
-    expect(res1.body.bookingRef).toBe('BK123456');
-    expect(res1.body.status).toBe('pending');
+    expect(res1.body.bookingRef).toBe(bookingRef);
+    expect(Object.keys(res1.body).sort()).toEqual(['bookingRef', 'expiresAt', 'paymentUrl', 'sessionId']);
     expect(res1.body.paymentUrl).toContain(`/pay/${res1.body.sessionId}`);
     expect(res1.headers.location).toBe(res1.body.paymentUrl);
 
-    const res2 = await request(app)
-      .post('/api/v1/payments/sessions')
-      .set('x-api-key', env.PAYMENT_API_KEY)
-      .set('idempotency-key', 'idem-booking-1')
-      .send({
-        bookingRef: 'BK123456',
-        amount: 190000,
-        returnUrl: `${env.CLIENT_ORIGIN}/checkout/result?bookingCode=BK123456`,
-      });
-    expect(res2.status).toBe(200);
-    expect(res2.body.sessionId).toBe(res1.body.sessionId);
+    const res2 = await postSession(body, bookingRef);
+    expect(res2.status).toBe(201);
+    expect(res2.body).toEqual(res1.body);
+    expect(res2.headers.location).toBe(res1.headers.location);
 
-    const mismatch = await request(app)
-      .post('/api/v1/payments/sessions')
-      .set('x-api-key', env.PAYMENT_API_KEY)
-      .set('idempotency-key', 'idem-booking-1')
-      .send({
-        bookingRef: 'BK123456',
-        amount: 190001,
-        returnUrl: `${env.CLIENT_ORIGIN}/checkout/result?bookingCode=BK123456`,
-      });
+    const mismatch = await postSession({ ...body, amount: 190001 }, bookingRef);
     expect(mismatch.status).toBe(422);
     expect(mismatch.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+
+    const differentBookingCode = await postSession({ ...body, bookingCode: 'DEMO9998' }, bookingRef);
+    expect(differentBookingCode.status).toBe(422);
+    expect(differentBookingCode.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+
+  it('expires Payment idempotency keys after 24 hours', async () => {
+    const bookingRef = crypto.randomUUID();
+    const body = sessionBody({ bookingRef, bookingCode: 'DEMO1235' });
+    const first = await postSession(body, bookingRef);
+    const record = await paymentModel.findByIdempotencyKey(bookingRef);
+    expect(record.expires_at.getTime()).toBe(nowMs + 24 * 60 * 60 * 1000);
+
+    nowMs += 24 * 60 * 60 * 1000 + 1;
+    const second = await postSession(body, bookingRef);
+    expect(second.status).toBe(201);
+    expect(second.body.sessionId).not.toBe(first.body.sessionId);
+  });
+
+  it('returns 409 REQUEST_IN_PROGRESS while a matching key is being created', async () => {
+    const bookingRef = crypto.randomUUID();
+    const body = sessionBody({ bookingRef, bookingCode: 'DEMO1236' });
+    const createTransaction = paymentModel.createTransaction.bind(paymentModel);
+    let markStarted;
+    let unblockCreate;
+    const started = new Promise((resolve) => { markStarted = resolve; });
+    const blocked = new Promise((resolve) => { unblockCreate = resolve; });
+    paymentModel.createTransaction = async (data) => {
+      markStarted();
+      await blocked;
+      return createTransaction(data);
+    };
+
+    const firstPromise = postSession(body, bookingRef).then((response) => response);
+    await started;
+    const concurrent = await postSession(body, bookingRef);
+    expect(concurrent.status).toBe(409);
+    expect(concurrent.body.error.code).toBe('REQUEST_IN_PROGRESS');
+
+    unblockCreate();
+    const first = await firstPromise;
+    expect(first.status).toBe(201);
   });
 
   it('renders escaped HTML mock checkout page and returns 404 for unknown session', async () => {
     const notFoundRes = await request(app).get(`/pay/${crypto.randomUUID()}`);
     expect(notFoundRes.status).toBe(404);
 
-    const createRes = await request(app)
-      .post('/api/v1/payments/sessions')
-      .set('x-api-key', env.PAYMENT_API_KEY)
-      .send({
-        bookingRef: 'BK999',
-        amount: 95000,
-        description: '<script>alert(1)</script>',
-      });
+    const createRes = await postSession({
+      bookingCode: 'DEMO9999',
+      amount: 95000,
+      description: '<script>alert(1)</script>',
+    });
 
     const pageRes = await request(app).get(`/pay/${createRes.body.sessionId}`);
     expect(pageRes.status).toBe(200);
@@ -220,17 +302,15 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
     expect(pageRes.headers['content-security-policy']).toContain(
       new URL(env.CLIENT_ORIGIN).origin,
     );
-    expect(pageRes.text).toContain('BK999');
+    expect(pageRes.text).toContain('DEMO9999');
     expect(pageRes.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(pageRes.text).not.toContain('<script>alert(1)</script>');
   });
 
   it('simulates paid outcome, sends signed HMAC webhook, and redirects 302', async () => {
-    const returnUrl = `${env.CLIENT_ORIGIN}/checkout/result?bookingCode=BK777`;
-    const createRes = await request(app)
-      .post('/api/v1/payments/sessions')
-      .set('x-api-key', env.PAYMENT_API_KEY)
-      .send({ bookingRef: 'BK777', amount: 150000, returnUrl });
+    const bookingRef = crypto.randomUUID();
+    const returnUrl = `${env.CLIENT_ORIGIN}/lookup?bookingCode=DEMO7777`;
+    const createRes = await postSession({ bookingRef, bookingCode: 'DEMO7777', amount: 150000, returnUrl });
 
     const simRes = await request(app)
       .post(`/pay/${createRes.body.sessionId}/simulate`)
@@ -248,7 +328,7 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
 
     expect(parsed.type).toBe('payment.succeeded');
     expect(parsed.status).toBe('paid');
-    expect(parsed.bookingRef).toBe('BK777');
+    expect(parsed.bookingRef).toBe(bookingRef);
     expect(
       verifyWebhookSignature({
         eventId: headers['X-Event-Id'],
@@ -269,10 +349,7 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
   });
 
   it('retries failed webhooks with the same event id and a valid signature', async () => {
-    const createRes = await request(app)
-      .post('/api/v1/payments/sessions')
-      .set('x-api-key', env.PAYMENT_API_KEY)
-      .send({ bookingRef: 'BK-RETRY', amount: 120000 });
+    const createRes = await postSession({ bookingCode: 'DEMORETRY', amount: 120000 });
 
     fetchResponse = async () =>
       webhookCalls.length === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
@@ -306,14 +383,13 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
   });
 
   it('notifies Core when opening an expired session', async () => {
-    const createRes = await request(app)
-      .post('/api/v1/payments/sessions')
-      .set('x-api-key', env.PAYMENT_API_KEY)
-      .send({
-        bookingRef: 'BK-EXPIRED',
-        amount: 120000,
-        expiresAt: new Date(Date.now() - 1000).toISOString(),
-      });
+    const bookingRef = crypto.randomUUID();
+    const createRes = await postSession({
+      bookingRef,
+      bookingCode: 'DEMOEXPR',
+      amount: 120000,
+      expiresAt: new Date(Date.now() - 1000).toISOString(),
+    });
 
     const page = await request(app).get(`/pay/${createRes.body.sessionId}`);
 
@@ -323,15 +399,12 @@ describe('@cinema/payment API, mock checkout & HMAC', () => {
     expect(JSON.parse(webhookCalls[0].options.body)).toMatchObject({
       type: 'payment.expired',
       status: 'expired',
-      bookingRef: 'BK-EXPIRED',
+      bookingRef,
     });
   });
 
   it('sends only one webhook when two /simulate requests race concurrently', async () => {
-    const createRes = await request(app)
-      .post('/api/v1/payments/sessions')
-      .set('x-api-key', env.PAYMENT_API_KEY)
-      .send({ bookingRef: 'BK-RACE', amount: 120000 });
+    const createRes = await postSession({ bookingCode: 'DEMORACE', amount: 120000 });
 
     const [resA, resB] = await Promise.all([
       request(app)
