@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BookingProvider, useBooking } from '@/contexts/BookingContext';
@@ -28,15 +28,38 @@ function SelectedSeat({ selectedId }) {
   return <CheckoutShowtimePage />;
 }
 
+function combo(n, price = 65000) {
+  return {
+    id: 'e607e48d-01cd-4e96-85f7-3f01ac4512c' + n,
+    name: 'Combo ' + n,
+    slug: 'combo-' + n,
+    imageUrl: null,
+    description: null,
+    isActive: true,
+    price,
+  };
+}
+
+function comboPage(data, page = 1, total = data.length) {
+  return Response.json({
+    data,
+    pagination: { page, pageSize: 4, total, totalPages: Math.ceil(total / 4) },
+  });
+}
+
 function setup({ routeId = id, selectedId = id, cached } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: 30000, gcTime: Infinity } },
   });
   if (cached) client.setQueryData(['showtimes', id], { data: cached });
   const request = vi.fn();
-  vi.stubGlobal('fetch', request);
+  const combos = vi.fn(async () => comboPage([]));
+  vi.stubGlobal('fetch', (url, options) =>
+    url.includes('/combos?') ? combos(url, options) : request(url, options),
+  );
   return {
     client,
+    combos,
     request,
     mount: () =>
       render(
@@ -167,4 +190,108 @@ it('uses the lowercase UUID for the request, cache and checkout of an uppercase 
     expect.anything(),
   );
   expect(client.getQueryData(['showtimes', id])).toEqual({ data: showtime });
+});
+
+it('loads active combos by page, keeps selections and reuses cached pages', async () => {
+  const user = userEvent.setup();
+  const { combos, mount } = setup({ cached: showtime });
+  combos
+    .mockResolvedValueOnce(comboPage([combo(1, '65000'), combo(2), combo(3), combo(4)], 1, 5))
+    .mockResolvedValueOnce(comboPage([combo(5, 20000)], 2, 5));
+  mount();
+  expect(screen.getByText('Đang tải bắp nước…')).toBeVisible();
+  const click = async (name) => user.click(await screen.findByRole('button', { name }));
+  await click('Tăng số lượng Combo 1');
+  expect(screen.getByText('182.500 ₫')).toBeVisible();
+  await click('Trang bắp nước sau');
+  await click('Tăng số lượng Combo 5');
+  expect(screen.getByText('202.500 ₫')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Trang bắp nước sau' })).toBeDisabled();
+  await click('Trang bắp nước trước');
+  expect(await screen.findByLabelText('Số lượng Combo 1')).toHaveTextContent('1');
+  expect(combos).toHaveBeenCalledTimes(2);
+  for (const [index, [url]] of combos.mock.calls.entries()) {
+    const params = new URL(url, 'http://localhost').searchParams;
+    expect(Object.fromEntries(params)).toEqual({
+      page: String(index + 1),
+      pageSize: '4',
+      isActive: 'true',
+    });
+  }
+});
+
+it('shows the empty state only after a successful response and allows skipping snacks', async () => {
+  const user = userEvent.setup();
+  setup({ cached: showtime }).mount();
+  expect(await screen.findByText(/Hiện chưa có bắp nước/)).toBeVisible();
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /Tiếp tục không chọn/ }));
+  expect(screen.getByRole('textbox', { name: /Họ và tên/ })).toBeVisible();
+});
+
+it('retries the failed combo page without losing previously chosen snacks', async () => {
+  const user = userEvent.setup();
+  const { combos, mount } = setup({ cached: showtime });
+  combos
+    .mockResolvedValueOnce(comboPage([combo(1), combo(2), combo(3), combo(4)], 1, 5))
+    .mockResolvedValueOnce(Response.json({ error: {} }, { status: 500 }))
+    .mockResolvedValueOnce(comboPage([combo(5)], 2, 5));
+  mount();
+  await user.click(await screen.findByRole('button', { name: 'Tăng số lượng Combo 1' }));
+  await user.click(screen.getByRole('button', { name: 'Trang bắp nước sau' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được danh sách bắp nước');
+  expect(screen.queryByText(/Hiện chưa có bắp nước/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+  expect(await screen.findByText('Combo 5')).toBeVisible();
+  expect(screen.getByText('182.500 ₫')).toBeVisible();
+  expect(combos.mock.calls[2][0]).toBe(combos.mock.calls[1][0]);
+});
+
+it('rejects missing, blank and negative prices but accepts an explicit zero', async () => {
+  const user = userEvent.setup();
+  const { combos, mount } = setup({ cached: showtime });
+  combos.mockResolvedValueOnce(
+    comboPage([combo(1, null), combo(2, ' '), combo(3, -1), combo(4, 0)]),
+  );
+  mount();
+  expect(await screen.findAllByText('Chưa có giá')).toHaveLength(3);
+  for (const n of [1, 2, 3]) {
+    expect(screen.getByRole('button', { name: 'Tăng số lượng Combo ' + n })).toBeDisabled();
+  }
+  await user.click(screen.getByRole('button', { name: 'Tăng số lượng Combo 4' }));
+  expect(screen.getByText('1 × Combo 4')).toBeVisible();
+  expect(screen.getByText('117.500 ₫', { selector: 'dd[aria-live]' })).toBeVisible();
+});
+
+it('decreases a missing combo one at a time only in the snacks summary', async () => {
+  const user = userEvent.setup();
+  const { client, combos, mount } = setup({ cached: showtime });
+  combos
+    .mockResolvedValueOnce(comboPage([combo(1), combo(2, 20000)]))
+    .mockResolvedValueOnce(comboPage([combo(2, 20000)]));
+  mount();
+  const add = await screen.findByRole('button', { name: 'Tăng số lượng Combo 1' });
+  for (let n = 0; n < 4; n++) await user.click(add);
+  await user.click(screen.getByRole('button', { name: 'Tăng số lượng Combo 2' }));
+
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ['catalog', 'combos'] });
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Tăng số lượng Combo 1' })).not.toBeInTheDocument(),
+  );
+  const summary = within(screen.getByRole('complementary', { name: 'Tóm tắt đơn vé' }));
+  expect(summary.getByText('4 × Combo 1')).toBeVisible();
+  expect(summary.getByText('397.500 ₫')).toBeVisible();
+  const minus = summary.getByRole('button', { name: 'Giảm một phần Combo 1' });
+  await user.click(minus);
+  expect(summary.getByText('3 × Combo 1')).toBeVisible();
+  expect(summary.getByText('332.500 ₫')).toBeVisible();
+  for (let n = 0; n < 3; n++) await user.click(minus);
+  expect(minus).not.toBeInTheDocument();
+  expect(summary.queryByText('1 × Combo 1')).not.toBeInTheDocument();
+  expect(summary.getByText('1 × Combo 2')).toBeVisible();
+  expect(summary.getByText('137.500 ₫')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+  expect(summary.queryByRole('button', { name: /Giảm một phần/ })).not.toBeInTheDocument();
 });

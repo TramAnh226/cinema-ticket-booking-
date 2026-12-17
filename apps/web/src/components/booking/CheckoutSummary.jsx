@@ -1,9 +1,10 @@
 import { formatDateVN, formatTimeVN, formatVND, SEAT_TYPES } from '@cinema/shared';
-import { Armchair, CalendarDays, MapPin, Ticket } from 'lucide-react';
+import { Armchair, CalendarDays, MapPin, Minus, Ticket } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
-export function CheckoutSummary({ showtime, seats, combos, totals, children }) {
+export function CheckoutSummary({ showtime, seats, combos, totals, onDecrementCombo, children }) {
   const normal = seats.every((seat) => seat.type === SEAT_TYPES.NORMAL);
 
   return (
@@ -59,11 +60,30 @@ export function CheckoutSummary({ showtime, seats, combos, totals, children }) {
               </div>
               {combos.length ? (
                 combos.map(({ id, name, quantity, unitPrice }) => (
-                  <div key={id} className="flex flex-wrap justify-between gap-2">
-                    <dt className="text-muted-foreground wrap-anywhere">
-                      {quantity} × {name}
+                  <div key={id} className="flex items-center justify-between gap-2">
+                    <dt className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                      {onDecrementCombo && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="rounded-full hover:bg-transparent dark:hover:bg-transparent"
+                          aria-label={`Giảm một phần ${name}`}
+                          onClick={() => onDecrementCombo(id)}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="flex size-7 items-center justify-center rounded-full border border-input bg-muted text-muted-foreground group-hover/button:bg-accent group-hover/button:text-foreground dark:border-muted-foreground/65"
+                          >
+                            <Minus />
+                          </span>
+                        </Button>
+                      )}
+                      <span className="wrap-anywhere">
+                        {quantity} × {name}
+                      </span>
                     </dt>
-                    <dd>{formatVND(quantity * unitPrice)}</dd>
+                    <dd className="shrink-0">{formatVND(quantity * unitPrice)}</dd>
                   </div>
                 ))
               ) : (

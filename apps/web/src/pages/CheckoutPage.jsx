@@ -56,7 +56,16 @@ function CheckoutFlow(props) {
   return <HoldCheckout key={props.holdId} {...props} form={form} />;
 }
 
-function HoldCheckout({ showtime, pricing, comboOptions = [], customer, holdId, onConfirm, form }) {
+function HoldCheckout({
+  showtime,
+  pricing,
+  comboOptions = [],
+  comboList,
+  customer,
+  holdId,
+  onConfirm,
+  form,
+}) {
   const { state, dispatch } = useBooking();
   const { selectedSeats, customerInfo } = state;
   const [rejectedIds, setRejectedIds] = useState([]);
@@ -122,6 +131,16 @@ function HoldCheckout({ showtime, pricing, comboOptions = [], customer, holdId, 
     dispatch({ type: 'SET_STEP', payload: next });
   }
 
+  function decrementCombo(id) {
+    const combo = state.combos[id];
+    dispatch({ type: 'SET_COMBO_QTY', payload: { ...combo, quantity: combo.quantity - 1 } });
+  }
+
+  function removeCombo(id) {
+    dispatch({ type: 'SET_COMBO_QTY', payload: { id, quantity: 0 } });
+    goTo('combos');
+  }
+
   const reviewGuest = form.handleSubmit((values) => {
     dispatch({ type: 'SET_CUSTOMER_INFO', payload: values });
     goTo('confirmed');
@@ -184,11 +203,9 @@ function HoldCheckout({ showtime, pricing, comboOptions = [], customer, holdId, 
           {step === 'combos' && (
             <ComboSelection
               options={comboOptions.filter((item) => !unavailableIds.has(item.id))}
+              list={comboList}
               unavailable={unavailable}
-              onRemove={(id) => {
-                dispatch({ type: 'SET_COMBO_QTY', payload: { id, quantity: 0 } });
-                goTo('combos');
-              }}
+              onRemove={removeCombo}
             />
           )}
           {step === 'checkout' && (
@@ -210,7 +227,13 @@ function HoldCheckout({ showtime, pricing, comboOptions = [], customer, holdId, 
             />
           )}
         </div>
-        <CheckoutSummary showtime={showtime} seats={selectedSeats} combos={combos} totals={totals}>
+        <CheckoutSummary
+          showtime={showtime}
+          seats={selectedSeats}
+          combos={combos}
+          totals={totals}
+          onDecrementCombo={step === 'combos' ? decrementCombo : undefined}
+        >
           {message && (
             <p role="alert" className="text-destructive">
               {message}

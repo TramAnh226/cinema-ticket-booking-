@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { showtimeDetailParamsSchema } from '@cinema/shared';
 import { CalendarX2 } from 'lucide-react';
 import { useBooking } from '@/contexts/BookingContext';
+import { comboListOptions } from '@/lib/catalogApi';
 import { apiFetch } from '@/lib/apiClient';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -28,6 +29,26 @@ function CheckoutNotice({ children, retryQuery }) {
         </Button>
       </div>
     </Card>
+  );
+}
+
+function CheckoutWithCombos({ showtime, blocked }) {
+  const [page, setPage] = useState(1);
+  const combos = useQuery({ ...comboListOptions(page), enabled: !blocked });
+  return (
+    <CheckoutPage
+      showtime={showtime}
+      pricing={showtime.pricing}
+      comboOptions={combos.data?.data}
+      comboList={{
+        page,
+        totalPages: combos.data?.pagination.totalPages,
+        onPageChange: setPage,
+        loading: combos.isPending || (combos.isError && combos.isFetching),
+        error: combos.isError,
+        onRetry: () => combos.refetch(),
+      }}
+    />
   );
 }
 
@@ -67,7 +88,7 @@ function ShowtimeCheckout({ showtime, retryQuery }) {
         </CheckoutNotice>
       )}
       <fieldset hidden={blocked} disabled={blocked} className="min-w-0">
-        <CheckoutPage showtime={showtime} pricing={showtime.pricing} />
+        <CheckoutWithCombos showtime={showtime} blocked={blocked} />
       </fieldset>
     </>
   );

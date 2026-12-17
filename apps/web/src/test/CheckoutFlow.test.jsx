@@ -244,7 +244,7 @@ it('keeps selections across pages but requires removal of explicitly inactive sn
   expect(button('Tiếp tục')).toBeDisabled();
   expect(screen.getByText('95.000 ₫')).toBeVisible();
   expect(onConfirm).not.toHaveBeenCalled();
-  await click('Gỡ món Solo');
+  await click('Bỏ khỏi đơn: Solo');
   await click('Tiếp tục');
   await click('Xem lại đơn vé');
   await click('Thanh toán');
@@ -269,7 +269,7 @@ it('handles unavailable combo IDs from Booking even with stale options and prese
   await click('Xem lại đơn vé');
   await click('Thanh toán');
   expect(await screen.findByText('Solo đã hết.')).toBeVisible();
-  await click('Gỡ món Solo');
+  await click('Bỏ khỏi đơn: Solo');
   expect(screen.queryByRole('button', { name: 'Tăng số lượng Solo' })).not.toBeInTheDocument();
   await click(/^Tiếp tục/);
   expect(input(/Email/)).toHaveValue(guest.email);
@@ -351,7 +351,7 @@ it('isolates combo rejections by hold, including late responses, without losing 
   await click('Xem lại đơn vé');
   await click('Thanh toán');
   expect(await screen.findByText(sold.message)).toBeVisible();
-  expect(button('Gỡ món Solo')).toBeVisible();
+  expect(button('Bỏ khỏi đơn: Solo')).toBeVisible();
   rerender(view('third'));
   expect(screen.queryByText(sold.message)).not.toBeInTheDocument();
   expect(screen.getByText('140.000 ₫')).toBeVisible();
