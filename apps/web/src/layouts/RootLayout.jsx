@@ -1,4 +1,5 @@
-import { Film, LogOut, Moon, Sun, Ticket, User } from 'lucide-react';
+import { ROLES } from '@cinema/shared';
+import { Film, History, LogOut, Moon, Sun, Ticket, User } from 'lucide-react';
 import { useTheme } from '@/hooks/useTheme';
 import { Link, NavLink, Outlet } from 'react-router';
 import { toast } from 'sonner';
@@ -60,6 +61,12 @@ export function RootLayout() {
               <Ticket className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
               <span>Tra cứu vé</span>
             </NavLink>
+            {auth?.isAuthenticated && auth.user?.role === ROLES.CUSTOMER && (
+              <NavLink to="/my-bookings" className={navClass}>
+                <History className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                <span>Vé của tôi</span>
+              </NavLink>
+            )}
             {auth?.isAuthenticated && ['admin', 'manager', 'staff'].includes(auth.user?.role) && (
               <NavLink to="/admin" className={navClass}>Quản trị</NavLink>
             )}

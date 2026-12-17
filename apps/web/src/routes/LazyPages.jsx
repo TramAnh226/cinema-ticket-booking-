@@ -8,6 +8,8 @@ const LazyLoginPage = lazy(() => import('../pages/LoginPage'));
 const LazyRegisterPage = lazy(() => import('../pages/RegisterPage'));
 const LazyVerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage'));
 const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
+const LazyMyBookingsPage = lazy(() => import('../pages/MyBookingsPage'));
+const LazyBookingDetailPage = lazy(() => import('../pages/BookingDetailPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
 const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
 const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
@@ -56,6 +58,22 @@ export function LookupRoute() {
   return (
     <PageSuspense>
       <LazyLookupPage />
+    </PageSuspense>
+  );
+}
+
+export function MyBookingsRoute() {
+  return (
+    <PageSuspense>
+      <LazyMyBookingsPage />
+    </PageSuspense>
+  );
+}
+
+export function BookingDetailRoute() {
+  return (
+    <PageSuspense>
+      <LazyBookingDetailPage />
     </PageSuspense>
   );
 }

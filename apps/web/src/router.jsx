@@ -1,17 +1,20 @@
 import { createBrowserRouter } from 'react-router';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
+import RequireCustomer from './components/auth/RequireCustomer';
 import AdminLayout from './layouts/AdminLayout';
 import { RootLayout } from './layouts/RootLayout';
 import {
   AdminCinemasRoute,
   AdminDashboardRoute,
   AdminScreensRoute,
+  BookingDetailRoute,
   HomeRoute,
   MovieListRoute,
   MovieOverviewRoute,
   LoginRoute,
   LookupRoute,
+  MyBookingsRoute,
   RegisterRoute,
   VerifyEmailRoute,
 } from './routes/LazyPages';
@@ -28,6 +31,22 @@ export const router = createBrowserRouter([
       { path: 'register', element: <RegisterRoute /> },
       { path: 'verify-email', element: <VerifyEmailRoute /> },
       { path: 'lookup', element: <LookupRoute /> },
+      {
+        path: 'my-bookings',
+        element: (
+          <RequireCustomer>
+            <MyBookingsRoute />
+          </RequireCustomer>
+        ),
+      },
+      {
+        path: 'my-bookings/:id',
+        element: (
+          <RequireCustomer>
+            <BookingDetailRoute />
+          </RequireCustomer>
+        ),
+      },
       {
         path: 'admin',
         element: (
