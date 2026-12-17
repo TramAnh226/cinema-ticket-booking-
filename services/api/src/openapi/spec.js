@@ -79,6 +79,16 @@ export function buildOpenApiDocument() {
     }),
   );
 
+  const GuestSessionResponse = registry.register(
+    'GuestSessionResponse',
+    z.object({
+      data: z.object({
+        guestToken: z.string(),
+        expiresAt: z.string(),
+      }),
+    }),
+  );
+
   registry.registerPath({
     method: 'get',
     path: '/health',
@@ -114,8 +124,9 @@ export function buildOpenApiDocument() {
           },
         },
       },
-      400: { description: 'Dữ liệu đầu vào không hợp lệ' },
+      400: { description: 'JSON không đúng cú pháp' },
       409: { description: 'Email đã tồn tại' },
+      422: { description: 'Dữ liệu đầu vào không hợp lệ' },
       429: { description: 'Vượt quá giới hạn thao tác' },
     },
   });
@@ -136,6 +147,7 @@ export function buildOpenApiDocument() {
         content: { 'application/json': { schema: MessageResponse } },
       },
       400: { description: 'Token xác thực không hợp lệ hoặc hết hạn' },
+      422: { description: 'Dữ liệu đầu vào không hợp lệ' },
       429: { description: 'Vượt quá giới hạn thao tác' },
     },
   });
@@ -155,7 +167,8 @@ export function buildOpenApiDocument() {
         description: 'Yêu cầu gửi lại email xác thực đã được tiếp nhận',
         content: { 'application/json': { schema: MessageResponse } },
       },
-      400: { description: 'Email không hợp lệ' },
+      400: { description: 'JSON không đúng cú pháp' },
+      422: { description: 'Email không hợp lệ' },
       429: { description: 'Vượt quá giới hạn thao tác' },
     },
   });
@@ -175,8 +188,10 @@ export function buildOpenApiDocument() {
         description: 'Đăng nhập thành công',
         content: { 'application/json': { schema: AuthSessionResponse } },
       },
+      400: { description: 'JSON không đúng cú pháp' },
       401: { description: 'Sai thông tin đăng nhập' },
       403: { description: 'Tài khoản chưa xác thực email hoặc đã bị khóa' },
+      422: { description: 'Dữ liệu đầu vào không hợp lệ' },
       429: { description: 'Vượt quá giới hạn đăng nhập' },
     },
   });
@@ -232,6 +247,22 @@ export function buildOpenApiDocument() {
         },
       },
       401: { description: 'Access token không hợp lệ hoặc hết hạn' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/guest-sessions',
+    operationId: 'createGuestSession',
+    tags: ['Guest'],
+    summary: 'Cấp Guest token (hạn 30 phút) để khách vãng lai giữ ghế',
+    security: [],
+    responses: {
+      201: {
+        description: 'Tạo phiên khách vãng lai thành công (Cache-Control: no-store)',
+        content: { 'application/json': { schema: GuestSessionResponse } },
+      },
+      429: { description: 'Vượt quá giới hạn yêu cầu theo IP' },
     },
   });
 

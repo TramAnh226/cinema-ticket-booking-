@@ -81,6 +81,16 @@ const envSchema = z.object({
   JWT_AUDIENCE: z.string().default('cinema-web-client'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  GUEST_TOKEN_TTL_SECONDS: z.coerce.number().int().min(600).max(86400).default(1800),
+  GUEST_TOKEN_MIN_REMAINING_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+  GUEST_SESSION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  GUEST_SESSION_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+  IDEMPOTENCY_TTL_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
+  IDEMPOTENCY_LOCK_TTL_SECONDS: z.coerce.number().int().min(5).max(300).default(60),
+  SEAT_HOLD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  SEAT_HOLD_RELEASE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  SEAT_POLLING_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(240),
+  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   COOKIE_SECURE: z
     .string()
     .optional()

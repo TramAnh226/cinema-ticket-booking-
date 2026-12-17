@@ -41,10 +41,7 @@ export function calculateSeatPrice({
 }
 
 /**
- * Kiểm tra quy tắc ghế lẻ trên một hàng ghế:
- * Không cho phép để lại đúng 1 ghế trống lẻ kẹp giữa 2 ghế đã có người/đang chọn,
- * hoặc kẹp giữa mép tường (đầu/cuối hàng) và ghế đã chọn/đã đặt,
- * trừ khi tổng số ghế trống ban đầu trên hàng chỉ còn đúng 1 ghế.
+ * Kiểm tra ghế lẻ mới phát sinh trong từng dãy có số cột liên tiếp.
  *
  * @param {Array<{id: string, col: number, status: 'available'|'held'|'booked'}>} rowSeats
  * @param {string[]} selectedSeatIds
@@ -69,28 +66,20 @@ export function validateRowSingleSeatRule(rowSeats, selectedSeatIds) {
     const current = sorted[i];
     if (isOccupied(current)) continue;
 
-    // Kiểm tra kích thước cụm ghế trống liên tiếp chứa current
-    let left = i;
-    while (left > 0 && !isOccupied(sorted[left - 1])) {
-      left -= 1;
-    }
-    let right = i;
-    while (right < sorted.length - 1 && !isOccupied(sorted[right + 1])) {
-      right += 1;
-    }
+    // Lối đi hoặc ghế tắt làm ngắt dãy, dù hai ghế đứng cạnh nhau trong mảng.
+    const left = sorted[i - 1];
+    const right = sorted[i + 1];
+    const hasLeft = left?.col === current.col - 1;
+    const hasRight = right?.col === current.col + 1;
+    if ((hasLeft && !isOccupied(left)) || (hasRight && !isOccupied(right))) continue;
 
-    const gapLength = right - left + 1;
-    if (gapLength === 1) {
-      // Kiểm tra nếu trước khi chọn, cụm trống ban đầu vốn > 1 (tức là chính thao tác chọn mới tạo ra ghế lẻ)
-      const leftSelected = left > 0 && selectedSet.has(sorted[left - 1].id);
-      const rightSelected = right < sorted.length - 1 && selectedSet.has(sorted[right + 1].id);
-      if (leftSelected || rightSelected) {
-        return {
-          valid: false,
-          reason: `Không được để trống 1 ghế lẻ tại cột ${current.col}`,
-          orphanCol: current.col,
-        };
-      }
+    // Chỉ báo ghế lẻ do chính lượt chọn này tạo ra.
+    if ((hasLeft && selectedSet.has(left.id)) || (hasRight && selectedSet.has(right.id))) {
+      return {
+        valid: false,
+        reason: `Không được để trống 1 ghế lẻ tại cột ${current.col}`,
+        orphanCol: current.col,
+      };
     }
   }
 
