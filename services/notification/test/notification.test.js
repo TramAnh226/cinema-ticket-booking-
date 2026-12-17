@@ -115,13 +115,14 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
     expect(wrongScopeRes.status).toBe(403);
   });
 
-  it('rejects invalid recipient or template with 400 and logs 502 when SMTP fails', async () => {
+  it('rejects invalid recipient or template with 422 and logs 502 when SMTP fails', async () => {
     const token = await signToken();
     const badRes = await request(app)
       .post('/api/v1/notifications/send')
       .set('Authorization', `Bearer ${token}`)
       .send({ template: 'verify-email', to: 'not-an-email' });
-    expect(badRes.status).toBe(400);
+    expect(badRes.status).toBe(422);
+    expect(badRes.body.error.requestId).toBeTruthy();
 
     shouldFailMailer = true;
     const failRes = await request(app)
@@ -129,6 +130,7 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ template: 'verify-email', to: 'guest@example.com' });
     expect(failRes.status).toBe(502);
+    expect(failRes.body.error.code).toBe('EMAIL_SEND_FAILED');
     expect(emailLogModel.logs[0].status).toBe('failed');
   });
 
