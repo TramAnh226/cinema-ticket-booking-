@@ -214,8 +214,6 @@ export function createShowtimeModel(connection = db) {
         .join('cinemas as c', 'c.id', 'sc.cinema_id')
         .select('sc.cinema_id as cinemaId')
         .where('sc.id', screenId)
-        .where('sc.is_active', true)
-        .where('c.is_active', true)
         .first();
       return row ? row.cinemaId : null;
     },
@@ -231,9 +229,24 @@ export function createShowtimeModel(connection = db) {
 
     async createShowtime({ movieId, screenId, format, startsAt, endsAt }) {
       return connection.transaction(async (trx) => {
-        const movie = await trx('movies').select('id', 'title').where({ id: movieId }).first();
+        const movie = await trx('movies')
+          .select('id', 'title', 'status', 'duration_minutes')
+          .where({ id: movieId })
+          .first();
         if (!movie) {
           throw makeDomainError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
+        }
+        if (movie.status === 'ended') {
+          throw makeDomainError(409, 'MOVIE_ENDED', 'Phim đã ngừng chiếu');
+        }
+
+        const durationMs = new Date(endsAt).getTime() - new Date(startsAt).getTime();
+        if (durationMs < movie.duration_minutes * 60_000) {
+          throw makeDomainError(
+            400,
+            'VALIDATION_ERROR',
+            'Thời lượng suất chiếu ngắn hơn thời lượng phim',
+          );
         }
 
         const screen = await trx('screens as sc')
@@ -305,7 +318,9 @@ export function createShowtimeModel(connection = db) {
         const nextStartsAt = patch.startsAt ?? current.starts_at;
         const nextEndsAt = patch.endsAt ?? current.ends_at;
 
-        if (Date.parse(nextEndsAt) <= Date.parse(nextStartsAt)) {
+        const nextStartsMs = new Date(nextStartsAt).getTime();
+        const nextEndsMs = new Date(nextEndsAt).getTime();
+        if (nextEndsMs <= nextStartsMs) {
           throw makeDomainError(
             400,
             'VALIDATION_ERROR',
@@ -313,9 +328,34 @@ export function createShowtimeModel(connection = db) {
           );
         }
 
-        const movie = await trx('movies').select('id', 'title').where({ id: nextMovieId }).first();
+        const movie = await trx('movies')
+          .select('id', 'title', 'status', 'duration_minutes')
+          .where({ id: nextMovieId })
+          .first();
         if (!movie) {
           throw makeDomainError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
+        }
+
+        if (
+          patch.movieId !== undefined &&
+          patch.movieId !== current.movie_id &&
+          movie.status === 'ended'
+        ) {
+          throw makeDomainError(409, 'MOVIE_ENDED', 'Phim đã ngừng chiếu');
+        }
+
+        if (
+          patch.startsAt !== undefined ||
+          patch.endsAt !== undefined ||
+          patch.movieId !== undefined
+        ) {
+          if (nextEndsMs - nextStartsMs < movie.duration_minutes * 60_000) {
+            throw makeDomainError(
+              400,
+              'VALIDATION_ERROR',
+              'Thời lượng suất chiếu ngắn hơn thời lượng phim',
+            );
+          }
         }
 
         const screen = await trx('screens as sc')

@@ -196,7 +196,9 @@ export function registerShowtimePaths(registry) {
       401: errorResponse('Chưa xác thực hoặc token không hợp lệ'),
       403: errorResponse('Chỉ Admin hoặc Manager được tạo suất chiếu'),
       404: errorResponse('Không tìm thấy phim, phòng chiếu hoặc ngoài phạm vi quản lý'),
-      409: errorResponse('Khung giờ bị trùng với suất chiếu khác cùng phòng'),
+      409: errorResponse(
+        'Khung giờ bị trùng với suất chiếu khác cùng phòng hoặc phim đã ngừng chiếu (MOVIE_ENDED)',
+      ),
       429: errorResponse('Vượt giới hạn yêu cầu'),
       500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
@@ -225,7 +227,9 @@ export function registerShowtimePaths(registry) {
       401: errorResponse('Chưa xác thực hoặc token không hợp lệ'),
       403: errorResponse('Chỉ Admin hoặc Manager được cập nhật suất chiếu'),
       404: errorResponse('Không tìm thấy suất chiếu hoặc ngoài phạm vi quản lý'),
-      409: errorResponse('Suất chiếu không còn scheduled hoặc trùng khung giờ'),
+      409: errorResponse(
+        'Suất chiếu không còn scheduled, trùng khung giờ hoặc đổi sang phim đã ngừng chiếu (MOVIE_ENDED)',
+      ),
       429: errorResponse('Vượt giới hạn yêu cầu'),
       500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
