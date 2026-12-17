@@ -1,8 +1,9 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { importPKCS8, SignJWT } from 'jose';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createNotificationApp } from '../src/app.js';
+import { loadEnv } from '../src/config/env.js';
 import { escapeHtml } from '../src/utils/emailHelpers.js';
 
 describe('@cinema/notification Ed25519 service auth & escaping', () => {
@@ -57,5 +58,31 @@ describe('@cinema/notification Ed25519 service auth & escaping', () => {
 
   it('escapes HTML tags in email template values', () => {
     expect(escapeHtml('<script>alert(1)</script>')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;');
+  });
+
+  it('requires real DB URL in production while preserving dev/test defaults', () => {
+    expect(loadEnv({ NODE_ENV: 'development' }).NOTIFICATION_DATABASE_URL).toContain(
+      'notification_dev_pass',
+    );
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
+      expect(() =>
+        loadEnv({
+          NODE_ENV: 'production',
+          NOTIFICATION_DATABASE_URL:
+            'postgresql://notification_user:notification_dev_pass@localhost:5432/cinema_notification',
+        }),
+      ).toThrow(/Insecure production environment/);
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    const prodEnv = loadEnv({
+      NODE_ENV: 'production',
+      NOTIFICATION_DATABASE_URL: 'postgresql://prod_notif:strong@db:5432/cinema_notification',
+    });
+    expect(prodEnv.NODE_ENV).toBe('production');
   });
 });
