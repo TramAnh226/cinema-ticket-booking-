@@ -5390,9 +5390,6 @@
               }
             }
           },
-          "400": {
-            "description": "Dữ liệu không hợp lệ"
-          },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
           },
@@ -5401,6 +5398,9 @@
           },
           "409": {
             "description": "Quy tắc giá cho định dạng và loại ngày này đã tồn tại"
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5486,9 +5486,6 @@
               }
             }
           },
-          "400": {
-            "description": "Dữ liệu không hợp lệ"
-          },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
           },
@@ -5497,6 +5494,9 @@
           },
           "404": {
             "description": "Không tìm thấy quy tắc giá"
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5718,9 +5718,6 @@
               }
             }
           },
-          "400": {
-            "description": "Dữ liệu không hợp lệ"
-          },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
           },
@@ -5729,6 +5726,9 @@
           },
           "409": {
             "description": "Slug đã tồn tại"
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5878,9 +5878,6 @@
               }
             }
           },
-          "400": {
-            "description": "Dữ liệu không hợp lệ"
-          },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
           },
@@ -5892,6 +5889,9 @@
           },
           "409": {
             "description": "Slug đã tồn tại"
+          },
+          "422": {
+            "description": "Dữ liệu không hợp lệ"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
