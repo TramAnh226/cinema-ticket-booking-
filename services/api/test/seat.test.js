@@ -86,4 +86,21 @@ describe('GET /api/v1/showtimes/:showtimeId/seats', () => {
     expect(res.status).toBe(400);
     expect(seatModel.getSeatStatuses).not.toHaveBeenCalled();
   });
+
+  it('enforces seat polling rate limit on GET /api/v1/showtimes/:showtimeId/seats', async () => {
+    const seatModel = {
+      getSeatStatuses: vi.fn().mockResolvedValue(mockSeats),
+    };
+    const app = createApp({ seatModel, seatPollingRateLimitMax: 2 });
+
+    const r1 = await request(app).get(`/api/v1/showtimes/${showtimeId}/seats`);
+    const r2 = await request(app).get(`/api/v1/showtimes/${showtimeId}/seats`);
+    const r3 = await request(app).get(`/api/v1/showtimes/${showtimeId}/seats`);
+
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(r3.status).toBe(429);
+    expect(r3.body.error.code).toBe('RATE_LIMITED');
+    expect(r3.headers['retry-after']).toBeTruthy();
+  });
 });

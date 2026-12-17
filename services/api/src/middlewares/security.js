@@ -68,6 +68,7 @@ export function createRateLimiter({
 }
 
 const SEAT_POLLING_PATHS_RE = /^\/api\/v1\/(showtimes\/[^/]+\/seats|seat-holds\/active)\/?$/;
+const PAYMENT_WEBHOOK_PATH_RE = /^\/api\/v1\/webhooks\/payment\/?$/;
 
 export function createGlobalRateLimiter({
   max = env.GLOBAL_RATE_LIMIT_MAX,
@@ -81,7 +82,7 @@ export function createGlobalRateLimiter({
     skip:
       skip ??
       ((req) =>
-        req.path === '/api/v1/webhooks/payment' ||
+        PAYMENT_WEBHOOK_PATH_RE.test(req.path) ||
         (req.method === 'GET' && SEAT_POLLING_PATHS_RE.test(req.path))),
   });
 }

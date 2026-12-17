@@ -82,7 +82,7 @@ function createInMemoryIdempotencyModel() {
 
     async recordInTransaction(_trx, { ownerKey, operation, idempotencyKey, lockToken, status, body, headers }) {
       const row = rows.get(makeKey(ownerKey, operation, idempotencyKey));
-      if (!row || row.lock_token !== lockToken) {
+      if (!row || row.status !== 'processing' || row.lock_token !== lockToken) {
         throw new AppError(409, 'REQUEST_IN_PROGRESS', 'Khóa đã bị tiếp quản');
       }
       row.status = 'completed';
@@ -95,10 +95,20 @@ function createInMemoryIdempotencyModel() {
     async saveResult({ ownerKey, operation, idempotencyKey, lockToken, status, body, headers }) {
       const row = rows.get(makeKey(ownerKey, operation, idempotencyKey));
       if (!row || row.lock_token !== lockToken) return false;
+      const isSuccessStatus = status >= 200 && status < 300;
+      const canUpdate =
+        row.status === 'processing' ||
+        (isSuccessStatus &&
+          row.status === 'completed' &&
+          row.response_status >= 200 &&
+          row.response_status < 300);
+      if (!canUpdate) return false;
       row.status = 'completed';
       row.response_status = status;
       row.response_body = body;
-      row.response_headers = headers;
+      if (headers) {
+        row.response_headers = { ...(row.response_headers || {}), ...headers };
+      }
       return true;
     },
 
@@ -340,5 +350,124 @@ describe('@cinema/api Guest Session, Owner Auth & Idempotency', () => {
       .send({ seatIds: ['s9'] });
     expect(conflict.status).toBe(409);
     expect(conflict.body.error.code).toBe('REQUEST_IN_PROGRESS');
+  });
+
+  it('preserves committed 201 + Location when post-commit step throws 409/422, updates 2xx paymentUrl, and normalizes UUID case', async () => {
+    const guestSessionModel = createInMemoryGuestSessionModel();
+    const idempotencyModel = createInMemoryIdempotencyModel();
+    const { authenticateOrGuest } = createOwnerAuthMiddlewares({ guestSessionModel });
+
+    const testApp = express();
+    testApp.use(httpLogger);
+    testApp.use(defaultJsonBody());
+
+    testApp.post(
+      '/bookings',
+      authenticateOrGuest,
+      idempotency({ operation: 'POST /bookings', idempotencyModel, lockTtlSeconds: 60 }),
+      async (req, res, next) => {
+        try {
+          const initialBody = {
+            data: { bookingId: 'b-1', paymentUrl: null, paymentExpiresAt: null },
+          };
+          await req.idempotency.record({}, {
+            status: 201,
+            body: initialBody,
+            headers: { Location: '/api/v1/bookings/b-1' },
+          });
+
+          if (req.body.postCommitConflict) {
+            throw new AppError(409, 'PAYMENT_SESSION_CONFLICT', 'Post-commit failure');
+          }
+
+          if (req.body.updatePaymentUrl) {
+            return res.status(201).json({
+              data: {
+                bookingId: 'b-1',
+                paymentUrl: 'https://payment.example/s-1',
+                paymentExpiresAt: '2026-12-17T12:14:00Z',
+              },
+            });
+          }
+
+          return res.location('/api/v1/bookings/b-1').status(201).json(initialBody);
+        } catch (err) {
+          return next(err);
+        }
+      },
+    );
+    testApp.use(errorHandler);
+
+    const token = await signAccessToken({ userId: 'cust-1', role: ROLES.CUSTOMER });
+
+    // 1. Committed 201 must NOT be overwritten by a post-commit 409 error
+    const keyConflict = crypto.randomUUID().toUpperCase();
+    const postCommitErrRes = await request(testApp)
+      .post('/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', keyConflict)
+      .send({ postCommitConflict: true });
+    expect(postCommitErrRes.status).toBe(409);
+
+    const replayCommitted = await request(testApp)
+      .post('/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', keyConflict.toLowerCase())
+      .send({ postCommitConflict: true });
+    expect(replayCommitted.status).toBe(201);
+    expect(replayCommitted.headers.location).toBe('/api/v1/bookings/b-1');
+    expect(replayCommitted.body).toEqual({
+      data: { bookingId: 'b-1', paymentUrl: null, paymentExpiresAt: null },
+    });
+
+    // 2. Post-commit 2xx update (e.g. Booking + paymentUrl) updates body and preserves Location
+    const keyPay = crypto.randomUUID();
+    const withPay = await request(testApp)
+      .post('/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', keyPay)
+      .send({ updatePaymentUrl: true });
+    expect(withPay.status).toBe(201);
+
+    const replayPay = await request(testApp)
+      .post('/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', keyPay)
+      .send({ updatePaymentUrl: true });
+    expect(replayPay.status).toBe(201);
+    expect(replayPay.headers.location).toBe('/api/v1/bookings/b-1');
+    expect(replayPay.body.data.paymentUrl).toBe('https://payment.example/s-1');
+  });
+
+  it('does not release processing lock on premature client close (only on finish)', async () => {
+    const EventEmitter = (await import('node:events')).EventEmitter;
+    const idempotencyModel = createInMemoryIdempotencyModel();
+    const mw = idempotency({ operation: 'POST /holds', idempotencyModel, lockTtlSeconds: 60 });
+    const key = crypto.randomUUID();
+
+    const req = {
+      get: (name) => (name.toLowerCase() === 'idempotency-key' ? key : undefined),
+      owner: { type: 'customer', userId: 'cust-close' },
+      body: { seatIds: ['s1'] },
+      log: { error: () => {} },
+    };
+    const res = new EventEmitter();
+    res.statusCode = 200;
+    res.json = () => res;
+    res.getHeader = () => undefined;
+    res.setHeader = () => {};
+
+    await new Promise((resolve) => {
+      mw(req, res, resolve);
+    });
+
+    // Client disconnects early before response finishes -> lock must remain in processing
+    res.emit('close');
+    expect(idempotencyModel.rows.size).toBe(1);
+
+    // Server finishes without calling res.json -> lock is released
+    res.emit('finish');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(idempotencyModel.rows.size).toBe(0);
   });
 });

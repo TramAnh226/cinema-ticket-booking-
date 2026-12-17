@@ -67,7 +67,7 @@ export function idempotency({
       return next(new AppError(401, 'UNAUTHORIZED', 'Không xác định được chủ sở hữu yêu cầu'));
     }
 
-    const idempotencyKey = parsedKey.data;
+    const idempotencyKey = parsedKey.data.toLowerCase();
     const requestHash = hashIdempotencyRequest(req.validatedBody ?? req.body);
     const lockToken = crypto.randomUUID();
     const now = new Date();
@@ -168,13 +168,18 @@ export function idempotency({
             });
 
         Promise.resolve(persistTask)
-          .catch(() => {})
+          .catch((err) => {
+            req.log?.error(
+              { err, requestId: req.id, operation, idempotencyKey },
+              'Failed to persist or release idempotency record',
+            );
+          })
           .finally(() => origJson(body));
 
         return res;
       };
 
-      res.on('close', () => {
+      res.on('finish', () => {
         if (!settled) {
           settled = true;
           Promise.resolve(
@@ -184,7 +189,12 @@ export function idempotency({
               idempotencyKey,
               lockToken,
             }),
-          ).catch(() => {});
+          ).catch((err) => {
+            req.log?.error(
+              { err, requestId: req.id, operation, idempotencyKey },
+              'Failed to release idempotency processing lock',
+            );
+          });
         }
       });
 

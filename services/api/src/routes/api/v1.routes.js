@@ -15,7 +15,11 @@ export function createV1Router(options = {}) {
   router.get('/ping', systemController.ping);
   router.use(createCatalogRouter(options.catalogModel));
   router.use(createShowtimeRouter(options.showtimeModel));
-  router.use(createSeatRouter(options.seatModel));
+  router.use(
+    createSeatRouter(options.seatModel, {
+      seatPollingRateLimitMax: options.seatPollingRateLimitMax,
+    }),
+  );
   router.use(createMasterDataRouter(options.masterDataModel));
   router.use(
     '/auth',

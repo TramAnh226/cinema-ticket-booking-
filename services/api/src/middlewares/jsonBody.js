@@ -1,7 +1,7 @@
 import express from 'express';
 
 const MOVIE_POSTER_PATH_RE = /^\/api\/v1\/movies\/[^/]+\/poster\/?$/;
-const PAYMENT_WEBHOOK_PATH = '/api/v1/webhooks/payment';
+const PAYMENT_WEBHOOK_PATH_RE = /^\/api\/v1\/webhooks\/payment\/?$/;
 
 /**
  * Middleware parse JSON với giới hạn kích thước tùy chỉnh cho từng route.
@@ -19,7 +19,7 @@ export function defaultJsonBody() {
 
   return (req, res, next) => {
     const path = req.path || '';
-    if (path === PAYMENT_WEBHOOK_PATH) {
+    if (PAYMENT_WEBHOOK_PATH_RE.test(path)) {
       return next();
     }
     if (req.method === 'PUT' && MOVIE_POSTER_PATH_RE.test(path)) {

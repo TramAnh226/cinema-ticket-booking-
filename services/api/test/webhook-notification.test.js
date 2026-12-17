@@ -340,4 +340,69 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     expect(expRes.status).toBe(200);
     expect(webhookModel.bookings.get(bookingIdExpireTarget).status).toBe(BOOKING_STATUSES.EXPIRED);
   });
+
+  it('returns 200 immediately after DB commit without waiting for slow Notification retries', async () => {
+    const bookingId = '3fc36fee-1956-4a16-b33d-f6fc0a150eb8';
+    const webhookModel = createInMemoryWebhookModel([
+      {
+        id: bookingId,
+        bookingCode: 'ASYNC12345',
+        status: BOOKING_STATUSES.PENDING_PAYMENT,
+        totalAmount: 150000,
+        currency: 'VND',
+        paymentSessionId: 'ps_async',
+        guestEmail: 'async@example.com',
+      },
+    ]);
+
+    let resolveSlowEmail;
+    let notifyDispatched = false;
+    const notificationClient = {
+      sendTicketIssued: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            notifyDispatched = true;
+            resolveSlowEmail = resolve;
+          }),
+      ),
+    };
+
+    const app = createApp({
+      webhookModel,
+      notificationClient,
+      getWebhookSecret: () => env.PAYMENT_WEBHOOK_SECRET,
+    });
+
+    const payload = {
+      eventId: 'evt_async_1',
+      type: 'payment.succeeded',
+      sessionId: 'ps_async',
+      bookingRef: bookingId,
+      amount: 150000,
+      currency: 'VND',
+      occurredAt: '2026-12-17T12:05:00Z',
+    };
+    const rawBody = JSON.stringify(payload);
+    const timestamp = String(Date.now());
+    const signature = signPaymentWebhookPayload({
+      eventId: payload.eventId,
+      timestamp,
+      rawBody,
+      secret: env.PAYMENT_WEBHOOK_SECRET,
+    });
+
+    const res = await request(app)
+      .post('/api/v1/webhooks/payment')
+      .set('Content-Type', 'application/json')
+      .set('X-Event-Id', payload.eventId)
+      .set('X-Timestamp', timestamp)
+      .set('X-Signature', signature)
+      .send(rawBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ received: true, duplicate: false });
+    expect(notifyDispatched).toBe(true);
+    expect(webhookModel.bookings.get(bookingId).status).toBe(BOOKING_STATUSES.CONFIRMED);
+    resolveSlowEmail({ sent: true });
+  });
 });

@@ -1,6 +1,10 @@
 import { AppError } from '../middlewares/errorHandler.js';
 import { db } from '../db/knex.js';
 
+function toJsonbParam(value) {
+  return value === undefined || value === null ? null : JSON.stringify(value);
+}
+
 export function createKnexIdempotencyModel(knex = db) {
   async function findByKey(ownerKey, operation, idempotencyKey) {
     return knex('idempotency_keys')
@@ -128,13 +132,14 @@ export function createKnexIdempotencyModel(knex = db) {
           owner_key: ownerKey,
           operation,
           idempotency_key: idempotencyKey,
+          status: 'processing',
           lock_token: lockToken,
         })
         .update({
           status: 'completed',
           response_status: status,
-          response_body: body,
-          response_headers: headers,
+          response_body: toJsonbParam(body),
+          response_headers: toJsonbParam(headers),
           updated_at: trx.fn.now(),
         })
         .returning('*');
@@ -159,20 +164,40 @@ export function createKnexIdempotencyModel(knex = db) {
       body,
       headers = null,
     }) {
-      const updated = await knex('idempotency_keys')
-        .where({
-          owner_key: ownerKey,
-          operation,
-          idempotency_key: idempotencyKey,
-          lock_token: lockToken,
-        })
-        .update({
-          status: 'completed',
-          response_status: status,
-          response_body: body,
-          response_headers: headers,
-          updated_at: knex.fn.now(),
+      const serializedBody = toJsonbParam(body);
+      const serializedHeaders = toJsonbParam(headers);
+      const isSuccessStatus = status >= 200 && status < 300;
+
+      const query = knex('idempotency_keys').where({
+        owner_key: ownerKey,
+        operation,
+        idempotency_key: idempotencyKey,
+        lock_token: lockToken,
+      });
+
+      if (isSuccessStatus) {
+        query.andWhere((qb) => {
+          qb.where('status', 'processing').orWhere((completedQb) => {
+            completedQb
+              .where('status', 'completed')
+              .andWhere('response_status', '>=', 200)
+              .andWhere('response_status', '<', 300);
+          });
         });
+      } else {
+        query.andWhere('status', 'processing');
+      }
+
+      const updated = await query.update({
+        status: 'completed',
+        response_status: status,
+        response_body: serializedBody,
+        response_headers: knex.raw(
+          'CASE WHEN response_headers IS NULL AND ?::jsonb IS NULL THEN NULL ELSE COALESCE(response_headers, \'{}\'::jsonb) || COALESCE(?::jsonb, \'{}\'::jsonb) END',
+          [serializedHeaders, serializedHeaders],
+        ),
+        updated_at: knex.fn.now(),
+      });
 
       return updated > 0;
     },

@@ -127,4 +127,33 @@ describe('apiClient guest token & Idempotency-Key retry behavior', () => {
     });
     expect(transferRes.data.holdId).toBe('h1');
   });
+
+  it('extracts retryAfter and requestId on 429 RATE_LIMITED responses', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Quá nhiều yêu cầu',
+            requestId: 'req-429-xyz',
+          },
+        }),
+        {
+          status: 429,
+          headers: {
+            'Content-Type': 'application/json',
+            'Retry-After': '42',
+          },
+        },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(apiFetch('/guest-sessions', { method: 'POST' })).rejects.toMatchObject({
+      status: 429,
+      code: 'RATE_LIMITED',
+      retryAfter: 42,
+      requestId: 'req-429-xyz',
+    });
+  });
 });

@@ -2621,6 +2621,9 @@
           "404": {
             "description": "Không tìm thấy suất chiếu"
           },
+          "429": {
+            "description": "Vượt giới hạn tần suất tải sơ đồ ghế"
+          },
           "500": {
             "description": "Lỗi hệ thống; không trả chi tiết SQL"
           }
@@ -3789,10 +3792,13 @@
             }
           },
           "400": {
-            "description": "Dữ liệu đầu vào không hợp lệ"
+            "description": "JSON không đúng cú pháp"
           },
           "409": {
             "description": "Email đã tồn tại"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào không hợp lệ"
           },
           "429": {
             "description": "Vượt quá giới hạn thao tác"
@@ -3831,6 +3837,9 @@
           "400": {
             "description": "Token xác thực không hợp lệ hoặc hết hạn"
           },
+          "422": {
+            "description": "Dữ liệu đầu vào không hợp lệ"
+          },
           "429": {
             "description": "Vượt quá giới hạn thao tác"
           }
@@ -3866,6 +3875,9 @@
             }
           },
           "400": {
+            "description": "JSON không đúng cú pháp"
+          },
+          "422": {
             "description": "Email không hợp lệ"
           },
           "429": {
@@ -3902,11 +3914,17 @@
               }
             }
           },
+          "400": {
+            "description": "JSON không đúng cú pháp"
+          },
           "401": {
             "description": "Sai thông tin đăng nhập"
           },
           "403": {
             "description": "Tài khoản chưa xác thực email hoặc đã bị khóa"
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào không hợp lệ"
           },
           "429": {
             "description": "Vượt quá giới hạn đăng nhập"

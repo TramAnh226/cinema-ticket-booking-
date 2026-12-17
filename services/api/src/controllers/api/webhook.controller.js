@@ -177,15 +177,20 @@ export function createWebhookController({
           return { duplicate: false, notifyTicket: false, ticketData: null };
         });
 
+        res.status(200).json({
+          received: true,
+          duplicate: txResult.duplicate,
+        });
+
         if (txResult.notifyTicket && txResult.ticketData) {
-          try {
-            await notificationClient.sendTicketIssued({
+          Promise.resolve(
+            notificationClient.sendTicketIssued({
               bookingId: txResult.ticketData.bookingId,
               to: txResult.ticketData.to,
               data: txResult.ticketData.data,
               requestId: req.id,
-            });
-          } catch (notifyErr) {
+            }),
+          ).catch((notifyErr) => {
             logger.error(
               {
                 requestId: req.id,
@@ -194,13 +199,10 @@ export function createWebhookController({
               },
               'Lỗi gửi email vé sau khi xác nhận webhook thanh toán',
             );
-          }
+          });
         }
 
-        return res.status(200).json({
-          received: true,
-          duplicate: txResult.duplicate,
-        });
+        return undefined;
       } catch (err) {
         return next(err);
       }
