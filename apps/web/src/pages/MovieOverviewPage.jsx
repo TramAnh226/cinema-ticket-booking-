@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarDays, Clock } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import { formatDateVN } from '@cinema/shared';
 import { MoviePoster } from '@/components/MoviePoster';
+import { MovieShowtimes } from '@/components/MovieShowtimes';
 import { TrailerButton } from '@/components/catalog/TrailerButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -130,11 +131,24 @@ export default function MovieOverviewPage() {
           </section>
         </div>
       </section>
-      {/* The showtime module can render its real schedule here; no synthetic schedules. */}
-      <section ref={scheduleRef} id="lich-chieu" tabIndex={-1} aria-labelledby="schedule-title" className="scroll-mt-6 space-y-3 border-t border-border pt-6">
-        <h2 id="schedule-title" className="text-2xl font-bold">Lịch chiếu</h2>
-        <p className="text-sm text-muted-foreground">{movie.status === 'ended' ? 'Phim đã kết thúc đợt chiếu.' : movie.status === 'coming_soon' && movie.releaseDate ? `Khởi chiếu ${formatDateVN(movie.releaseDate)}. Thông tin suất chiếu đang được cập nhật.` : 'Thông tin suất chiếu đang được cập nhật.'}</p>
-      </section>
+      <div
+        ref={scheduleRef}
+        id="lich-chieu"
+        tabIndex={-1}
+        role="region"
+        aria-label="Lịch chiếu"
+      >
+        {movie.status === 'ended' ? (
+          <section className="space-y-3 border-t border-border pt-6">
+            <h2 className="text-2xl font-bold">Lịch chiếu</h2>
+            <p className="text-sm text-muted-foreground">
+              Phim đã kết thúc đợt chiếu.
+            </p>
+          </section>
+        ) : (
+          <MovieShowtimes movie={movie} />
+        )}
+      </div>
     </article>
   );
 }

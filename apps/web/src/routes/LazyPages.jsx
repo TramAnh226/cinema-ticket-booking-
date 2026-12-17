@@ -1,3 +1,4 @@
+
 import { lazy, Suspense } from 'react';
 
 const LazyHomePage = lazy(() => import('../pages/HomePage'));
@@ -8,6 +9,8 @@ const LazyRegisterPage = lazy(() => import('../pages/RegisterPage'));
 const LazyVerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage'));
 const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
+const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
+const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
 
 function PageSuspense({ children }) {
   return (
@@ -74,5 +77,25 @@ export function MovieListRoute() {
 }
 
 export function MovieOverviewRoute() {
-  return <PageSuspense><LazyMovieOverviewPage /></PageSuspense>;
+  return (
+    <PageSuspense>
+      <LazyMovieOverviewPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminCinemasRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminCinemasPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminScreensRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminScreensPage />
+    </PageSuspense>
+  );
 }

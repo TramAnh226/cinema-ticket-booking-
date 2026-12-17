@@ -1,7 +1,12 @@
 import { createBrowserRouter } from 'react-router';
+import { ROLES } from '@cinema/shared';
+import RequireAdmin from './components/admin/RequireAdmin';
+import AdminLayout from './layouts/AdminLayout';
 import { RootLayout } from './layouts/RootLayout';
 import {
+  AdminCinemasRoute,
   AdminDashboardRoute,
+  AdminScreensRoute,
   HomeRoute,
   MovieListRoute,
   MovieOverviewRoute,
@@ -23,7 +28,33 @@ export const router = createBrowserRouter([
       { path: 'register', element: <RegisterRoute /> },
       { path: 'verify-email', element: <VerifyEmailRoute /> },
       { path: 'lookup', element: <LookupRoute /> },
-      { path: 'admin', element: <AdminDashboardRoute /> },
+      {
+        path: 'admin',
+        element: (
+          <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER, ROLES.STAFF]}>
+            <AdminLayout />
+          </RequireAdmin>
+        ),
+        children: [
+          { index: true, element: <AdminDashboardRoute /> },
+          {
+            path: 'cinemas',
+            element: (
+              <RequireAdmin>
+                <AdminCinemasRoute />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'screens',
+            element: (
+              <RequireAdmin>
+                <AdminScreensRoute />
+              </RequireAdmin>
+            ),
+          },
+        ],
+      },
     ],
   },
 ]);

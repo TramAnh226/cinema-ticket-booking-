@@ -3,6 +3,7 @@ import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
+import { env } from './config/env.js';
 import { httpLogger } from './config/logger.js';
 import * as systemController from './controllers/system.controller.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
@@ -20,6 +21,10 @@ export function createApp(options = {}) {
   const openApiDoc = buildOpenApiDocument();
 
   app.disable('x-powered-by');
+
+  // Trust proxy configuration
+  app.set('trust proxy', env.TRUST_PROXY);
+
   app.use(httpLogger);
   app.use(buildHelmetMiddleware());
   app.use(buildCorsMiddleware());
