@@ -4,6 +4,12 @@ const DUPLICATE_MESSAGES = {
   SLUG_EXISTS: 'Slug đã tồn tại',
   NAME_EXISTS: 'Tên phòng chiếu đã tồn tại',
   SEAT_EXISTS: 'Ghế đã tồn tại trong phòng chiếu',
+  PRICING_RULE_EXISTS: 'Quy tắc giá cho định dạng và loại ngày này đã tồn tại',
+};
+
+const CONSTRAINT_DUPLICATE_CODES = {
+  uq_pricing_rules_format_day_type: 'PRICING_RULE_EXISTS',
+  uq_combos_slug: 'SLUG_EXISTS',
 };
 
 async function writeMasterData(action, { duplicateCode, isScreenCreate = false } = {}) {
@@ -11,10 +17,11 @@ async function writeMasterData(action, { duplicateCode, isScreenCreate = false }
     return await action();
   } catch (error) {
     if (error.code === '23505') {
+      const resolvedCode = CONSTRAINT_DUPLICATE_CODES[error.constraint] || duplicateCode;
       throw new AppError(
         409,
-        duplicateCode,
-        DUPLICATE_MESSAGES[duplicateCode] || 'Dữ liệu đã tồn tại',
+        resolvedCode,
+        DUPLICATE_MESSAGES[resolvedCode] || 'Dữ liệu đã tồn tại',
       );
     }
     if (error.code === '23503') {
@@ -141,6 +148,63 @@ export function createMasterDataController(model) {
     async deleteSeat(req, res) {
       const deleted = await writeMasterData(() => model.deleteSeat(req.validatedParams.id));
       if (!deleted) throw new AppError(404, 'SEAT_NOT_FOUND', 'Không tìm thấy ghế');
+      res.status(204).end();
+    },
+
+    async listPricingRules(_req, res) {
+      res.json({ data: await model.listPricingRules() });
+    },
+
+    async createPricingRule(req, res) {
+      const rule = await writeMasterData(() => model.createPricingRule(req.validatedBody), {
+        duplicateCode: 'PRICING_RULE_EXISTS',
+      });
+      res.location(`/api/v1/pricing-rules/${rule.id}`).status(201).json({ data: rule });
+    },
+
+    async updatePricingRule(req, res) {
+      const rule = await writeMasterData(() =>
+        model.updatePricingRule(req.validatedParams.id, req.validatedBody),
+      );
+      if (!rule) throw new AppError(404, 'PRICING_RULE_NOT_FOUND', 'Không tìm thấy quy tắc giá');
+      res.json({ data: rule });
+    },
+
+    async deletePricingRule(req, res) {
+      const deleted = await writeMasterData(() => model.deletePricingRule(req.validatedParams.id));
+      if (!deleted) throw new AppError(404, 'PRICING_RULE_NOT_FOUND', 'Không tìm thấy quy tắc giá');
+      res.status(204).end();
+    },
+
+    async listCombos(req, res) {
+      res.json(listResponse(await model.listCombos(req.validatedQuery), req.validatedQuery));
+    },
+
+    async getCombo(req, res) {
+      const combo = await model.findComboById(req.validatedParams.id);
+      if (!combo) throw new AppError(404, 'COMBO_NOT_FOUND', 'Không tìm thấy combo');
+      res.json({ data: combo });
+    },
+
+    async createCombo(req, res) {
+      const combo = await writeMasterData(() => model.createCombo(req.validatedBody), {
+        duplicateCode: 'SLUG_EXISTS',
+      });
+      res.location(`/api/v1/combos/${combo.id}`).status(201).json({ data: combo });
+    },
+
+    async updateCombo(req, res) {
+      const combo = await writeMasterData(
+        () => model.updateCombo(req.validatedParams.id, req.validatedBody),
+        { duplicateCode: 'SLUG_EXISTS' },
+      );
+      if (!combo) throw new AppError(404, 'COMBO_NOT_FOUND', 'Không tìm thấy combo');
+      res.json({ data: combo });
+    },
+
+    async deleteCombo(req, res) {
+      const deleted = await writeMasterData(() => model.deleteCombo(req.validatedParams.id));
+      if (!deleted) throw new AppError(404, 'COMBO_NOT_FOUND', 'Không tìm thấy combo');
       res.status(204).end();
     },
   };
