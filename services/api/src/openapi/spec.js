@@ -12,6 +12,7 @@ import { env } from '../config/env.js';
 import { registerCatalogPaths } from './catalog.js';
 import { registerShowtimePaths } from './showtime.js';
 import { registerSeatPaths as registerShowtimeSeatPaths } from './seat.js';
+import { registerSeatHoldPaths } from './seat-hold.js';
 import { registerMasterDataPaths } from './masterdata.js';
 import { registerSeatPaths } from './seats.js';
 import { registerPricingPaths } from './pricing.js';
@@ -263,6 +264,8 @@ export function buildOpenApiDocument() {
       429: { description: 'Vượt quá giới hạn yêu cầu theo IP' },
     },
   });
+
+  registerSeatHoldPaths(registry);
 
   const generator = new OpenApiGeneratorV31(registry.definitions);
   return generator.generateDocument({
