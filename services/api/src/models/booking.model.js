@@ -211,6 +211,7 @@ export function createBookingModel(
     paymentTtlSeconds = BOOKING_PAYMENT_TTL_SECONDS,
     expiryBufferSeconds = BOOKING_EXPIRY_BUFFER_SECONDS,
     cancelMinMinutes = BOOKING_CANCEL_MIN_MINUTES,
+    bookingCodeGenerator = generateBookingCode,
   } = {},
 ) {
   function evaluateCancelEligibility(booking, showtimeStartsAt, now = new Date()) {
@@ -399,7 +400,9 @@ export function createBookingModel(
         );
       }
 
-      const txResult = await connection.transaction(async (trx) => {
+      let txResult;
+      try {
+        txResult = await connection.transaction(async (trx) => {
         const holdSummary = await trx('seat_holds')
           .select('id', 'showtime_id')
           .where({ id: input.holdId })
@@ -570,25 +573,33 @@ export function createBookingModel(
 
         let createdBooking = null;
         for (let attempt = 0; attempt < 5; attempt += 1) {
-          const bookingCode = generateBookingCode();
+          const bookingCode = bookingCodeGenerator();
           try {
-            const [inserted] = await trx('bookings')
-              .insert({
-                booking_code: bookingCode,
-                user_id: actor.type === 'customer' ? actor.userId : null,
-                showtime_id: showtime.id,
-                hold_id: hold.id,
-                guest_name: actor.type === 'guest' ? input.guest.fullName : null,
-                guest_email: actor.type === 'guest' ? input.guest.email : null,
-                guest_phone: actor.type === 'guest' ? input.guest.phone : null,
-                status: BOOKING_STATUSES.PENDING_PAYMENT,
-                seat_subtotal: seatSubtotal,
-                combo_subtotal: comboSubtotal,
-                total_amount: totalAmount,
-                payment_attempt_count: 1,
-                expires_at: paymentDeadline,
-              })
-              .returning('*');
+            const insertBooking = (targetTrx) =>
+              targetTrx('bookings')
+                .insert({
+                  booking_code: bookingCode,
+                  user_id: actor.type === 'customer' ? actor.userId : null,
+                  showtime_id: showtime.id,
+                  hold_id: hold.id,
+                  guest_name: actor.type === 'guest' ? input.guest.fullName : null,
+                  guest_email: actor.type === 'guest' ? input.guest.email : null,
+                  guest_phone: actor.type === 'guest' ? input.guest.phone : null,
+                  status: BOOKING_STATUSES.PENDING_PAYMENT,
+                  seat_subtotal: seatSubtotal,
+                  combo_subtotal: comboSubtotal,
+                  total_amount: totalAmount,
+                  payment_attempt_count: 1,
+                  expires_at: paymentDeadline,
+                })
+                .returning('*');
+
+            // Bọc trong SAVEPOINT (nested transaction) để lỗi 23505 trùng booking_code
+            // không làm hủy cả transaction PostgreSQL (lỗi 25P02 ở lần thử kế tiếp).
+            const [inserted] =
+              typeof trx.transaction === 'function'
+                ? await trx.transaction(insertBooking)
+                : await insertBooking(trx);
             createdBooking = inserted;
             break;
           } catch (err) {
@@ -656,16 +667,39 @@ export function createBookingModel(
           paymentExpiresAt: null,
         };
 
-        await idempotency?.record(trx, {
-          status: 201,
-          body: { data: initialData },
-        });
+        const initialHeaders = {
+          Location: `/api/v1/bookings/${createdBooking.id}`,
+          'Cache-Control': 'no-store',
+        };
+
+        // Chỉ ghi idempotency bên trong trx khi store hỗ trợ transactional (ví dụ bảng idempotency_keys).
+        // Store RAM bỏ qua trx nên chỉ được đánh dấu completed sau khi commit thành công.
+        if (idempotency && idempotency.transactional !== false) {
+          await idempotency.record(trx, {
+            status: 201,
+            body: { data: initialData },
+            headers: initialHeaders,
+          });
+        }
 
         return {
           initialData,
+          initialHeaders,
           bookingExpiresAt: paymentDeadline,
         };
-      });
+        });
+      } catch (err) {
+        idempotency?.markRolledBack?.();
+        throw err;
+      }
+
+      if (idempotency && idempotency.transactional === false) {
+        await idempotency.record(null, {
+          status: 201,
+          body: { data: txResult.initialData },
+          headers: txResult.initialHeaders,
+        });
+      }
 
       const session = await paymentClient?.createSession({
         bookingId: txResult.initialData.bookingId,

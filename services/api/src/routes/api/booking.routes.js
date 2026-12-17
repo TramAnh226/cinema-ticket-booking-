@@ -31,6 +31,7 @@ import {
 } from '../../middlewares/validate.js';
 
 import { createBookingModel } from '../../models/booking.model.js';
+import { defaultNotificationClient } from '../../services/notification.client.js';
 import { defaultPaymentClient } from '../../services/payment.client.js';
 
 function createLookupRateLimiters(max) {
@@ -79,7 +80,7 @@ export function createBookingRouter({
     expiryBufferSeconds: env.BOOKING_EXPIRY_BUFFER_SECONDS,
   }),
   paymentClient = defaultPaymentClient,
-  notificationClient,
+  notificationClient = defaultNotificationClient,
   authenticateOrGuest = createAuthenticateOrGuest(),
   optionalCustomerActor = createOptionalCustomerActor(),
   idempotencyStore,

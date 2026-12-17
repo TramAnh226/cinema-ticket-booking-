@@ -50,6 +50,8 @@ export function createBookingController({ bookingModel, paymentClient, notificat
               requestId: req.id,
             },
           });
+        } else {
+          await req.idempotency?.release?.();
         }
         throw err;
       }

@@ -19,6 +19,7 @@ import {
 import {
   createNotificationClient,
   createNotificationIdempotencyKey,
+  defaultNotificationClient,
 } from '../src/services/notification.client.js';
 
 const HOLD_ID = '11111111-1111-4111-8111-111111111111';
@@ -307,6 +308,79 @@ describe('POST /api/v1/bookings', () => {
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe('PRICE_CHANGED');
     expect(bookingModel.createBookingFromHold).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases in-memory idempotency lock and does not replay 201 when commit fails with 500', async () => {
+    const commitErr = new Error('Simulated commit failure');
+    const createdBooking = {
+      bookingId: BOOKING_ID,
+      bookingCode: 'K7M4Q9XT2P',
+      status: 'pending_payment',
+      seatSubtotal: 150000,
+      comboSubtotal: 0,
+      totalAmount: 150000,
+      paymentUrl: null,
+      paymentExpiresAt: null,
+    };
+
+    const createBookingFromHold = vi
+      .fn()
+      .mockImplementationOnce(async ({ idempotency }) => {
+        expect(idempotency.transactional).toBe(false);
+        // Với store RAM (transactional === false), model không record trước khi commit.
+        throw commitErr;
+      })
+      .mockResolvedValueOnce(createdBooking);
+
+    const { app } = createBookingTestApp({
+      bookingModelOverrides: { createBookingFromHold },
+    });
+    const customerToken = await makeCustomerToken();
+    const idemKey = randomUUID();
+    const payload = {
+      holdId: HOLD_ID,
+      combos: [],
+      expectedTotalAmount: 150000,
+    };
+
+    const failed = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .set('Idempotency-Key', idemKey)
+      .send(payload);
+    expect(failed.status).toBe(500);
+
+    // Retry cùng Idempotency-Key phải chạy lại model và tạo đơn mới, không replay 201 giả hay kẹt 409.
+    const retried = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .set('Idempotency-Key', idemKey)
+      .send(payload);
+    expect(retried.status).toBe(201);
+    expect(retried.body.data.bookingId).toBe(BOOKING_ID);
+    expect(createBookingFromHold).toHaveBeenCalledTimes(2);
+  });
+
+  it('wires defaultNotificationClient into cancelBooking when createApp() is called without overrides', async () => {
+    const cancelBooking = vi.fn().mockResolvedValue({
+      bookingId: BOOKING_ID,
+      bookingCode: 'K7M4Q9XT2P',
+      status: 'cancelled',
+      canCancel: false,
+      qrPayload: null,
+    });
+    const app = createApp({
+      bookingModel: { cancelBooking },
+    });
+    const customerToken = await makeCustomerToken();
+
+    const res = await request(app)
+      .post(`/api/v1/bookings/${BOOKING_ID}/cancel`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({});
+    expect(res.status).toBe(200);
+    expect(cancelBooking).toHaveBeenCalledTimes(1);
+    expect(cancelBooking.mock.calls[0][0].notificationClient).toBe(defaultNotificationClient);
   });
 });
 

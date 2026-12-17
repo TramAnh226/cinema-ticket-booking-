@@ -507,3 +507,130 @@ test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logg
   assert.equal(cancelledEmails.length, 1);
   assert.deepEqual(cancelledEmails[0].data.seats, ['A1']);
 });
+
+test('retries booking_code collision inside PostgreSQL transaction via SAVEPOINT without 25P02', async () => {
+  const [hold1] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold1.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const existingCode = 'DUPCODE001';
+  const freshCode = 'FRESHCODE2';
+  const firstModel = createBookingModel(db, {
+    bookingCodeGenerator: () => existingCode,
+  });
+  const firstBooking = await firstModel.createBookingFromHold({
+    actor: { type: 'customer', userId: customerUser.id },
+    input: { holdId: hold1.id, combos: [], expectedTotalAmount: 80000 },
+    paymentClient: null,
+  });
+  assert.equal(firstBooking.bookingCode, existingCode);
+
+  const [hold2] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold2.id,
+    showtime_id: showtime.id,
+    seat_id: seats[1].id,
+  });
+
+  const codes = [existingCode, freshCode];
+  let idx = 0;
+  const retryModel = createBookingModel(db, {
+    bookingCodeGenerator: () => codes[Math.min(idx++, codes.length - 1)],
+  });
+
+  const secondBooking = await retryModel.createBookingFromHold({
+    actor: { type: 'customer', userId: customerUser.id },
+    input: { holdId: hold2.id, combos: [], expectedTotalAmount: 100000 },
+    paymentClient: null,
+  });
+  assert.equal(secondBooking.bookingCode, freshCode);
+  assert.equal(idx, 2);
+
+  const stored = await db('bookings').where({ id: secondBooking.bookingId }).first();
+  assert.equal(stored.booking_code, freshCode);
+});
+
+test('does not record in-memory idempotency 201 when booking transaction fails on commit', async () => {
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  let shouldFailCommit = true;
+  const wrappedDb = new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop === 'transaction') {
+        return (callback) =>
+          target.transaction(async (trx) => {
+            const result = await callback(trx);
+            if (shouldFailCommit) {
+              shouldFailCommit = false;
+              throw new Error('Simulated commit failure');
+            }
+            return result;
+          });
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
+  const commitFailApp = createApp({
+    bookingModel: createBookingModel(wrappedDb),
+    paymentClient,
+    notificationClient,
+    idempotencyStore: createInMemoryIdempotencyStore(),
+  });
+
+  const idemKey = randomUUID();
+  const body = { holdId: hold.id, combos: [], expectedTotalAmount: 80000 };
+
+  const failedRes = await request(commitFailApp)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', idemKey)
+    .send(body);
+  assert.equal(failedRes.status, 500);
+
+  // Booking chưa hề tồn tại trong DB sau khi rollback.
+  const bookingsAfterFail = await db('bookings').where({ hold_id: hold.id });
+  assert.equal(bookingsAfterFail.length, 0);
+
+  // Retry cùng Idempotency-Key phải chạy lại và tạo booking thật sự, không replay 201 ảo.
+  const retryRes = await request(commitFailApp)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', idemKey)
+    .send(body);
+  assert.equal(retryRes.status, 201);
+
+  const stored = await db('bookings').where({ id: retryRes.body.data.bookingId }).first();
+  assert.ok(stored);
+  assert.equal(stored.hold_id, hold.id);
+});

@@ -254,6 +254,8 @@ export function createInMemoryIdempotencyStore() {
   }
 
   return {
+    transactional: false,
+
     async acquire({ ownerKey, operation, key, bodyHash, now = Date.now() }) {
       const composite = makeCompositeKey(ownerKey, operation, key);
       const existing = entries.get(composite);
@@ -380,10 +382,14 @@ export function createIdempotencyMiddleware({ operation, store = createInMemoryI
 
     req.idempotency = {
       key,
+      transactional: Boolean(store.transactional),
       isRecorded() {
         return recorded;
       },
-      async record(trx, { status, body }) {
+      markRolledBack() {
+        recorded = false;
+      },
+      async record(trx, { status, body, headers = null }) {
         await store.record(trx, {
           ownerKey,
           operation,
@@ -392,6 +398,7 @@ export function createIdempotencyMiddleware({ operation, store = createInMemoryI
           bodyHash,
           status,
           body,
+          headers,
         });
         recorded = true;
       },
