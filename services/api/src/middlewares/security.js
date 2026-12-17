@@ -34,15 +34,26 @@ export function buildCorsMiddleware() {
   });
 }
 
-export const globalRateLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 120,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: {
-    error: { code: 'TOO_MANY_REQUESTS', message: 'Quá nhiều yêu cầu, vui lòng thử lại sau' },
-  },
-});
+export function createGlobalRateLimiter({
+  max = env.GLOBAL_RATE_LIMIT_MAX,
+  windowMs = env.GLOBAL_RATE_LIMIT_WINDOW_MS,
+} = {}) {
+  return rateLimit({
+    windowMs,
+    max,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+      error: {
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Quá nhiều yêu cầu, vui lòng thử lại sau',
+      },
+    },
+  });
+}
+
+export const globalRateLimiter = createGlobalRateLimiter();
+
 
 export function createSensitiveAuthRateLimiter({ max } = {}) {
   const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : 10);

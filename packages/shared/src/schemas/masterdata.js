@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { MAX_PAGE_SIZE } from '../constants.js';
 
-const slugField = (max) =>
+export const slugField = (max) =>
   z
     .string()
     .max(max)
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug không hợp lệ');
 
-const booleanQueryField = z.preprocess((val) => {
+export const booleanQueryField = z.preprocess((val) => {
   if (val === undefined) return true;
   if (typeof val === 'boolean') return val;
   if (val === 'true') return true;

@@ -63,6 +63,7 @@ const requiredMigrations = [
   '202612090010_create_booking_seats.js',
   '202612090011_create_booking_combos.js',
   '202612090012_create_processed_webhook_events.js',
+  '202612100001_alter_money_columns_to_bigint.js',
   '202612160001_align_hold_booking_schema_v22.js',
   '202612160002_align_bookings_v22.js',
   '202612160003_add_booking_payment_and_lifecycle_columns.js',
