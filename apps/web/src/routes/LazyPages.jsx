@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 const LazyHomePage = lazy(() => import('../pages/HomePage'));
 const LazyMovieListPage = lazy(() => import('../pages/MovieListPage'));
 const LazyMovieOverviewPage = lazy(() => import('../pages/MovieOverviewPage'));
+const LazyCheckoutPage = lazy(() => import('../pages/CheckoutShowtimePage'));
 const LazyLoginPage = lazy(() => import('../pages/LoginPage'));
 const LazyRegisterPage = lazy(() => import('../pages/RegisterPage'));
 const LazyVerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage'));
@@ -24,6 +25,14 @@ export function HomeRoute() {
   return (
     <PageSuspense>
       <LazyHomePage />
+    </PageSuspense>
+  );
+}
+
+export function CheckoutRoute() {
+  return (
+    <PageSuspense>
+      <LazyCheckoutPage />
     </PageSuspense>
   );
 }

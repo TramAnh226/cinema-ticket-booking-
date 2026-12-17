@@ -22,7 +22,11 @@ const conflictMessages = {
 export function CheckoutPage(props) {
   const auth = useOptionalAuth();
   const { state } = useBooking();
-  if (!props.showtime || props.showtime.id !== state.showtimeId || !state.selectedSeats.length) {
+  if (
+    !props.showtime ||
+    props.showtime.id.toLowerCase() !== state.showtimeId?.toLowerCase() ||
+    !state.selectedSeats.length
+  ) {
     return <p role="status">Vui lòng chọn suất chiếu và ghế trước khi tiếp tục.</p>;
   }
   if (auth?.isInitializing)
