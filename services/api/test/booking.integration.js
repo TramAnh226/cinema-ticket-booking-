@@ -7,16 +7,13 @@ import createKnex from 'knex';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import {
-  createAuthenticateOrGuest,
-  createInMemoryIdempotencyStore,
-  hashOpaqueToken,
-} from '../src/middlewares/bookingAuth.js';
-import {
   createBookingModel,
   markBookingPaymentSessionFailed,
 } from '../src/models/booking.model.js';
+import { createKnexGuestSessionModel } from '../src/models/guestSession.model.js';
+import { createKnexIdempotencyModel } from '../src/models/idempotency.model.js';
 import { createPaymentIdempotencyKey } from '../src/services/payment.client.js';
-import { signAccessToken } from '../src/services/token.service.js';
+import { hashToken, signAccessToken } from '../src/services/token.service.js';
 
 const connection = process.env.BOOKING_TEST_DATABASE_URL || process.env.CORE_TEST_DATABASE_URL;
 
@@ -64,13 +61,16 @@ const requiredMigrations = [
   '202612090011_create_booking_combos.js',
   '202612090012_create_processed_webhook_events.js',
   '202612100001_alter_money_columns_to_bigint.js',
+  '202612150001_create_guest_sessions.js',
+  '202612150002_create_idempotency_keys.js',
   '202612160001_align_hold_booking_schema_v22.js',
   '202612160002_align_bookings_v22.js',
   '202612160003_add_booking_payment_and_lifecycle_columns.js',
 ];
 
 const bookingModel = createBookingModel(db);
-const guestTokens = new Map();
+const guestSessionModel = createKnexGuestSessionModel(db);
+const idempotencyModel = createKnexIdempotencyModel(db);
 const paymentCalls = [];
 const cancelledEmails = [];
 let paymentCounter = 0;
@@ -98,10 +98,8 @@ const app = createApp({
   bookingModel,
   paymentClient,
   notificationClient,
-  authenticateOrGuest: createAuthenticateOrGuest({
-    resolveGuestSession: async (hash) => guestTokens.get(hash) ?? null,
-  }),
-  idempotencyStore: createInMemoryIdempotencyStore(),
+  guestSessionModel,
+  idempotencyModel,
 });
 
 let customerUser;
@@ -127,11 +125,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  guestTokens.clear();
   paymentCalls.length = 0;
   cancelledEmails.length = 0;
   paymentCounter = 0;
 
+  await db('idempotency_keys').delete();
+  await db('guest_sessions').delete();
   await db('booking_combos').delete();
   await db('booking_seats').delete();
   await db('seat_hold_items').delete();
@@ -276,7 +275,7 @@ test('POST /bookings creates customer booking from hold, calculates E3 pricing, 
   assert.equal(bookedSeats.length, 2);
   assert.equal(bookedSeats.every((s) => s.active === true), true);
 
-  // Replay with same key returns same booking
+  // Replay with same key returns same booking (backed by PostgreSQL idempotency_keys)
   const replay = await request(app)
     .post('/api/v1/bookings')
     .set('Authorization', `Bearer ${customerToken}`)
@@ -287,7 +286,17 @@ test('POST /bookings creates customer booking from hold, calculates E3 pricing, 
       expectedTotalAmount: 310000,
     });
   assert.equal(replay.status, 201);
+  assert.equal(replay.headers.location, `/api/v1/bookings/${res.body.data.bookingId}`);
+  assert.equal(replay.headers['cache-control'], 'no-store');
   assert.equal(replay.body.data.bookingId, res.body.data.bookingId);
+  assert.equal(replay.body.data.paymentUrl, res.body.data.paymentUrl);
+
+  const idemRow = await db('idempotency_keys')
+    .where({ idempotency_key: idemKey.toLowerCase() })
+    .first();
+  assert.ok(idemRow);
+  assert.equal(idemRow.status, 'completed');
+  assert.equal(idemRow.response_status, 201);
 
   // New key on consumed hold -> 404 HOLD_NOT_FOUND
   const reuseConsumed = await request(app)
@@ -305,10 +314,11 @@ test('POST /bookings creates customer booking from hold, calculates E3 pricing, 
 
 test('POST /bookings/lookup returns guest booking with masked PII and no-store', async () => {
   const guestRawToken = 'guest-lookup-secret-token';
-  const guestHash = hashOpaqueToken(guestRawToken);
+  const guestHash = hashToken(guestRawToken);
 
-  guestTokens.set(guestHash, {
-    id: 'gs-lookup-1',
+  await guestSessionModel.createGuestSession({
+    id: randomUUID(),
+    tokenHash: guestHash,
     expiresAt: new Date(Date.now() + 20 * 60 * 1000),
   });
 
@@ -370,9 +380,10 @@ test('POST /bookings/lookup returns guest booking with masked PII and no-store',
 
 test('expirePendingBookings marks expired pending_payment bookings and releases booking_seats.active', async () => {
   const guestRawToken = 'guest-secret-token';
-  const guestHash = hashOpaqueToken(guestRawToken);
-  guestTokens.set(guestHash, {
-    id: 'gs-1',
+  const guestHash = hashToken(guestRawToken);
+  await guestSessionModel.createGuestSession({
+    id: randomUUID(),
+    tokenHash: guestHash,
     expiresAt: new Date(Date.now() + 20 * 60 * 1000),
   });
 
@@ -433,9 +444,10 @@ test('expirePendingBookings marks expired pending_payment bookings and releases 
 
 test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logged-in Customer can lookup Guest booking with masked PII, and cancel sends string seat labels', async () => {
   const guestRawToken = 'guest-full-flow-token';
-  const guestHash = hashOpaqueToken(guestRawToken);
-  guestTokens.set(guestHash, {
-    id: 'gs-flow-1',
+  const guestHash = hashToken(guestRawToken);
+  await guestSessionModel.createGuestSession({
+    id: randomUUID(),
+    tokenHash: guestHash,
     expiresAt: new Date(Date.now() + 20 * 60 * 1000),
   });
 
@@ -568,7 +580,7 @@ test('retries booking_code collision inside PostgreSQL transaction via SAVEPOINT
   assert.equal(stored.booking_code, freshCode);
 });
 
-test('does not record in-memory idempotency 201 when booking transaction fails on commit', async () => {
+test('rolls back PostgreSQL idempotency_keys 201 and releases processing lock when booking transaction fails on commit', async () => {
   const [hold] = await db('seat_holds')
     .insert({
       showtime_id: showtime.id,
@@ -606,7 +618,8 @@ test('does not record in-memory idempotency 201 when booking transaction fails o
     bookingModel: createBookingModel(wrappedDb),
     paymentClient,
     notificationClient,
-    idempotencyStore: createInMemoryIdempotencyStore(),
+    guestSessionModel,
+    idempotencyModel,
   });
 
   const idemKey = randomUUID();

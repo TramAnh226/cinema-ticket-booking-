@@ -1,5 +1,4 @@
 import { ROLES } from '@cinema/shared';
-import { AppError } from '../../middlewares/errorHandler.js';
 
 function resolveRequestActor(req) {
   if (req.actor) return req.actor;
@@ -25,36 +24,16 @@ function resolveRequestActor(req) {
 export function createBookingController({ bookingModel, paymentClient, notificationClient }) {
   return {
     async createBooking(req, res) {
-      try {
-        const data = await bookingModel.createBookingFromHold({
-          actor: resolveRequestActor(req),
-          input: req.validatedBody,
-          idempotency: req.idempotency,
-          paymentClient,
-          requestId: req.id,
-        });
+      const data = await bookingModel.createBookingFromHold({
+        actor: resolveRequestActor(req),
+        input: req.validatedBody,
+        idempotency: req.idempotency,
+        paymentClient,
+        requestId: req.id,
+      });
 
-        if (req.idempotency?.isRecorded && !req.idempotency.isRecorded()) {
-          await req.idempotency.record(null, { status: 201, body: { data } });
-        }
-
-        res.set('Cache-Control', 'no-store');
-        res.location(`/api/v1/bookings/${data.bookingId}`).status(201).json({ data });
-      } catch (err) {
-        if (err instanceof AppError && (err.statusCode === 409 || err.statusCode === 422)) {
-          await req.idempotency?.recordBusinessError?.(err.statusCode, {
-            error: {
-              code: err.code,
-              message: err.message,
-              ...(err.details ? { details: err.details } : {}),
-              requestId: req.id,
-            },
-          });
-        } else {
-          await req.idempotency?.release?.();
-        }
-        throw err;
-      }
+      res.set('Cache-Control', 'no-store');
+      res.location(`/api/v1/bookings/${data.bookingId}`).status(201).json({ data });
     },
 
     async createPaymentSession(req, res) {

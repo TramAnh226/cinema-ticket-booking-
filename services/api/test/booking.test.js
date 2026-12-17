@@ -4,14 +4,9 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@cinema/shared';
 import { createApp } from '../src/app.js';
-import {
-  createAuthenticateOrGuest,
-  createInMemoryIdempotencyStore,
-  createOptionalCustomerActor,
-  hashOpaqueToken,
-} from '../src/middlewares/bookingAuth.js';
+import { createOptionalCustomerActor } from '../src/middlewares/bookingAuth.js';
 import { AppError } from '../src/middlewares/errorHandler.js';
-import { signAccessToken } from '../src/services/token.service.js';
+import { hashToken, signAccessToken } from '../src/services/token.service.js';
 import {
   createPaymentClient,
   createPaymentIdempotencyKey,
@@ -121,31 +116,134 @@ function createBookingTestApp({
     ...notificationClientOverrides,
   };
 
-  const validGuestHash = hashOpaqueToken('valid-guest-token');
-  const expiredGuestHash = hashOpaqueToken('expired-guest-token');
+  const validGuestHash = hashToken('valid-guest-token');
+  const expiredGuestHash = hashToken('expired-guest-token');
 
-  const authenticateOrGuest = createAuthenticateOrGuest({
-    resolveGuestSession: async (tokenHash) => {
+  const guestSessionModel = {
+    async findGuestSessionByHash(tokenHash) {
       if (tokenHash === validGuestHash) {
-        return { id: 'gs-1', expiresAt: new Date(Date.now() + 20 * 60 * 1000) };
+        return {
+          id: 'gs-1',
+          token_hash: tokenHash,
+          expires_at: new Date(Date.now() + 20 * 60 * 1000),
+        };
       }
       if (tokenHash === expiredGuestHash) {
-        return { id: 'gs-2', expiresAt: new Date(Date.now() - 60 * 1000) };
+        return {
+          id: 'gs-2',
+          token_hash: tokenHash,
+          expires_at: new Date(Date.now() - 60 * 1000),
+        };
       }
       return null;
     },
-  });
+  };
+
+  const rows = new Map();
+  const makeIdemKey = (ownerKey, operation, idempotencyKey) =>
+    `${ownerKey}::${operation}::${idempotencyKey}`;
+
+  const idempotencyModel = {
+    async acquire({
+      ownerKey,
+      operation,
+      idempotencyKey,
+      requestHash,
+      lockToken,
+      lockExpiresAt,
+      expiresAt,
+      now = new Date(),
+    }) {
+      const k = makeIdemKey(ownerKey, operation, idempotencyKey);
+      const existing = rows.get(k);
+      if (!existing || new Date(existing.expires_at).getTime() <= now.getTime()) {
+        const record = {
+          owner_key: ownerKey,
+          operation,
+          idempotency_key: idempotencyKey,
+          request_hash: requestHash,
+          status: 'processing',
+          lock_token: lockToken,
+          lock_expires_at: lockExpiresAt,
+          response_status: null,
+          response_body: null,
+          response_headers: null,
+          expires_at: expiresAt,
+        };
+        rows.set(k, record);
+        return { outcome: 'acquired', record };
+      }
+
+      if (existing.request_hash !== requestHash) {
+        return { outcome: 'reused_different_body' };
+      }
+      if (existing.status === 'completed') {
+        return { outcome: 'replay', record: existing };
+      }
+      if (new Date(existing.lock_expires_at).getTime() > now.getTime()) {
+        return { outcome: 'in_progress' };
+      }
+
+      existing.lock_token = lockToken;
+      existing.lock_expires_at = lockExpiresAt;
+      return { outcome: 'acquired', record: existing };
+    },
+
+    async recordInTransaction(
+      _trx,
+      { ownerKey, operation, idempotencyKey, lockToken, status, body, headers },
+    ) {
+      const row = rows.get(makeIdemKey(ownerKey, operation, idempotencyKey));
+      if (!row || row.status !== 'processing' || row.lock_token !== lockToken) {
+        throw new AppError(409, 'REQUEST_IN_PROGRESS', 'Khóa đã bị tiếp quản');
+      }
+      row.status = 'completed';
+      row.response_status = status;
+      row.response_body = body;
+      row.response_headers = headers;
+      return row;
+    },
+
+    async saveResult({ ownerKey, operation, idempotencyKey, lockToken, status, body, headers }) {
+      const row = rows.get(makeIdemKey(ownerKey, operation, idempotencyKey));
+      if (!row || row.lock_token !== lockToken) return false;
+      const isSuccessStatus = status >= 200 && status < 300;
+      const canUpdate =
+        row.status === 'processing' ||
+        (isSuccessStatus &&
+          row.status === 'completed' &&
+          row.response_status >= 200 &&
+          row.response_status < 300);
+      if (!canUpdate) return false;
+      row.status = 'completed';
+      row.response_status = status;
+      row.response_body = body;
+      if (headers) {
+        row.response_headers = { ...(row.response_headers || {}), ...headers };
+      }
+      return true;
+    },
+
+    async releaseProcessing({ ownerKey, operation, idempotencyKey, lockToken }) {
+      const k = makeIdemKey(ownerKey, operation, idempotencyKey);
+      const row = rows.get(k);
+      if (row && row.status === 'processing' && row.lock_token === lockToken) {
+        rows.delete(k);
+        return 1;
+      }
+      return 0;
+    },
+  };
 
   const optionalCustomerActor = createOptionalCustomerActor();
-  const idempotencyStore = createInMemoryIdempotencyStore();
 
   const app = createApp({
     bookingModel,
     paymentClient,
     notificationClient,
-    authenticateOrGuest,
+    guestSessionModel,
     optionalCustomerActor,
-    idempotencyStore,
+    idempotencyModel,
     lookupRateLimitMax,
   });
 
@@ -310,7 +408,7 @@ describe('POST /api/v1/bookings', () => {
     expect(bookingModel.createBookingFromHold).toHaveBeenCalledTimes(1);
   });
 
-  it('releases in-memory idempotency lock and does not replay 201 when commit fails with 500', async () => {
+  it('releases idempotency lock and does not replay 201 when commit fails with 500', async () => {
     const commitErr = new Error('Simulated commit failure');
     const createdBooking = {
       bookingId: BOOKING_ID,
@@ -326,8 +424,8 @@ describe('POST /api/v1/bookings', () => {
     const createBookingFromHold = vi
       .fn()
       .mockImplementationOnce(async ({ idempotency }) => {
-        expect(idempotency.transactional).toBe(false);
-        // Với store RAM (transactional === false), model không record trước khi commit.
+        expect(typeof idempotency.record).toBe('function');
+        // Khi transaction rollback trước khi commit, khóa vẫn ở trạng thái processing và được release sau 500.
         throw commitErr;
       })
       .mockResolvedValueOnce(createdBooking);

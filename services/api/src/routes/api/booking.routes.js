@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { ipKeyGenerator } from 'express-rate-limit';
 
 import {
   ROLES,
@@ -14,21 +14,16 @@ import {
 import { env } from '../../config/env.js';
 import { createBookingController } from '../../controllers/api/booking.controller.js';
 
-import { authenticate, authorize } from '../../middlewares/auth.js';
-
 import {
-  createAuthenticateOrGuest,
-  createIdempotencyMiddleware,
-  createOptionalCustomerActor,
-  validateBody422,
-} from '../../middlewares/bookingAuth.js';
-
-import { noStorePersonalData } from '../../middlewares/security.js';
-
-import {
-  validateParams,
-  validateQuery,
-} from '../../middlewares/validate.js';
+  authenticate,
+  authenticateOrGuest as defaultAuthenticateOrGuest,
+  authorize,
+  createOwnerAuthMiddlewares,
+} from '../../middlewares/auth.js';
+import { createOptionalCustomerActor } from '../../middlewares/bookingAuth.js';
+import { idempotency } from '../../middlewares/idempotency.js';
+import { createRateLimiter, noStorePersonalData } from '../../middlewares/security.js';
+import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js';
 
 import { createBookingModel } from '../../models/booking.model.js';
 import { defaultNotificationClient } from '../../services/notification.client.js';
@@ -37,38 +32,27 @@ import { defaultPaymentClient } from '../../services/payment.client.js';
 function createLookupRateLimiters(max) {
   const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : 10);
   const windowMs = 60 * 1000;
-
-  const options = {
-    windowMs,
-    max: resolvedMax,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler(req, res) {
-      const retryAfterSeconds = Math.ceil(windowMs / 1000);
-      res.setHeader('Retry-After', String(retryAfterSeconds));
-      res.status(429).json({
-        error: {
-          code: 'RATE_LIMITED',
-          message: 'Bạn tra cứu quá nhanh, vui lòng thử lại sau.',
-          requestId: req.id,
-        },
-      });
-    },
-  };
+  const message = 'Bạn tra cứu quá nhanh, vui lòng thử lại sau.';
 
   return [
     // Giới hạn theo IP.
-    rateLimit(options),
+    createRateLimiter({
+      windowMs,
+      max: resolvedMax,
+      message,
+    }),
 
     // Giới hạn theo IP + bookingCode.
-    rateLimit({
-      ...options,
+    createRateLimiter({
+      windowMs,
+      max: resolvedMax,
+      message,
       keyGenerator: (req) => {
         const code = String(req.body?.bookingCode ?? '')
           .trim()
           .toUpperCase();
 
-        return `${ipKeyGenerator(req.ip)}:${code}`;
+        return `${ipKeyGenerator(req.ip || '')}:${code}`;
       },
     }),
   ];
@@ -81,9 +65,10 @@ export function createBookingRouter({
   }),
   paymentClient = defaultPaymentClient,
   notificationClient = defaultNotificationClient,
-  authenticateOrGuest = createAuthenticateOrGuest(),
+  guestSessionModel,
+  authenticateOrGuest,
   optionalCustomerActor = createOptionalCustomerActor(),
-  idempotencyStore,
+  idempotencyModel,
   lookupRateLimitMax,
 } = {}) {
   const router = Router();
@@ -94,21 +79,25 @@ export function createBookingRouter({
     notificationClient,
   });
 
-  const bookingIdempotency = createIdempotencyMiddleware({
+  const resolvedAuthenticateOrGuest =
+    authenticateOrGuest ??
+    (guestSessionModel
+      ? createOwnerAuthMiddlewares({ guestSessionModel }).authenticateOrGuest
+      : defaultAuthenticateOrGuest);
+
+  const bookingIdempotency = idempotency({
     operation: 'POST /api/v1/bookings',
-    store: idempotencyStore,
+    ...(idempotencyModel ? { idempotencyModel } : {}),
   });
 
-  const lookupRateLimiters = createLookupRateLimiters(
-    lookupRateLimitMax,
-  );
+  const lookupRateLimiters = createLookupRateLimiters(lookupRateLimitMax);
 
   // 1. Customer / Guest tạo Booking từ Hold.
   router.post(
     '/bookings',
     noStorePersonalData,
-    authenticateOrGuest,
-    validateBody422(createBookingSchema),
+    resolvedAuthenticateOrGuest,
+    validateBody(createBookingSchema),
     bookingIdempotency,
     controller.createBooking,
   );
@@ -119,7 +108,7 @@ export function createBookingRouter({
     noStorePersonalData,
     validateParams(bookingIdParamsSchema),
     optionalCustomerActor,
-    validateBody422(createBookingPaymentSessionSchema.optional()),
+    validateBody(createBookingPaymentSessionSchema.optional()),
     controller.createPaymentSession,
   );
 
@@ -130,7 +119,7 @@ export function createBookingRouter({
     noStorePersonalData,
     ...lookupRateLimiters,
     optionalCustomerActor,
-    validateBody422(bookingLookupRequestSchema),
+    validateBody(bookingLookupRequestSchema),
     controller.lookupBooking,
   );
 
@@ -160,7 +149,7 @@ export function createBookingRouter({
     noStorePersonalData,
     validateParams(bookingIdParamsSchema),
     optionalCustomerActor,
-    validateBody422(cancelBookingRequestSchema.optional()),
+    validateBody(cancelBookingRequestSchema.optional()),
     controller.cancelBooking,
   );
 

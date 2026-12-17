@@ -400,9 +400,7 @@ export function createBookingModel(
         );
       }
 
-      let txResult;
-      try {
-        txResult = await connection.transaction(async (trx) => {
+      const txResult = await connection.transaction(async (trx) => {
         const holdSummary = await trx('seat_holds')
           .select('id', 'showtime_id')
           .where({ id: input.holdId })
@@ -672,9 +670,8 @@ export function createBookingModel(
           'Cache-Control': 'no-store',
         };
 
-        // Chỉ ghi idempotency bên trong trx khi store hỗ trợ transactional (ví dụ bảng idempotency_keys).
-        // Store RAM bỏ qua trx nên chỉ được đánh dấu completed sau khi commit thành công.
-        if (idempotency && idempotency.transactional !== false) {
+        // Ghi kết quả 201 ban đầu vào bảng idempotency_keys trong cùng transaction tạo đơn.
+        if (idempotency?.record) {
           await idempotency.record(trx, {
             status: 201,
             body: { data: initialData },
@@ -687,19 +684,7 @@ export function createBookingModel(
           initialHeaders,
           bookingExpiresAt: paymentDeadline,
         };
-        });
-      } catch (err) {
-        idempotency?.markRolledBack?.();
-        throw err;
-      }
-
-      if (idempotency && idempotency.transactional === false) {
-        await idempotency.record(null, {
-          status: 201,
-          body: { data: txResult.initialData },
-          headers: txResult.initialHeaders,
-        });
-      }
+      });
 
       const session = await paymentClient?.createSession({
         bookingId: txResult.initialData.bookingId,
@@ -734,11 +719,6 @@ export function createBookingModel(
         paymentUrl: session.paymentUrl,
         paymentExpiresAt: paymentExpiresAtIso,
       };
-
-      await idempotency?.updateAfterCommit?.({
-        status: 201,
-        body: { data: finalData },
-      });
 
       return finalData;
     },
