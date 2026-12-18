@@ -11,6 +11,9 @@ const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
 const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
 const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
+const LazyAdminGenresPage = lazy(() => import('../pages/admin/AdminGenresPage'));
+const LazyAdminMoviesPage = lazy(() => import('../pages/admin/AdminMoviesPage'));
+const LazyAdminMovieFormPage = lazy(() => import('../pages/admin/AdminMovieFormPage'));
 
 function PageSuspense({ children }) {
   return (
@@ -96,6 +99,30 @@ export function AdminScreensRoute() {
   return (
     <PageSuspense>
       <LazyAdminScreensPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminGenresRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminGenresPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminMoviesRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminMoviesPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminMovieFormRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminMovieFormPage />
     </PageSuspense>
   );
 }

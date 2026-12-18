@@ -94,7 +94,7 @@ export default function MovieTable({ movies, onDelete }) {
           <th scope="col" className="px-4 py-3.5 max-sm:pl-3">
             Phim
           </th>
-          <th scope="col" className="hidden w-[21%] px-3 lg:table-cell">
+          <th scope="col" className="hidden w-[21%] px-3 xl:table-cell">
             Thể loại
           </th>
           <th scope="col" className="hidden w-32 px-3 md:table-cell">
@@ -132,7 +132,7 @@ export default function MovieTable({ movies, onDelete }) {
                       {movie.ageRating && <Badge variant="outline">{movie.ageRating}</Badge>}
                       {movie.durationMinutes} phút
                     </p>
-                    <p className="text-muted-foreground lg:hidden">{genres}</p>
+                    <p className="text-muted-foreground xl:hidden">{genres}</p>
                     <p className="text-muted-foreground md:hidden">{release}</p>
                     <div className="sm:hidden">
                       <Status status={movie.status} />
@@ -140,7 +140,7 @@ export default function MovieTable({ movies, onDelete }) {
                   </div>
                 </div>
               </th>
-              <td className="hidden px-3 text-muted-foreground [overflow-wrap:anywhere] lg:table-cell">
+              <td className="hidden px-3 text-muted-foreground [overflow-wrap:anywhere] xl:table-cell">
                 {genres}
               </td>
               <td className="hidden px-3 tabular-nums md:table-cell">{release}</td>

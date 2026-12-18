@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Outlet } from 'react-router';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
 import AdminLayout from './layouts/AdminLayout';
@@ -7,6 +7,9 @@ import {
   AdminCinemasRoute,
   AdminDashboardRoute,
   AdminScreensRoute,
+  AdminGenresRoute,
+  AdminMoviesRoute,
+  AdminMovieFormRoute,
   HomeRoute,
   MovieListRoute,
   MovieOverviewRoute,
@@ -52,6 +55,19 @@ export const router = createBrowserRouter([
                 <AdminScreensRoute />
               </RequireAdmin>
             ),
+          },
+          {
+            element: (
+              <RequireAdmin>
+                <Outlet />
+              </RequireAdmin>
+            ),
+            children: [
+              { path: 'genres', element: <AdminGenresRoute /> },
+              { path: 'movies', element: <AdminMoviesRoute /> },
+              { path: 'movies/new', element: <AdminMovieFormRoute /> },
+              { path: 'movies/:id/edit', element: <AdminMovieFormRoute /> },
+            ],
           },
         ],
       },
