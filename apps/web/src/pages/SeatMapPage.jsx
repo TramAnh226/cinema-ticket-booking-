@@ -10,13 +10,25 @@ import { BookingSeat, SeatSelectionSummary } from '@/components/booking/SeatSele
 import { Button } from '@/components/ui/button';
 import { useBooking } from '@/contexts/BookingContext';
 
+function selectSeats({ data }) {
+  return data.map(({ id, rowLabel: row, colNumber: col, seatType: type, status }) => ({
+    id,
+    row,
+    col,
+    type,
+    status,
+    label: row + col,
+  }));
+}
+
 function SeatRows({ seats }) {
   const rows = new Map();
   let columns = 0;
   let rowLength = 1;
-  for (const { id, rowLabel: row, colNumber: col, seatType: type, status } of seats) {
+  for (const seat of seats) {
+    const { row, col } = seat;
     if (!rows.has(row)) rows.set(row, []);
-    rows.get(row).push({ seat: { id, row, col, type, label: row + col }, status });
+    rows.get(row).push(seat);
     columns = Math.max(columns, col);
     rowLength = Math.max(rowLength, row.length);
   }
@@ -38,7 +50,7 @@ function SeatRows({ seats }) {
             className="grid"
             style={{ gridTemplateColumns: `repeat(${columns}, var(--cell))` }}
           >
-            {items.map(({ seat, status }) => (
+            {items.map(({ status, ...seat }) => (
               <div key={seat.id} style={{ gridColumn: seat.col, gridRow: 1 }}>
                 <BookingSeat seat={seat} status={status} />
               </div>
@@ -79,11 +91,12 @@ function ShowtimeInfo({ showtime }) {
   );
 }
 
-function SeatPicker({ showtimeId }) {
+function SeatPicker({ showtimeId, pricing }) {
   const { state, dispatch } = useBooking();
   const seats = useQuery({
     queryKey: ['showtimes', showtimeId, 'seats'],
     queryFn: () => apiFetch(`/showtimes/${showtimeId}/seats`),
+    select: selectSeats,
     staleTime: 0,
     retry: false,
   });
@@ -94,7 +107,7 @@ function SeatPicker({ showtimeId }) {
     }
   }, [dispatch, state.showtimeId, showtimeId]);
 
-  const data = seats.data?.data;
+  const data = seats.data;
   const ready = seats.isSuccess && data?.length > 0 && state.showtimeId === showtimeId;
   return (
     <SeatMap
@@ -104,7 +117,7 @@ function SeatPicker({ showtimeId }) {
       summary={
         ready &&
         (data.some((seat) => seat.status === 'available') ? (
-          <SeatSelectionSummary />
+          <SeatSelectionSummary pricing={pricing} seats={data} />
         ) : (
           <p className="px-4 pb-4 text-center" role="status">
             Suất chiếu này hiện không còn ghế trống.
@@ -138,7 +151,7 @@ function ShowtimeSeats({ showtime }) {
       {started || showtime.status !== 'on_sale' ? (
         <p role="status">Suất chiếu đã bắt đầu hoặc ngừng bán. Vui lòng chọn suất khác.</p>
       ) : (
-        <SeatPicker showtimeId={showtime.id} />
+        <SeatPicker showtimeId={showtime.id} pricing={showtime.pricing} />
       )}
     </>
   );

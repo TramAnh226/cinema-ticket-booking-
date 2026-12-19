@@ -65,6 +65,83 @@ describe('SeatMapPage', () => {
     expect(screen.getByRole('list', { name: 'Ghế đang chọn' })).toHaveTextContent('E3');
   });
 
+  it('uses showtime multipliers, rounds each ticket and removes the subtotal after deselection', async () => {
+    const pricing = {
+      basePrice: 75001,
+      formatSurcharge: 10000,
+      vipMultiplier: 1.5,
+      coupleMultiplier: 2.5,
+    };
+    const vip = { id: 'c2', rowLabel: 'C', colNumber: 2, seatType: 'vip', status: 'available' };
+    apiFetch
+      .mockResolvedValueOnce({ data: { ...showtime, pricing } })
+      .mockResolvedValueOnce({ data: [...seats, vip] });
+    const user = setup();
+    const couple = await screen.findByRole('button', { name: /Ghế E3/ });
+    const single = screen.getByRole('button', { name: /Ghế C2/ });
+    await user.click(couple);
+    expect(screen.getByText('197.503 ₫')).toBeInTheDocument();
+    await user.click(single);
+    expect(screen.getByText('320.005 ₫')).toBeInTheDocument();
+    await user.click(single);
+    await user.click(couple);
+    expect(screen.queryByText('Tạm tính vé')).not.toBeInTheDocument();
+  });
+
+  it('does not invent a free ticket when the showtime has no pricing', async () => {
+    apiFetch
+      .mockResolvedValueOnce({ data: { ...showtime, pricing: null } })
+      .mockResolvedValueOnce({ data: seats });
+    const user = setup();
+    await user.click(await screen.findByRole('button', { name: /Ghế E3/ }));
+    expect(screen.getByText(/Chưa có giá vé/)).toBeInTheDocument();
+    expect(screen.queryByText(/₫/)).not.toBeInTheDocument();
+  });
+
+  it('warns about a new single seat next to a gap and lets the user fix it', async () => {
+    const row = [1, 2, 3, 5, 6].map((colNumber) => ({
+      id: 'a' + colNumber,
+      rowLabel: 'A',
+      colNumber,
+      seatType: 'normal',
+      status: 'available',
+    }));
+    apiFetch.mockResolvedValueOnce({ data: showtime }).mockResolvedValueOnce({ data: row });
+    const user = setup();
+    await user.click(await screen.findByRole('button', { name: /Ghế A1/ }));
+    expect(screen.queryByText(/để trống riêng ghế/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Ghế A2/ }));
+    expect(
+      screen.getByText(
+        'Lựa chọn này sẽ để trống riêng ghế A3. Vui lòng chọn thêm A3 hoặc đổi vị trí khác.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Ghế A3/ }));
+    expect(screen.queryByText(/để trống riêng ghế/)).not.toBeInTheDocument();
+    expect(screen.getByText('3/8')).toBeInTheDocument();
+  });
+
+  it('suggests changing seats instead of adding a single seat at the limit', async () => {
+    const row = Array.from({ length: 9 }, (_, i) => ({
+      id: 'a' + (i + 1),
+      rowLabel: 'A',
+      colNumber: i + 1,
+      seatType: 'normal',
+      status: 'available',
+    }));
+    apiFetch.mockResolvedValueOnce({ data: showtime }).mockResolvedValueOnce({ data: row });
+    const user = setup();
+    const buttons = await screen.findAllByRole('button', { name: /Ghế A\d/ });
+    for (const button of buttons.slice(0, 8)) await user.click(button);
+    expect(screen.getByText('8/8')).toBeInTheDocument();
+    expect(
+      screen.getByText('Lựa chọn này sẽ để trống riêng ghế A9. Vui lòng đổi vị trí ghế đã chọn.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/chọn thêm|Đã đạt giới hạn/)).not.toBeInTheDocument();
+    await user.click(buttons[7]);
+    expect(screen.queryByText(/để trống riêng ghế/)).not.toBeInTheDocument();
+  });
+
   it('clears selection when the route changes even if the room is the same', async () => {
     apiFetch
       .mockResolvedValueOnce({ data: showtime })

@@ -14,7 +14,11 @@
 
 Từ lịch chiếu hoặc link trực tiếp, route `/showtimes/:showtimeId/seats` tải riêng `SeatMapPage`. TanStack Query dùng ID trong URL để lấy `GET /api/v1/showtimes/:id`, sau đó gọi `GET /api/v1/showtimes/:showtimeId/seats` khi suất còn bán và chưa bắt đầu. Khi đến giờ chiếu, trang đóng sơ đồ theo đồng hồ thiết bị. Dữ liệu đến từ API, trình duyệt không truy cập bảng trực tiếp.
 
-`SeatRows` chuyển `rowLabel/colNumber/seatType` thành `row/col/type`. Mọi hàng dùng cùng số cột, đặt ghế tại cột gốc kể cả sau lối đi và ghế tắt. Ghế đôi dùng một ID và một vị trí trong giới hạn 8. Trạng thái `held` không cho biết chủ lượt giữ. Chưa có polling, kiểm tra ghế lẻ, tính tiền hay giữ chỗ.
+`selectSeats` chuyển `rowLabel/colNumber/seatType` thành `row/col/type` cho cả sơ đồ và quy tắc ghế lẻ. Mọi hàng dùng cùng số cột, đặt ghế tại cột gốc kể cả sau lối đi và ghế tắt. Ghế đôi dùng một ID và một vị trí trong giới hạn 8. Trạng thái `held` không cho biết chủ lượt giữ. Chưa có polling hay giữ chỗ.
+
+Khi chọn ghế, `SeatSelectionSummary` gọi `validateSeatSelection` từ shared để báo mã ghế lẻ mới phát sinh. Người dùng vẫn có thể điều chỉnh lựa chọn. Ví dụ trên Screen 3 khi hàng C còn trống, chọn C3 và C4 sẽ để lẻ C5 cạnh lối đi. Chọn thêm C5 để xóa cảnh báo.
+
+`TicketSubtotal` dùng `calculateBookingTotal` và `pricing` của suất để tính tạm tiền vé. Mỗi ghế đôi tính một lần. Thiếu bảng giá thì hiện thông báo. Giá chính thức do Booking tính lại.
 
 ## Kiểm thử
 

@@ -1,4 +1,10 @@
-import { MAX_SEATS_PER_BOOKING } from '@cinema/shared';
+import {
+  calculateBookingTotal,
+  formatVND,
+  MAX_SEATS_PER_BOOKING,
+  SEAT_TYPES,
+  validateSeatSelection,
+} from '@cinema/shared';
 import { Armchair } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { useBooking } from '@/contexts/BookingContext';
@@ -23,11 +29,49 @@ export function BookingSeat({ seat, status }) {
   );
 }
 
-export function SeatSelectionSummary() {
+function TicketSubtotal({ seats, pricing }) {
+  const seatMultipliers = {
+    [SEAT_TYPES.NORMAL]: 1,
+    [SEAT_TYPES.VIP]: pricing?.vipMultiplier,
+    [SEAT_TYPES.COUPLE]: pricing?.coupleMultiplier,
+  };
+  if (
+    !Number.isFinite(pricing?.basePrice) ||
+    !Number.isFinite(pricing?.formatSurcharge) ||
+    seats.some(({ type }) => !Number.isFinite(seatMultipliers[type]))
+  ) {
+    return <p className="text-warning">Chưa có giá vé cho lựa chọn này.</p>;
+  }
+  const { seatSubtotal } = calculateBookingTotal({
+    seats,
+    basePrice: pricing.basePrice,
+    formatSurcharge: pricing.formatSurcharge,
+    seatMultipliers,
+  });
+  return (
+    <p className="flex w-full items-baseline justify-between gap-3 sm:ml-auto sm:w-auto">
+      <span className="text-muted-foreground">Tạm tính vé</span>
+      <strong className="text-lg font-bold tabular-nums text-brand">
+        {formatVND(seatSubtotal)}
+      </strong>
+    </p>
+  );
+}
+
+export function SeatSelectionSummary({ pricing, seats }) {
   const {
     state: { selectedSeats },
   } = useBooking();
   const count = selectedSeats.length;
+  const atLimit = count >= MAX_SEATS_PER_BOOKING;
+  const validation =
+    count && seats
+      ? validateSeatSelection(
+          seats,
+          selectedSeats.map(({ id }) => id),
+        )
+      : null;
+  const orphan = validation?.orphanCol != null ? validation.row + validation.orphanCol : null;
 
   return (
     <div
@@ -53,7 +97,18 @@ export function SeatSelectionSummary() {
           ))}
         </ul>
       )}
-      {count >= MAX_SEATS_PER_BOOKING && (
+      {count > 0 && <TicketSubtotal seats={selectedSeats} pricing={pricing} />}
+      {validation && !validation.valid && (
+        <p className="w-full text-warning">
+          {orphan
+            ? `Lựa chọn này sẽ để trống riêng ghế ${orphan}. ` +
+              (atLimit
+                ? 'Vui lòng đổi vị trí ghế đã chọn.'
+                : `Vui lòng chọn thêm ${orphan} hoặc đổi vị trí khác.`)
+            : validation.reason}
+        </p>
+      )}
+      {atLimit && !orphan && (
         <p className="w-full text-warning">Đã đạt giới hạn. Bỏ chọn một ghế để chọn ghế khác.</p>
       )}
     </div>
