@@ -1,0 +1,194 @@
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, CalendarDays, MapPin } from 'lucide-react';
+import { formatDateVN, formatTimeVN, seatStatusParamsSchema } from '@cinema/shared';
+import { apiFetch } from '@/lib/apiClient';
+import { MoviePoster } from '@/components/MoviePoster';
+import { SeatMap, SeatRow } from '@/components/booking/SeatMap';
+import { BookingSeat, SeatSelectionSummary } from '@/components/booking/SeatSelection';
+import { Button } from '@/components/ui/button';
+import { useBooking } from '@/contexts/BookingContext';
+
+function SeatRows({ seats }) {
+  const rows = new Map();
+  let columns = 0;
+  let rowLength = 1;
+  for (const { id, rowLabel: row, colNumber: col, seatType: type, status } of seats) {
+    if (!rows.has(row)) rows.set(row, []);
+    rows.get(row).push({ seat: { id, row, col, type, label: row + col }, status });
+    columns = Math.max(columns, col);
+    rowLength = Math.max(rowLength, row.length);
+  }
+
+  // All rows share the original column numbers, including gaps for aisles and inactive seats.
+  return (
+    <div
+      className="mx-auto w-max pr-1 [--cell:2.875rem] sm:pr-9 sm:[--cell:3.25rem]"
+      style={
+        rowLength > 1
+          ? { '--cell': rowLength === 2 ? '3.75rem' : '4.5rem', '--row-width': '2.5rem' }
+          : undefined
+      }
+    >
+      {Array.from(rows, ([row, items]) => (
+        <SeatRow key={row} label={row}>
+          <div
+            data-columns={columns}
+            className="grid"
+            style={{ gridTemplateColumns: `repeat(${columns}, var(--cell))` }}
+          >
+            {items.map(({ seat, status }) => (
+              <div key={seat.id} style={{ gridColumn: seat.col, gridRow: 1 }}>
+                <BookingSeat seat={seat} status={status} />
+              </div>
+            ))}
+          </div>
+        </SeatRow>
+      ))}
+    </div>
+  );
+}
+
+function ShowtimeInfo({ showtime }) {
+  const { movieTitle, posterUrl, cinemaName, screenName, startsAt, format } = showtime;
+  return (
+    <div className="flex items-center gap-3 pb-1 sm:gap-4">
+      <MoviePoster
+        posterUrl={posterUrl}
+        title={movieTitle}
+        className="w-12 shrink-0 shadow-sm sm:w-14 [&>span]:sr-only"
+      />
+      <div className="grid min-w-0 flex-1 gap-1.5 text-sm wrap-anywhere md:grid-cols-[1fr_auto] md:items-center md:gap-x-6">
+        <h2 className="text-lg leading-tight font-bold tracking-tight sm:text-xl">{movieTitle}</h2>
+        <p className="flex items-center gap-2 text-muted-foreground md:col-start-1">
+          <MapPin aria-hidden="true" className="size-4 shrink-0" />
+          {cinemaName} · {screenName}
+        </p>
+        <p className="flex flex-wrap items-center gap-2 md:col-start-2 md:row-span-2 md:row-start-1 md:border-l md:pl-6 md:text-base">
+          <CalendarDays aria-hidden="true" className="size-4 text-brand" />
+          <time dateTime={startsAt} className="font-semibold">
+            {formatTimeVN(startsAt)} · {formatDateVN(startsAt)}
+          </time>
+          <span className="rounded border border-brand/30 bg-brand/10 px-1.5 py-0.5 text-xs font-bold text-brand">
+            {format}
+          </span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function SeatPicker({ showtimeId }) {
+  const { state, dispatch } = useBooking();
+  const seats = useQuery({
+    queryKey: ['showtimes', showtimeId, 'seats'],
+    queryFn: () => apiFetch(`/showtimes/${showtimeId}/seats`),
+    staleTime: 0,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (state.showtimeId !== showtimeId) {
+      dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId } });
+    }
+  }, [dispatch, state.showtimeId, showtimeId]);
+
+  const data = seats.data?.data;
+  const ready = seats.isSuccess && data?.length > 0 && state.showtimeId === showtimeId;
+  return (
+    <SeatMap
+      loading={seats.isPending || state.showtimeId !== showtimeId}
+      error={seats.isError}
+      onRetry={() => seats.refetch()}
+      summary={
+        ready &&
+        (data.some((seat) => seat.status === 'available') ? (
+          <SeatSelectionSummary />
+        ) : (
+          <p className="px-4 pb-4 text-center" role="status">
+            Suất chiếu này hiện không còn ghế trống.
+          </p>
+        ))
+      }
+    >
+      {ready ? <SeatRows seats={data} /> : null}
+    </SeatMap>
+  );
+}
+
+function ShowtimeSeats({ showtime }) {
+  const start = Date.parse(showtime.startsAt);
+  const [started, setStarted] = useState(() => start <= Date.now());
+  useEffect(() => {
+    // Recheck long delays before the browser's maximum timeout.
+    let timer;
+    function checkStart() {
+      const remaining = start - Date.now();
+      if (remaining > 0) timer = setTimeout(checkStart, Math.min(remaining, 2147483647));
+      else setStarted(true);
+    }
+    checkStart();
+    return () => clearTimeout(timer);
+  }, [start]);
+
+  return (
+    <>
+      <ShowtimeInfo showtime={showtime} />
+      {started || showtime.status !== 'on_sale' ? (
+        <p role="status">Suất chiếu đã bắt đầu hoặc ngừng bán. Vui lòng chọn suất khác.</p>
+      ) : (
+        <SeatPicker showtimeId={showtime.id} />
+      )}
+    </>
+  );
+}
+
+export default function SeatMapPage() {
+  const { showtimeId } = useParams();
+  useEffect(() => {
+    const main = document.getElementById('main-content');
+    main?.focus({ preventScroll: true });
+    if (main) window.scrollTo(0, 0);
+  }, [showtimeId]);
+  const slug = useLocation().state?.movieSlug;
+  const valid = seatStatusParamsSchema.safeParse({ showtimeId }).success;
+  const detail = useQuery({
+    queryKey: ['showtimes', showtimeId],
+    queryFn: () => apiFetch(`/showtimes/${showtimeId}`),
+    enabled: valid,
+    retry: false,
+  });
+
+  let content;
+  if (!valid || [400, 404].includes(detail.error?.status)) {
+    content = <p role="alert">Không tìm thấy suất chiếu. Vui lòng chọn suất khác.</p>;
+  } else if (detail.isPending) {
+    content = <p role="status">Đang tải thông tin suất chiếu…</p>;
+  } else if (detail.isError || !detail.data?.data) {
+    content = (
+      <div role="alert" className="space-y-3">
+        <p>Không tải được thông tin suất chiếu.</p>
+        <Button onClick={() => detail.refetch()}>Thử lại</Button>
+      </div>
+    );
+  } else {
+    const showtime = detail.data.data;
+    content = <ShowtimeSeats key={showtime.id + showtime.startsAt} showtime={showtime} />;
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-3 sm:space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Chọn ghế</h1>
+        <Button asChild variant="outline">
+          <Link to={slug ? `/movies/${slug}#lich-chieu` : '/movies'}>
+            <ArrowLeft aria-hidden="true" />
+            {slug ? 'Đổi suất' : 'Danh sách phim'}
+          </Link>
+        </Button>
+      </div>
+      {content}
+    </div>
+  );
+}

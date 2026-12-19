@@ -9,7 +9,7 @@ describe('SeatMap', () => {
       <SeatMap>
         {['A', 'B'].map((row) => (
           <SeatRow key={row} label={row}>
-            <SeatButton label={row + '1'} number={1} type="normal" state="available" />
+            <SeatButton label={row + '1'} type="normal" state="available" />
           </SeatRow>
         ))}
       </SeatMap>,
@@ -25,13 +25,17 @@ describe('SeatMap', () => {
     const toggle = vi.fn();
     const seat = (state) => (
       <SeatMap>
-        <SeatButton label="C2" number={2} type="vip" state={state} onSelect={toggle} />
+        <SeatButton label="C11" type="vip" state={state} onSelect={toggle} />
       </SeatMap>
     );
     const { rerender } = render(seat('available'));
-    fireEvent.click(screen.getByRole('button', { name: 'Ghế C2, VIP, Còn trống' }));
+    const available = screen.getByRole('button', { name: 'Ghế C11, VIP, Còn trống' });
+    expect(available).toHaveTextContent('C11');
+    fireEvent.click(available);
     rerender(seat('selected'));
-    fireEvent.click(screen.getByRole('button', { name: 'Ghế C2, VIP, Đang chọn', pressed: true }));
+    const selected = screen.getByRole('button', { name: 'Ghế C11, VIP, Đang chọn', pressed: true });
+    expect(selected).toHaveTextContent('C11');
+    fireEvent.click(selected);
     expect(toggle).toHaveBeenCalledTimes(2);
   });
 

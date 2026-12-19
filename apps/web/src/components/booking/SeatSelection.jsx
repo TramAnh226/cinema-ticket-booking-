@@ -15,7 +15,6 @@ export function BookingSeat({ seat, status }) {
   return (
     <SeatButton
       label={seat.label}
-      number={seat.number}
       type={seat.type}
       state={status === 'available' && selected ? 'selected' : status}
       disabled={atLimit && !selected}
@@ -34,7 +33,7 @@ export function SeatSelectionSummary() {
     <div
       role="status"
       aria-atomic="true"
-      className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm text-card-foreground"
+      className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border/40 px-4 py-3 text-sm sm:justify-center sm:py-4"
     >
       <p className="flex items-center gap-2 font-semibold">
         <Armchair aria-hidden="true" className="size-5 text-brand" />

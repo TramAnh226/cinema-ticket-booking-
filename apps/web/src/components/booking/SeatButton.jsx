@@ -10,17 +10,22 @@ export function SeatIcon({ type = SEAT_TYPES.NORMAL, state = 'available', childr
   const double = type === SEAT_TYPES.COUPLE;
   const vip = type === SEAT_TYPES.VIP;
   const Mark = marks[state];
-  const width = double ? 72 : 36;
+  // Extend the back and cushion together for multi-letter rows without scaling the text.
+  const rowLength = typeof children === 'string' ? children.search(/\d/) : 0;
+  const width = rowLength >= 3 ? 64 : rowLength === 2 ? 52 : double ? 48 : 36;
+  const middle = width / 2;
 
   return (
     <span
       aria-hidden="true"
       className={cn(
-        'relative grid h-full place-items-center text-muted-foreground',
-        vip && state === 'available' && 'text-violet-700 dark:text-violet-300',
+        'relative mx-auto grid h-full place-items-center text-muted-foreground',
+        rowLength <= 1 && (double ? 'max-w-12' : 'max-w-10'),
+        vip && state === 'available' && 'text-[#69479b] dark:text-violet-300',
+        double && state === 'available' && 'text-teal-800 dark:text-teal-300',
         state === 'selected' && 'text-primary',
         state === 'held' && 'text-warning',
-        state === 'booked' && 'text-muted-foreground',
+        state === 'booked' && 'text-slate-500 dark:text-slate-400',
       )}
     >
       <svg
@@ -28,34 +33,49 @@ export function SeatIcon({ type = SEAT_TYPES.NORMAL, state = 'available', childr
         viewBox={`0 0 ${width} 34`}
         fill="currentColor"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="1.6"
+        strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <rect
-          x="5"
-          y="2"
-          width={width - 10}
-          height="26"
-          rx="6"
-          fillOpacity={state === 'selected' ? 1 : 0.12}
+        <path
+          d={
+            double
+              ? `M5 25V9q0-7 7-7H${middle - 7}q5 0 7 4q2-4 7-4H${width - 12}q7 0 7 7V25Z`
+              : `M5 25V9q0-7 7-7H${width - 12}q7 0 7 7V25Z`
+          }
+          fillOpacity={state === 'selected' ? 1 : 0.14}
         />
-        {vip && <path d="M11 5h14" strokeLinecap="round" />}
-        {double && <path d="M36 3v3m0 15v3" />}
-        <path d={`M2 16h4v8h${width - 12}v-8h4v11q0 4-4 4H6q-4 0-4-4Z`} fillOpacity="0.4" />
+        {vip && <path d={`M${middle - 6} 5.5h12`} />}
+        <path
+          d={`M2 18a2.5 2.5 0 0 1 5 0V${double ? 24 : 23}H${width - 7}V18a2.5 2.5 0 0 1 5 0v8q0 5-5 5H7q-5 0-5-5Z`}
+          fillOpacity={state === 'selected' ? 0.8 : 0.35}
+        />
+        {double && <path d={`M${middle} 24v7`} />}
       </svg>
       <span
         className={cn(
-          'relative -translate-y-0.5 text-xs font-semibold',
+          'relative -translate-y-0.5 text-xs font-bold tabular-nums tracking-tight',
+          children?.length >= 3 && 'text-[11px]',
           state === 'selected' && 'text-primary-foreground',
         )}
       >
-        {Mark ? <Mark size={14} strokeWidth={2.6} /> : children}
+        {Mark && (state !== 'selected' || children == null) ? (
+          <Mark size={14} strokeWidth={2.6} />
+        ) : (
+          children
+        )}
       </span>
+      {state === 'selected' && children != null && (
+        <Check
+          className="absolute top-0 right-0 size-3.5 rounded-full bg-foreground p-0.5 text-background ring-1 ring-card"
+          strokeWidth={4}
+        />
+      )}
     </span>
   );
 }
 
-export function SeatButton({ label, number, type, state, onSelect, disabled = false }) {
+export function SeatButton({ label, type, state, onSelect, disabled = false }) {
   return (
     <button
       type="button"
@@ -68,10 +88,10 @@ export function SeatButton({ label, number, type, state, onSelect, disabled = fa
         }
       }}
       onClick={onSelect}
-      className="h-10 w-full scroll-m-1 rounded-lg px-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring enabled:cursor-pointer enabled:hover:aria-[pressed=false]:bg-brand/10 disabled:cursor-not-allowed motion-safe:transition-transform motion-safe:enabled:hover:-translate-y-0.5 sm:h-12 sm:px-1"
+      className="h-11 w-full scroll-m-1 rounded-lg px-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring enabled:cursor-pointer enabled:hover:aria-[pressed=false]:bg-brand/10 disabled:cursor-not-allowed motion-safe:transition-transform motion-safe:enabled:hover:-translate-y-0.5 sm:h-12"
     >
       <SeatIcon type={type} state={state}>
-        {number}
+        {label}
       </SeatIcon>
     </button>
   );
