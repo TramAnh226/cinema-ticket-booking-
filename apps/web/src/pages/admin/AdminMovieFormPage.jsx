@@ -3,12 +3,13 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useForm, useWatch, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { formatDateVN } from '@cinema/shared';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { MoviePoster } from '@/components/MoviePoster';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Field, FieldLabel, FieldError } from '@/components/ui/field';
+import { Field, FieldLabel, FieldDescription, FieldError } from '@/components/ui/field';
 import { apiFetch } from '@/lib/apiClient';
 import { movieError, useCatalogMutation } from '@/lib/adminCatalogApi';
 import { genreListOptions } from '@/lib/catalogApi';
@@ -104,6 +105,7 @@ function MovieForm({ movie, genres, back }) {
     mode: 'onTouched',
     defaultValues: initial,
   });
+  const releaseDate = useWatch({ control, name: 'releaseDate' });
   const showing = useWatch({ control, name: 'status' }) === 'now_showing';
 
   // The fieldset is disabled until the submit promise settles.
@@ -140,12 +142,12 @@ function MovieForm({ movie, genres, back }) {
     }
   }
 
-  function field(name, label, { onChange, deps, ...props } = {}, options) {
+  function field(name, label, { onChange, deps, hint, ...props } = {}, options) {
     const id = 'movie-' + name;
     const attrs = {
       id,
       'aria-invalid': !!errors[name],
-      'aria-describedby': errors[name] ? id + '-error' : undefined,
+      'aria-describedby': errors[name] ? id + '-error' : hint ? id + '-hint' : undefined,
       ...register(name, { onChange, deps }),
       ...props,
     };
@@ -172,6 +174,7 @@ function MovieForm({ movie, genres, back }) {
         ) : (
           <Input {...attrs} className="h-11 bg-background dark:bg-background/75" />
         )}
+        {hint && !errors[name] && <FieldDescription id={id + '-hint'}>{hint}</FieldDescription>}
         <FieldError id={id + '-error'}>{errors[name]?.message}</FieldError>
       </Field>
     );
@@ -253,7 +256,10 @@ function MovieForm({ movie, genres, back }) {
               min: 1,
               required: true,
             })}
-            {field('releaseDate', 'Ngày khởi chiếu', { type: 'date' })}
+            {field('releaseDate', 'Ngày khởi chiếu', {
+              type: 'date',
+              hint: releaseDate ? 'Ngày đã chọn (DD/MM/YYYY): ' + formatDateVN(releaseDate) : null,
+            })}
           </section>
           <fieldset
             className={card}

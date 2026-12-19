@@ -64,6 +64,8 @@ it('gợi ý slug tiếng Việt, giữ slug nhập tay và tạo phim với nhi
   await user.type(input('Slug'), 'dem-he');
   await user.type(input('Tên phim'), ' 2');
   await user.type(input('Thời lượng'), '105');
+  await user.type(input('Ngày khởi chiếu'), '2026-12-04');
+  expect(input('Ngày khởi chiếu')).toHaveAccessibleDescription(/04\/12\/2026/);
   await user.click(input('Hài'));
   await user.click(input('Gia đình'));
   await user.click(button('Thêm phim'));
@@ -75,6 +77,7 @@ it('gợi ý slug tiếng Việt, giữ slug nhập tay và tạo phim với nhi
   expect(JSON.parse(options.body)).toMatchObject({
     slug: 'dem-he',
     durationMinutes: 105,
+    releaseDate: '2026-12-04',
     genreIds: genres.map((g) => g.id),
     status: 'coming_soon',
   });
@@ -105,7 +108,9 @@ it('giữ slug, poster và bộ lọc, PATCH chỉ trường đã đổi, gửi 
   expect(screen.getByRole('img')).toHaveAttribute('src', movie.posterUrl);
   await user.type(input('Tên phim'), ' 2');
   await user.clear(input('Đạo diễn'));
+  expect(input('Ngày khởi chiếu')).toHaveAccessibleDescription(/10\/12\/2026/);
   await user.clear(input('Ngày khởi chiếu'));
+  expect(input('Ngày khởi chiếu')).not.toHaveAccessibleDescription();
   expect(input('Slug')).toHaveValue(movie.slug);
   await user.click(button('Lưu thay đổi'));
   await screen.findByText('Đã về danh sách');
