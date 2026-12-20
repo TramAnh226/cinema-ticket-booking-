@@ -2,11 +2,16 @@ import { Router } from 'express';
 import {
   catalogIdParamsSchema,
   cinemaListQuerySchema,
+  comboListQuerySchema,
   createCinemaSchema,
+  createComboSchema,
+  createPricingRuleSchema,
   createScreenSchema,
   createSeatsSchema,
   screenListQuerySchema,
   updateCinemaSchema,
+  updateComboSchema,
+  updatePricingRuleSchema,
   updateScreenSchema,
   updateSeatSchema,
 } from '@cinema/shared';
@@ -92,6 +97,55 @@ export function createMasterDataRouter(model = createMasterDataModel()) {
     authorize('admin'),
     validateParams(catalogIdParamsSchema),
     controller.deleteSeat,
+  );
+
+  router.get('/pricing-rules', controller.listPricingRules);
+  router.post(
+    '/pricing-rules',
+    authenticate,
+    authorize('admin'),
+    validateBody(createPricingRuleSchema),
+    controller.createPricingRule,
+  );
+  router.patch(
+    '/pricing-rules/:id',
+    authenticate,
+    authorize('admin'),
+    validateParams(catalogIdParamsSchema),
+    validateBody(updatePricingRuleSchema),
+    controller.updatePricingRule,
+  );
+  router.delete(
+    '/pricing-rules/:id',
+    authenticate,
+    authorize('admin'),
+    validateParams(catalogIdParamsSchema),
+    controller.deletePricingRule,
+  );
+
+  router.get('/combos', validateQuery(comboListQuerySchema), controller.listCombos);
+  router.get('/combos/:id', validateParams(catalogIdParamsSchema), controller.getCombo);
+  router.post(
+    '/combos',
+    authenticate,
+    authorize('admin'),
+    validateBody(createComboSchema),
+    controller.createCombo,
+  );
+  router.patch(
+    '/combos/:id',
+    authenticate,
+    authorize('admin'),
+    validateParams(catalogIdParamsSchema),
+    validateBody(updateComboSchema),
+    controller.updateCombo,
+  );
+  router.delete(
+    '/combos/:id',
+    authenticate,
+    authorize('admin'),
+    validateParams(catalogIdParamsSchema),
+    controller.deleteCombo,
   );
 
   return router;

@@ -1,7 +1,12 @@
 import { createBrowserRouter } from 'react-router';
+import { ROLES } from '@cinema/shared';
+import RequireAdmin from './components/admin/RequireAdmin';
+import AdminLayout from './layouts/AdminLayout';
 import { RootLayout } from './layouts/RootLayout';
 import {
+  AdminCinemasRoute,
   AdminDashboardRoute,
+  AdminScreensRoute,
   AdminUsersRoute,
   ForgotPasswordRoute,
   HomeRoute,
@@ -30,8 +35,41 @@ export const router = createBrowserRouter([
       { path: 'reset-password', element: <ResetPasswordRoute /> },
       { path: 'profile', element: <ProfileRoute /> },
       { path: 'lookup', element: <LookupRoute /> },
-      { path: 'admin', element: <AdminDashboardRoute /> },
-      { path: 'admin/users', element: <AdminUsersRoute /> },
+      {
+        path: 'admin',
+        element: (
+          <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER, ROLES.STAFF]}>
+            <AdminLayout />
+          </RequireAdmin>
+        ),
+        children: [
+          { index: true, element: <AdminDashboardRoute /> },
+          {
+            path: 'cinemas',
+            element: (
+              <RequireAdmin>
+                <AdminCinemasRoute />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'screens',
+            element: (
+              <RequireAdmin>
+                <AdminScreensRoute />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'users',
+            element: (
+              <RequireAdmin>
+                <AdminUsersRoute />
+              </RequireAdmin>
+            ),
+          },
+        ],
+      },
     ],
   },
 ]);

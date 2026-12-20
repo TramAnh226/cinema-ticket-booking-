@@ -12,6 +12,8 @@ const LazyResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage'));
 const LazyProfilePage = lazy(() => import('../pages/ProfilePage'));
 const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
+const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
+const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
 const LazyAdminUsersPage = lazy(() => import('../pages/AdminUsersPage'));
 
 function PageSuspense({ children }) {
@@ -106,6 +108,22 @@ export function ProfileRoute() {
   return (
     <PageSuspense>
       <LazyProfilePage />
+    </PageSuspense>
+  );
+}
+
+export function AdminCinemasRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminCinemasPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminScreensRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminScreensPage />
     </PageSuspense>
   );
 }

@@ -31,16 +31,16 @@ services:
       timeout: 5s
       retries: 5
 
-  api:
+  api-migrate:
     build:
       context: .
       dockerfile: services/api/Dockerfile
-    container_name: cinema-api
-    restart: unless-stopped
+    restart: "no"
+    command: ["./node_modules/.bin/knex", "migrate:latest", "--knexfile", "services/api/src/db/knexfile.js"]
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
+    environment: &api-environment
       NODE_ENV: ${NODE_ENV:-development}
       TZ: Asia/Ho_Chi_Minh
       API_PORT: 4000
@@ -61,6 +61,19 @@ services:
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev_webhook_hmac_secret_at_least_32_chars_long_xyz}
       NOTIFICATION_SERVICE_URL: http://notification:4002
       SERVICE_TOKEN_PRIVATE_KEY_PEM: ${SERVICE_TOKEN_PRIVATE_KEY_PEM:-}
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    container_name: cinema-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api-migrate:
+        condition: service_completed_successfully
+    environment: *api-environment
     ports:
       - "${API_PORT:-4000}:4000"
     healthcheck:
@@ -69,16 +82,16 @@ services:
       timeout: 5s
       retries: 5
 
-  payment:
+  payment-migrate:
     build:
       context: .
       dockerfile: services/payment/Dockerfile
-    container_name: cinema-payment
-    restart: unless-stopped
+    restart: "no"
+    command: ["./node_modules/.bin/knex", "migrate:latest", "--knexfile", "services/payment/src/db/knexfile.js"]
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
+    environment: &payment-environment
       NODE_ENV: ${NODE_ENV:-development}
       TZ: Asia/Ho_Chi_Minh
       PAYMENT_PORT: 4001
@@ -87,6 +100,19 @@ services:
       PAYMENT_API_KEY: ${PAYMENT_API_KEY:-dev_payment_api_key_at_least_32_chars_long_abcdef}
       CORE_API_INTERNAL_URL: http://api:4000
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev_webhook_hmac_secret_at_least_32_chars_long_xyz}
+
+  payment:
+    build:
+      context: .
+      dockerfile: services/payment/Dockerfile
+    container_name: cinema-payment
+    restart: unless-stopped
+    depends_on:
+      payment-migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment: *payment-environment
     ports:
       - "${PAYMENT_PORT:-4001}:4001"
     healthcheck:
@@ -95,18 +121,16 @@ services:
       timeout: 5s
       retries: 5
 
-  notification:
+  notification-migrate:
     build:
       context: .
       dockerfile: services/notification/Dockerfile
-    container_name: cinema-notification
-    restart: unless-stopped
+    restart: "no"
+    command: ["./node_modules/.bin/knex", "migrate:latest", "--knexfile", "services/notification/src/db/knexfile.js"]
     depends_on:
       postgres:
         condition: service_healthy
-      mailpit:
-        condition: service_healthy
-    environment:
+    environment: &notification-environment
       NODE_ENV: ${NODE_ENV:-development}
       TZ: Asia/Ho_Chi_Minh
       NOTIFICATION_PORT: 4002
@@ -115,7 +139,22 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       SMTP_SECURE: "false"
-      SMTP_FROM: ${SMTP_FROM:-"Cinema Booking <no-reply@cinema.local>"}
+      SMTP_FROM: "${SMTP_FROM:-Cinema Booking <no-reply@cinema.local>}"
+
+  notification:
+    build:
+      context: .
+      dockerfile: services/notification/Dockerfile
+    container_name: cinema-notification
+    restart: unless-stopped
+    depends_on:
+      notification-migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    environment: *notification-environment
     ports:
       - "${NOTIFICATION_PORT:-4002}:4002"
     healthcheck:
