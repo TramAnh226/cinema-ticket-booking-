@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ChevronLeft, ChevronRight, Clock, Ticket } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { FeaturedMovieSkeleton, copyLayout, heroLayout, homeLayout, introLayout } from '@/components/catalog/HomeSkeleton';
 import { Badge } from '@/components/ui/badge';
 import { MovieSearch } from '@/components/catalog/MovieSearch';
 import { MovieGrid } from '@/components/catalog/MovieGrid';
@@ -14,18 +14,13 @@ import { writeMovieFilters } from '@/lib/movieFilters';
 import { cn } from '@/lib/utils';
 
 const stageOutline = 'border-cinema-stage-muted bg-transparent text-cinema-stage-foreground hover:bg-cinema-stage-foreground/10 hover:text-cinema-stage-foreground dark:border-cinema-stage-muted dark:bg-transparent dark:hover:bg-cinema-stage-foreground/10';
-const heroLayout = 'relative grid min-w-0 sm:min-h-[26rem] sm:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:min-h-[28rem]';
-const copyLayout = 'relative z-10 flex min-w-0 flex-col justify-center gap-4 p-5 sm:p-8 lg:p-12';
 
 function FeaturedMovie({ query }) {
   const [index, setIndex] = useState(0);
   const movies = query.data?.data.slice(0, 4) ?? [];
   const active = movies.length ? index % movies.length : 0;
   const movie = movies[active];
-  if (query.isPending) return <section role="status" aria-label="Đang tải phim nổi bật" className={`overflow-hidden rounded-2xl bg-muted ${heroLayout}`}>
-    <Skeleton className="h-40 rounded-none sm:order-2 sm:h-full" />
-    <div className={`${copyLayout} sm:order-1`}><Skeleton className="h-4 w-28" /><Skeleton className="h-12 w-4/5" /><Skeleton className="h-5 w-2/3" /><Skeleton className="h-12 w-full" /><Skeleton className="h-11 w-48" /><Skeleton className="h-11 w-44" /></div>
-  </section>;
+  if (query.isPending) return <FeaturedMovieSkeleton />;
   if (!movie) return <section aria-label="Phim nổi bật" className="rounded-2xl bg-muted p-6 sm:p-8">
     <h2 className="text-2xl font-bold">Khám phá phim tại rạp</h2>
     <p role={query.isError ? 'alert' : 'status'} className="mt-2 text-sm text-muted-foreground">{query.isError ? 'Không tải được phim nổi bật.' : 'Phim nổi bật sẽ được cập nhật.'}</p>
@@ -88,9 +83,9 @@ export default function HomePage() {
     navigate(params.size ? `/movies?${params}` : '/movies');
   }
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-8 sm:gap-10 lg:gap-12">
+    <div className={homeLayout}>
       <h1 className="sr-only">Khám phá phim</h1>
-      <div className="grid min-w-0 gap-4 sm:gap-5 lg:gap-6">
+      <div className={introLayout}>
         <FeaturedMovie query={showing} />
         <div className="relative z-20 w-full min-w-0 max-w-xl">
           <MovieSearch filters={{ status: 'all' }} onSearch={search} onSelectMovie={(movie) => navigate(`/movies/${encodeURIComponent(movie.slug)}`)} />
