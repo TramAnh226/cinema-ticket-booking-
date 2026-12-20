@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BOOKING_STATUSES } from '@cinema/shared';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
+import { logger } from '../src/config/logger.js';
 import { createKnexWebhookModel } from '../src/models/webhook.model.js';
 import {
   createNotificationClient,
@@ -162,6 +163,9 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     const bookingId1 = '0fc36fee-1956-4a16-b33d-f6fc0a150eb5';
     const bookingIdExpired = '1fc36fee-1956-4a16-b33d-f6fc0a150eb6';
     const bookingIdExpireTarget = '2fc36fee-1956-4a16-b33d-f6fc0a150eb7';
+    const bookingIdCancelled = '3fc36fee-1956-4a16-b33d-f6fc0a150eb8';
+    const bookingIdCheckedIn = '4fc36fee-1956-4a16-b33d-f6fc0a150eb9';
+    const bookingIdUsd = '5fc36fee-1956-4a16-b33d-f6fc0a150eb0';
 
     const webhookModel = createInMemoryWebhookModel([
       {
@@ -188,6 +192,30 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
         totalAmount: 100000,
         currency: 'VND',
         paymentSessionId: 'ps_exp',
+      },
+      {
+        id: bookingIdCancelled,
+        bookingCode: 'CAN1234567',
+        status: BOOKING_STATUSES.CANCELLED,
+        totalAmount: 120000,
+        currency: 'VND',
+        paymentSessionId: 'ps_can',
+      },
+      {
+        id: bookingIdCheckedIn,
+        bookingCode: 'CHK1234567',
+        status: BOOKING_STATUSES.CHECKED_IN,
+        totalAmount: 95000,
+        currency: 'VND',
+        paymentSessionId: 'ps_chk',
+      },
+      {
+        id: bookingIdUsd,
+        bookingCode: 'CUR1234567',
+        status: BOOKING_STATUSES.PENDING_PAYMENT,
+        totalAmount: 150000,
+        currency: 'USD',
+        paymentSessionId: 'ps_cur',
       },
     ]);
 
@@ -273,6 +301,63 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     expect(badAmountRes.status).toBe(422);
     expect(webhookModel.processedEvents.has('evt_bad_amt')).toBe(false);
 
+    // Body eventId differs from X-Event-Id -> 422
+    const mismatchEventRes = await sendSigned(
+      {
+        eventId: 'evt_body_different',
+        type: 'payment.succeeded',
+        sessionId: 'ps_1',
+        bookingRef: bookingId1,
+        amount: 280000,
+        occurredAt: '2026-12-17T12:05:00Z',
+      },
+      { eventIdOverride: 'evt_header_only' },
+    );
+    expect(mismatchEventRes.status).toBe(422);
+    expect(mismatchEventRes.body.error.code).toBe('VALIDATION_ERROR');
+    expect(webhookModel.processedEvents.has('evt_body_different')).toBe(false);
+
+    // Non-VND currency -> 422 schema validation
+    const invalidCurrencyRes = await sendSigned({
+      eventId: 'evt_bad_cur_schema',
+      type: 'payment.succeeded',
+      sessionId: 'ps_1',
+      bookingRef: bookingId1,
+      amount: 280000,
+      currency: 'USD',
+      occurredAt: '2026-12-17T12:05:00Z',
+    });
+    expect(invalidCurrencyRes.status).toBe(422);
+    expect(webhookModel.processedEvents.has('evt_bad_cur_schema')).toBe(false);
+
+    // Booking currency differs from payload currency -> 422 CURRENCY_MISMATCH
+    const mismatchCurrencyRes = await sendSigned({
+      eventId: 'evt_cur_mismatch',
+      type: 'payment.succeeded',
+      sessionId: 'ps_cur',
+      bookingRef: bookingIdUsd,
+      amount: 150000,
+      currency: 'VND',
+      occurredAt: '2026-12-17T12:05:00Z',
+    });
+    expect(mismatchCurrencyRes.status).toBe(422);
+    expect(mismatchCurrencyRes.body.error.code).toBe('CURRENCY_MISMATCH');
+    expect(webhookModel.processedEvents.has('evt_cur_mismatch')).toBe(false);
+
+    // Session ID mismatch -> 422 SESSION_MISMATCH
+    const mismatchSessionRes = await sendSigned({
+      eventId: 'evt_bad_session',
+      type: 'payment.succeeded',
+      sessionId: 'ps_wrong_session',
+      bookingRef: bookingId1,
+      amount: 280000,
+      currency: 'VND',
+      occurredAt: '2026-12-17T12:05:00Z',
+    });
+    expect(mismatchSessionRes.status).toBe(422);
+    expect(mismatchSessionRes.body.error.code).toBe('SESSION_MISMATCH');
+    expect(webhookModel.processedEvents.has('evt_bad_session')).toBe(false);
+
     // Unknown booking -> 404
     const notFoundRes = await sendSigned({
       eventId: 'evt_404',
@@ -332,17 +417,64 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     expect(dupRes.body).toEqual({ received: true, duplicate: true });
     expect(ticketCalls).toHaveLength(1);
 
-    // Late payment on expired booking -> does NOT restore, returns 200
-    const lateRes = await sendSigned({
-      eventId: 'evt_late_1',
+    // Late payment on expired and cancelled bookings -> does NOT restore, logs LATE_PAYMENT, returns 200
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    try {
+      const lateRes = await sendSigned({
+        eventId: 'evt_late_1',
+        type: 'payment.succeeded',
+        sessionId: 'ps_late',
+        bookingRef: bookingIdExpired,
+        amount: 150000,
+        occurredAt: '2026-12-17T12:20:00Z',
+      });
+      expect(lateRes.status).toBe(200);
+      expect(webhookModel.bookings.get(bookingIdExpired).status).toBe(BOOKING_STATUSES.EXPIRED);
+
+      const lateCancelledRes = await sendSigned({
+        eventId: 'evt_late_cancelled',
+        type: 'payment.succeeded',
+        sessionId: 'ps_can',
+        bookingRef: bookingIdCancelled,
+        amount: 120000,
+        occurredAt: '2026-12-17T12:22:00Z',
+      });
+      expect(lateCancelledRes.status).toBe(200);
+      expect(webhookModel.bookings.get(bookingIdCancelled).status).toBe(BOOKING_STATUSES.CANCELLED);
+
+      const lateLogs = warnSpy.mock.calls.filter(([meta]) => meta?.code === 'LATE_PAYMENT');
+      expect(lateLogs).toHaveLength(2);
+      expect(lateLogs[0][0]).toMatchObject({
+        code: 'LATE_PAYMENT',
+        bookingId: bookingIdExpired,
+        sessionId: 'ps_late',
+        amount: 150000,
+        eventId: 'evt_late_1',
+      });
+      expect(lateLogs[1][0]).toMatchObject({
+        code: 'LATE_PAYMENT',
+        bookingId: bookingIdCancelled,
+        sessionId: 'ps_can',
+        amount: 120000,
+        eventId: 'evt_late_cancelled',
+      });
+    } finally {
+      warnSpy.mockRestore();
+    }
+
+    // payment.succeeded on already checked_in booking -> returns 200 without modifying or emailing
+    const checkedInRes = await sendSigned({
+      eventId: 'evt_checked_in',
       type: 'payment.succeeded',
-      sessionId: 'ps_late',
-      bookingRef: bookingIdExpired,
-      amount: 150000,
-      occurredAt: '2026-12-17T12:20:00Z',
+      sessionId: 'ps_chk',
+      bookingRef: bookingIdCheckedIn,
+      amount: 95000,
+      occurredAt: '2026-12-17T12:23:00Z',
     });
-    expect(lateRes.status).toBe(200);
-    expect(webhookModel.bookings.get(bookingIdExpired).status).toBe(BOOKING_STATUSES.EXPIRED);
+    expect(checkedInRes.status).toBe(200);
+    expect(checkedInRes.body).toEqual({ received: true, duplicate: false });
+    expect(webhookModel.bookings.get(bookingIdCheckedIn).status).toBe(BOOKING_STATUSES.CHECKED_IN);
+    expect(ticketCalls).toHaveLength(1);
 
     // payment.expired -> transitions pending_payment to expired
     const expRes = await sendSigned({
