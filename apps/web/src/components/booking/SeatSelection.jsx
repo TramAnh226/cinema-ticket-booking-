@@ -87,7 +87,11 @@ export function SeatSelectionSummary({ pricing, seats }) {
         </span>
       </p>
       {count === 0 ? (
-        <p className="text-muted-foreground">Chọn ghế còn trống trên sơ đồ.</p>
+        <p className="text-muted-foreground">
+          {seats && !seats.some((seat) => seat.status === 'available')
+            ? 'Suất chiếu này hiện không còn ghế trống.'
+            : 'Chọn ghế còn trống trên sơ đồ.'}
+        </p>
       ) : (
         <ul aria-label="Ghế đang chọn" className="flex flex-wrap gap-2">
           {selectedSeats.map(({ id, label }) => (

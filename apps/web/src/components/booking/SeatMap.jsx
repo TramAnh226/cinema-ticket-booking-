@@ -88,7 +88,7 @@ function ScrollableRows({ children }) {
   );
 }
 
-export function SeatMap({ children, loading = false, error = false, onRetry, summary }) {
+export function SeatMap({ children, loading = false, error = false, onRetry, summary, notice }) {
   return (
     <section
       aria-label="Sơ đồ ghế"
@@ -144,9 +144,10 @@ export function SeatMap({ children, loading = false, error = false, onRetry, sum
           </div>
           <ScrollableRows>{children}</ScrollableRows>
           {summary}
-          <SeatLegend />
         </>
       )}
+      {notice}
+      {!loading && !error && children && <SeatLegend />}
     </section>
   );
 }

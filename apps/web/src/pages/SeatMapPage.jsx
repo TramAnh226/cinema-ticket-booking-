@@ -91,14 +91,31 @@ function ShowtimeInfo({ showtime }) {
   );
 }
 
+const SEAT_POLL_MS = 5000;
+
+function retryDelay(error) {
+  return error?.status === 429 ? (Number(error.retryAfter) || 5) * 1000 : 0;
+}
+
+function canRefresh({ state }) {
+  return state.error?.status !== 404 && Date.now() >= state.errorUpdatedAt + retryDelay(state.error);
+}
+
 function SeatPicker({ showtimeId, pricing }) {
   const { state, dispatch } = useBooking();
   const seats = useQuery({
     queryKey: ['showtimes', showtimeId, 'seats'],
-    queryFn: () => apiFetch(`/showtimes/${showtimeId}/seats`),
+    queryFn: ({ signal }) => apiFetch(`/showtimes/${showtimeId}/seats`, { signal }),
     select: selectSeats,
     staleTime: 0,
     retry: false,
+    refetchInterval: ({ state }) =>
+      state.error?.status === 404 ? false : Math.max(SEAT_POLL_MS, retryDelay(state.error)),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: canRefresh,
+    refetchOnReconnect: canRefresh,
+    refetchOnMount: canRefresh,
+    retryOnMount: false,
   });
 
   useEffect(() => {
@@ -107,23 +124,44 @@ function SeatPicker({ showtimeId, pricing }) {
     }
   }, [dispatch, state.showtimeId, showtimeId]);
 
-  const data = seats.data;
-  const ready = seats.isSuccess && data?.length > 0 && state.showtimeId === showtimeId;
+  const { data, isSuccess, isFetchedAfterMount } = seats;
+  useEffect(() => {
+    // A cached snapshot from a previous visit may already be out of date.
+    if (isSuccess && isFetchedAfterMount) {
+      dispatch({ type: 'SYNC_SEAT_AVAILABILITY', payload: { showtimeId, seats: data } });
+    }
+  }, [dispatch, showtimeId, data, isSuccess, isFetchedAfterMount]);
+
+  if (seats.error?.status === 404) {
+    return <p role="alert">Không tìm thấy suất chiếu. Vui lòng chọn suất khác.</p>;
+  }
+  const ready = data?.length > 0 && state.showtimeId === showtimeId;
+  const paused = seats.fetchStatus === 'paused';
+  const limited = seats.error?.status === 429;
+  const removed = state.showtimeId === showtimeId && state.removedSeatLabels.length > 0;
+  const hasAvailable = data?.some((seat) => seat.status === 'available');
   return (
     <SeatMap
-      loading={seats.isPending || state.showtimeId !== showtimeId}
-      error={seats.isError}
-      onRetry={() => seats.refetch()}
-      summary={
-        ready &&
-        (data.some((seat) => seat.status === 'available') ? (
-          <SeatSelectionSummary pricing={pricing} seats={data} />
-        ) : (
-          <p className="px-4 pb-4 text-center" role="status">
-            Suất chiếu này hiện không còn ghế trống.
-          </p>
-        ))
+      loading={(seats.isPending && !paused) || state.showtimeId !== showtimeId}
+      error={!data && (seats.isError || paused)}
+      onRetry={limited || paused ? undefined : () => seats.refetch()}
+      notice={
+        <>
+          {(seats.isError || paused) && (
+            <p role="status" className="px-4 pb-3 text-center text-sm text-warning">
+              {limited ? 'Đang chờ cập nhật sơ đồ ghế.' : 'Chưa thể cập nhật sơ đồ ghế.'}
+              {data && ' Trạng thái ghế có thể đã thay đổi.'} Hệ thống sẽ tự thử lại.
+            </p>
+          )}
+          {removed && (
+            <p role="status" className="px-4 pb-3 text-center text-sm text-warning">
+              Ghế {state.removedSeatLabels.join(', ')} đã được bỏ khỏi lựa chọn vì không còn trống.
+              {hasAvailable && ' Vui lòng chọn ghế khác.'}
+            </p>
+          )}
+        </>
       }
+      summary={ready && <SeatSelectionSummary pricing={pricing} seats={data} />}
     >
       {ready ? <SeatRows seats={data} /> : null}
     </SeatMap>
@@ -171,6 +209,8 @@ export default function SeatMapPage() {
     queryFn: () => apiFetch(`/showtimes/${showtimeId}`),
     enabled: valid,
     retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   let content;
