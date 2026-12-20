@@ -116,12 +116,15 @@ export function prepareSeatHold(input) {
     checkOwner(auth, owner);
     const result = await request(auth, owner, '/seat-holds', {
       method: 'POST',
+      signal: AbortSignal.timeout(12000),
       headers: { 'Idempotency-Key': key },
       body,
     });
     const created = holdSchema.parse(result.data);
     // V22 can replay a 201 long after the hold was released or consumed.
-    const hold = retry ? await getActiveSeatHold(result.auth, undefined, owner) : created;
+    const hold = retry
+      ? await getActiveSeatHold(result.auth, AbortSignal.timeout(12000), owner)
+      : created;
     finished = true;
     if (
       !hold ||

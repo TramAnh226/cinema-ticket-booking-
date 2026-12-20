@@ -118,6 +118,35 @@ describe('seat hold requests', () => {
     });
     expect(http).toHaveBeenCalledTimes(2);
   });
+  it('aborts a stalled POST and keeps its key for an explicit retry', async () => {
+    setInMemoryGuestToken('guest-one');
+    const submit = prepareSeatHold(selection);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const controller = new AbortController();
+    timeout.mockReturnValueOnce(controller.signal);
+    try {
+      http
+        .mockImplementationOnce(
+          (_, { signal }) =>
+            new Promise((_, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+            }),
+        )
+        .mockResolvedValueOnce(reply(hold, 201))
+        .mockResolvedValueOnce(reply(hold));
+      const pending = submit(guest);
+      controller.abort(new DOMException('Timed out', 'TimeoutError'));
+      await expect(pending).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(http).toHaveBeenCalledTimes(1);
+      await expect(submit(guest)).resolves.toEqual(hold);
+      const [first, second, active] = http.mock.calls;
+      expect(second[1].headers.get('Idempotency-Key')).toBe(first[1].headers.get('Idempotency-Key'));
+      expect(second[1].body).toBe(first[1].body);
+      expect(active[0]).toMatch(/\/seat-holds\/active$/);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
   it('uses the original request on network retry and verifies the active hold', async () => {
     setInMemoryGuestToken('guest-one');
     const input = structuredClone(selection);

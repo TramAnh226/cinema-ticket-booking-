@@ -35,7 +35,13 @@ Trong `lib/seatHoldApi.js`, truyền trạng thái xác thực hiện tại sau 
 - Dùng `activeSeatHoldOptions(auth)` với TanStack Query để chia sẻ GET theo chủ. Chỉ dùng kết quả vừa xác minh để tiếp tục. `getActiveSeatHold(auth, signal)` trả về Hold hoặc `null` khi người gọi không có lượt giữ. Không tạo Guest để tra cứu. Khi đổi phiên, hủy và xóa truy vấn cũ bằng `clearActiveSeatHold(queryClient)`.
 - Kết quả Hold gồm `holdId`, `showtimeId`, `seatIds`, `expiresAt`. Backend quản lý `seat_holds` và `seat_hold_items`. Phần ghi vào BookingContext và đếm ngược thuộc C2d.
 
+`SeatHoldBoundary` kiểm tra lượt giữ theo phiên khi vào SeatMap, khi POST chưa rõ kết quả hoặc gặp `ACTIVE_HOLD_EXISTS`. Nếu GET đầu tiên chưa thấy lượt giữ và polling sau đó báo ghế vừa chọn là `held`, xác minh thêm một lần trước khi bỏ ghế. Chỉ GET active xác nhận chủ. Khi khách bấm Back, giữ nguyên hạn và chỉ về Checkout khi khách bấm **Tiếp tục đặt vé** và lượt giữ vẫn hợp lệ. Nếu GET lỗi, cho thử lại và tôn trọng `Retry-After`.
+
+C2e quản lý `state.holdTransfer` tại BookingProvider. SeatMap chờ khi `pending`, cho quay lại Checkout giải quyết khi `conflict` và xác minh khi `idle`. Nếu thiếu dữ liệu ghế trong Context, Checkout khôi phục từ API theo đúng suất. C phụ trách xác nhận nhả, chuyển chủ và kiểm tra lại combo. Guest mất token sau F5 cần chọn lại.
+
 ## Kiểm thử
+
+Trong `SeatHoldFlow.test.jsx`, kiểm tra Back, mất phản hồi POST, polling đến sau, đổi phiên và chuyển chủ với API và phần C mô phỏng. Khi ghép A/B/C, thử Back rồi tiếp tục và đối chiếu cùng holdId, expiresAt, một POST duy nhất. Giả lập mất phản hồi 201 sau khi server lưu thành công, sau đó thử lỗi GET active và kiểm tra nút thử lại.
 
 Chạy `npm run test -w @cinema/web -- seatHoldApi.test.js` để kiểm tra API giữ ghế qua apiClient thật và HTTP mô phỏng. `SeatHoldFlow.test.jsx` mô phỏng API và phần nhận Hold của C2d, kiểm tra điều kiện tiếp tục, khóa ghế, hủy polling, retry và chuyển trang. Để kiểm tra thực tế, ghép A/B/C, mở hai phiên Guest riêng, cùng chọn một ghế rồi tiếp tục trước lần polling kế tiếp. Chỉ một phiên được chuyển sang Checkout.
 

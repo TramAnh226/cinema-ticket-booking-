@@ -10,6 +10,8 @@ import { BookingSeat, SeatSelectionSummary } from '@/components/booking/SeatSele
 import { Button } from '@/components/ui/button';
 import { useBooking } from '@/contexts/BookingContext';
 import { useSeatHold } from '@/components/booking/useSeatHold';
+import { SeatHoldBoundary } from '@/components/booking/SeatHoldBoundary';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 
 function selectSeats({ data }) {
   return data.map(({ id, rowLabel: row, colNumber: col, seatType: type, status }) => ({
@@ -104,10 +106,18 @@ function canRefresh({ state }) {
   );
 }
 
-function SeatPicker({ showtimeId, pricing, startsAt }) {
+function SeatSession({ showtime }) {
+  const checkout = useSeatHold(showtime.id, showtime.startsAt);
+  return (
+    <SeatHoldBoundary key={checkout.check} showtimeId={showtime.id} checkout={checkout}>
+      <SeatPicker showtimeId={showtime.id} pricing={showtime.pricing} checkout={checkout} />
+    </SeatHoldBoundary>
+  );
+}
+
+function SeatPicker({ showtimeId, pricing, checkout }) {
   const { state, dispatch } = useBooking();
-  const checkout = useSeatHold(showtimeId, startsAt);
-  const { locked } = checkout;
+  const { locked, recheckHeld } = checkout;
   const seats = useQuery({
     queryKey: ['showtimes', showtimeId, 'seats'],
     enabled: !locked,
@@ -133,10 +143,10 @@ function SeatPicker({ showtimeId, pricing, startsAt }) {
   const { data, isSuccess, isFetchedAfterMount } = seats;
   useEffect(() => {
     // A cached snapshot from a previous visit may already be out of date.
-    if (!locked && isSuccess && isFetchedAfterMount) {
+    if (!locked && isSuccess && isFetchedAfterMount && !recheckHeld(data)) {
       dispatch({ type: 'SYNC_SEAT_AVAILABILITY', payload: { showtimeId, seats: data } });
     }
-  }, [dispatch, showtimeId, data, isSuccess, isFetchedAfterMount, locked]);
+  }, [dispatch, showtimeId, data, isSuccess, isFetchedAfterMount, locked, recheckHeld]);
 
   if (seats.error?.status === 404) {
     return <p role="alert">Không tìm thấy suất chiếu. Vui lòng chọn suất khác.</p>;
@@ -198,6 +208,8 @@ function SeatPicker({ showtimeId, pricing, startsAt }) {
 }
 
 function ShowtimeSeats({ showtime }) {
+  const auth = useOptionalAuth();
+  const { state } = useBooking();
   const start = Date.parse(showtime.startsAt);
   const [started, setStarted] = useState(() => start <= Date.now());
   useEffect(() => {
@@ -218,10 +230,9 @@ function ShowtimeSeats({ showtime }) {
       {started || showtime.status !== 'on_sale' ? (
         <p role="status">Suất chiếu đã bắt đầu hoặc ngừng bán. Vui lòng chọn suất khác.</p>
       ) : (
-        <SeatPicker
-          showtimeId={showtime.id}
-          pricing={showtime.pricing}
-          startsAt={showtime.startsAt}
+        <SeatSession
+          key={JSON.stringify([auth?.isInitializing, auth?.user?.id, state.holdTransfer])}
+          showtime={showtime}
         />
       )}
     </>

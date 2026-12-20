@@ -1,26 +1,31 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router';
+import { MemoryRouter, Routes, Route, useNavigate, useParams } from 'react-router';
 import { beforeEach, it, expect, vi } from 'vitest';
 import { BookingProvider, useBooking } from '../contexts/BookingContext';
 import { useOptionalAuth } from '../contexts/AuthContext';
-import { apiFetch } from '../lib/apiClient';
-import { prepareSeatHold } from '../lib/seatHoldApi';
+import { apiFetch, clearInMemoryGuestToken } from '../lib/apiClient';
+import { prepareSeatHold, activeSeatHoldOptions } from '../lib/seatHoldApi';
 import SeatMapPage from '../pages/SeatMapPage';
 
-vi.mock('../lib/apiClient', () => ({ apiFetch: vi.fn() }));
-vi.mock('../lib/seatHoldApi', () => ({ prepareSeatHold: vi.fn() }));
+vi.mock('../lib/apiClient', () => ({ apiFetch: vi.fn(), clearInMemoryGuestToken: vi.fn() }));
+vi.mock('../lib/seatHoldApi', () => ({ prepareSeatHold: vi.fn(), activeSeatHoldOptions: vi.fn() }));
 vi.mock('../contexts/AuthContext', () => ({ useOptionalAuth: vi.fn() }));
-// Simulate C2d's SET_HOLD while testing selection and polling with the real B reducer.
+// Simulate Checkout's hold actions and transfer state alongside the real B selection reducer.
 vi.mock('../contexts/bookingReducer', async (importOriginal) => {
   const original = await importOriginal();
   return {
     ...original,
+    initialBookingState: { ...original.initialBookingState, hold: null, holdTransfer: 'idle' },
     bookingReducer(state, action) {
+      if (action.type === 'TRANSFER') return { ...state, holdTransfer: action.payload };
+      if (action.type === 'CLEAR_HOLD') return { ...state, hold: null };
       if (action.type === 'SET_HOLD') return { ...state, hold: action.payload };
       const next = original.bookingReducer(state, action);
-      return action.type === 'INIT_SHOWTIME' ? { ...next, hold: null } : next;
+      return action.type === 'INIT_SHOWTIME'
+        ? { ...next, hold: null, holdTransfer: state.holdTransfer }
+        : next;
     },
   };
 });
@@ -40,24 +45,45 @@ const seats = [1, 2, 3].map((colNumber) => ({
   status: 'available',
 }));
 const guest = { isInitializing: false, user: null, accessToken: null };
-const hold = { holdId: 'confirmed', showtimeId: id, seatIds: ['A1'], expiresAt: show.startsAt };
+const hold = {
+  holdId: 'confirmed',
+  showtimeId: id,
+  seatIds: ['A1'],
+  expiresAt: new Date(Date.now() + 600000).toISOString(),
+};
+const active = vi.fn();
 const submit = vi.fn();
 const next = () => screen.getByRole('button', { name: /Tiếp tục chọn/ });
 const seat = (n) => screen.getByRole('button', { name: new RegExp('Ghế A' + n) });
 function Destination() {
   const { state } = useBooking();
+  const navigate = useNavigate();
+  const { showtimeId } = useParams();
   return (
-    <p>
-      {state.hold?.holdId} {state.selectedSeats.map((s) => s.label).join(',')}
-    </p>
+    <>
+      <button onClick={() => navigate(-1)}>Back</button>
+      <span>{showtimeId}</span>
+      <p>
+        {state.hold?.holdId} {state.selectedSeats.map((s) => s.label).join(',')}
+      </p>
+    </>
   );
 }
-async function setup(detail = show) {
+function TransferControls() {
+  const { dispatch } = useBooking();
+  return ['pending', 'conflict'].map((value) => (
+    <button key={value} onClick={() => dispatch({ type: 'TRANSFER', payload: value })}>
+      {value}
+    </button>
+  ));
+}
+function mount(detail = show) {
   const client = new QueryClient();
-  apiFetch.mockResolvedValueOnce({ data: detail }).mockResolvedValue({ data: seats });
-  render(
+  apiFetch.mockImplementation(async (path) => ({ data: path.endsWith('/seats') ? seats : detail }));
+  const tree = () => (
     <QueryClientProvider client={client}>
       <BookingProvider>
+        <TransferControls />
         <MemoryRouter initialEntries={['/showtimes/' + id + '/seats']}>
           <Routes>
             <Route path="/showtimes/:showtimeId/seats" element={<SeatMapPage />} />
@@ -65,14 +91,27 @@ async function setup(detail = show) {
           </Routes>
         </MemoryRouter>
       </BookingProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return { client, rerender: () => view.rerender(tree()) };
+}
+async function setup(detail = show) {
+  const { client } = mount(detail);
   await screen.findByRole('button', { name: /Ghế A1/ });
-  return () => client.refetchQueries({ queryKey: ['showtimes', id, 'seats'] });
+  return () => client.refetchQueries({ queryKey: ['showtimes', id, 'seats'], type: 'active' });
 }
 beforeEach(() => {
   vi.resetAllMocks();
   useOptionalAuth.mockReturnValue(guest);
+  active.mockResolvedValue(null);
+  activeSeatHoldOptions.mockImplementation((auth) => ({
+    queryKey: ['seat-holds', 'active', auth.user?.id ?? 'guest'],
+    queryFn: active,
+    enabled: !auth.isInitializing && (!auth.user || auth.user.role === 'customer'),
+    retry: false,
+    gcTime: 0,
+  }));
   prepareSeatHold.mockReturnValue(submit);
 });
 
@@ -157,8 +196,156 @@ it('keeps the request for an uncertain retry and uses the current Customer', asy
   submit.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(hold);
   fireEvent.click(next());
   await screen.findByText(/Chưa thể xác nhận/);
+  await waitFor(() => expect(next()).toBeEnabled());
   fireEvent.click(next());
   await screen.findByText('confirmed A1');
   expect(prepareSeatHold).toHaveBeenCalledTimes(1);
   expect(submit).toHaveBeenLastCalledWith(auth);
+});
+
+it('verifies a lost POST before polling can discard our own held seat', async () => {
+  const refresh = await setup();
+  fireEvent.click(seat(1));
+  let finish;
+  active
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(hold);
+  submit.mockRejectedValueOnce(new TypeError('lost response'));
+  apiFetch.mockResolvedValue({ data: [{ ...seats[0], status: 'held' }] });
+  fireEvent.click(next());
+  await screen.findByText('Đang kiểm tra lượt giữ…');
+  await act(refresh);
+  expect(apiFetch).toHaveBeenCalledTimes(2);
+  await act(async () => finish(hold));
+  fireEvent.click(await screen.findByText('Tiếp tục đặt vé'));
+  await screen.findByText('confirmed A1');
+  expect(submit).toHaveBeenCalledTimes(1);
+});
+
+it('preserves the deadline on Back and rechecks before returning to checkout', async () => {
+  await setup();
+  fireEvent.click(seat(1));
+  submit.mockResolvedValue(hold);
+  active.mockResolvedValue(hold);
+  fireEvent.click(next());
+  fireEvent.click(await screen.findByText('Back'));
+  const resume = await screen.findByText('Tiếp tục đặt vé');
+  expect(screen.getByText(/Ghế A1/).querySelector('time')).toHaveAttribute(
+    'datetime',
+    hold.expiresAt,
+  );
+  active.mockResolvedValue(null);
+  fireEvent.click(resume);
+  await waitFor(() => expect(seat(1)).toBeEnabled());
+  expect(screen.queryByText('Back')).not.toBeInTheDocument();
+  expect(submit).toHaveBeenCalledTimes(1);
+});
+
+it.each([{ status: 409, code: 'ACTIVE_HOLD_EXISTS' }, { status: 408 }])(
+  'offers the verified showtime after HTTP $status without a second POST',
+  async (error) => {
+    await setup();
+    fireEvent.click(seat(1));
+    active.mockResolvedValue({ ...hold, showtimeId: 'other-show' });
+    submit.mockRejectedValueOnce(error);
+    fireEvent.click(next());
+    await screen.findByText(/đang giữ ghế ở suất khác/);
+    fireEvent.click(screen.getByText('Về suất đang giữ'));
+    await screen.findByText('other-show');
+    expect(submit).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('blocks selection on an active lookup failure and allows a manual retry', async () => {
+  active.mockRejectedValueOnce({ status: 500 });
+  mount();
+  const retry = await screen.findByText('Thử lại');
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(retry);
+  await screen.findByRole('button', { name: /Ghế A1/ });
+});
+
+it('respects Retry-After before retrying the active lookup', async () => {
+  active.mockRejectedValueOnce({ status: 429, retryAfter: 30 });
+  mount();
+  const retry = await screen.findByText('Thử lại');
+  expect(retry).toBeDisabled();
+  fireEvent.click(retry);
+  expect(active).toHaveBeenCalledTimes(1);
+});
+
+it('lets an expired Guest start over without creating another session until submit', async () => {
+  active.mockRejectedValueOnce({ status: 401, code: 'GUEST_TOKEN_EXPIRED' });
+  mount();
+  fireEvent.click(await screen.findByText('Chọn lại ghế'));
+  await screen.findByRole('button', { name: /Ghế A1/ });
+  expect(clearInMemoryGuestToken).toHaveBeenCalledOnce();
+  expect(prepareSeatHold).not.toHaveBeenCalled();
+});
+
+it('discards a closed attempt when a replay is no longer active', async () => {
+  await setup();
+  fireEvent.click(seat(1));
+  submit.mockRejectedValueOnce({ code: 'HOLD_NOT_CURRENT' }).mockResolvedValueOnce(hold);
+  fireEvent.click(next());
+  await screen.findByText(/Lượt giữ đã kết thúc/);
+  await waitFor(() => expect(next()).toBeEnabled());
+  fireEvent.click(next());
+  await screen.findByText('confirmed A1');
+  expect(prepareSeatHold).toHaveBeenCalledTimes(2);
+});
+
+it('checks again when a delayed POST first becomes visible in polling', async () => {
+  const refresh = await setup();
+  fireEvent.click(seat(1));
+  submit.mockRejectedValueOnce(new TypeError('lost response'));
+  fireEvent.click(next());
+  await screen.findByText(/Chưa thể xác nhận/);
+  await waitFor(() => expect(next()).toBeEnabled());
+  active.mockResolvedValue(hold);
+  apiFetch.mockResolvedValue({ data: [{ ...seats[0], status: 'held' }] });
+  await act(refresh);
+  await screen.findByText(/Ghế A1 · Giữ đến/);
+  expect(screen.queryByText(/đã được bỏ/)).not.toBeInTheDocument();
+});
+
+it('ignores a late guest lookup after login', async () => {
+  let finish;
+  active.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const { rerender } = mount();
+  await screen.findByText('Đang kiểm tra lượt giữ…');
+  useOptionalAuth.mockReturnValue({
+    ...guest,
+    user: { id: '12', role: 'customer' },
+    accessToken: 'jwt',
+  });
+  rerender();
+  await screen.findByRole('button', { name: /Ghế A1/ });
+  await act(async () => finish(hold));
+  expect(seat(1)).toBeEnabled();
+  expect(screen.queryByText('Tiếp tục đặt vé')).not.toBeInTheDocument();
+});
+
+it('pauses the map during transfer and sends conflicts to Checkout', async () => {
+  const refresh = await setup();
+  fireEvent.click(screen.getByText('pending'));
+  await act(refresh);
+  expect(screen.queryByRole('button', { name: /Ghế A1/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('conflict'));
+  expect(screen.getByRole('link', { name: 'Kiểm tra lượt giữ' })).toHaveAttribute(
+    'href',
+    '/showtimes/' + id + '/checkout',
+  );
+  expect(active).toHaveBeenCalledTimes(1);
+  expect(apiFetch).toHaveBeenCalledTimes(2);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { ROLES } from '@cinema/shared';
@@ -20,7 +20,14 @@ function errorMessage(error) {
     case 'SHOWTIME_NOT_FOUND':
       return 'Suất chiếu đã ngừng bán. Vui lòng chọn suất khác.';
     case 'ACTIVE_HOLD_EXISTS':
-      return 'Bạn đang có một lượt giữ ghế khác.';
+    case 'HOLD_NOT_CURRENT':
+    case 'HOLD_REQUEST_CLOSED':
+      return 'Lượt giữ đã kết thúc. Vui lòng kiểm tra lại ghế trước khi tiếp tục.';
+    case 'HOLD_SESSION_CHANGED':
+      return 'Phiên đặt vé đã thay đổi. Vui lòng kiểm tra lại lựa chọn.';
+    case 'GUEST_TOKEN_EXPIRED':
+    case 'GUEST_TOKEN_INVALID':
+      return 'Phiên khách đã hết hạn. Vui lòng thử lại.';
     case 'RATE_LIMITED':
       return 'Có quá nhiều yêu cầu. Vui lòng chờ trước khi thử lại.';
     case 'REQUEST_IN_PROGRESS':
@@ -37,8 +44,22 @@ export function useSeatHold(showtimeId, startsAt) {
   const navigate = useNavigate();
   const online = useSyncExternalStore(subscribe, isOnline);
   const attempt = useRef(null);
+  const [check, setCheck] = useState(0);
   const busy = useRef(false);
   const { selectedSeats, hold } = state;
+  // The first GET active can finish before the server commits a delayed POST.
+  const recheckHeld = useCallback(
+    (seats) => {
+      const current = attempt.current;
+      if (!current?.uncertain || current.seats !== selectedSeats) return false;
+      if (!seats.some((s) => s.status === 'held' && selectedSeats.some((item) => item.id === s.id)))
+        return false;
+      current.uncertain = false;
+      setCheck((value) => value + 1);
+      return true;
+    },
+    [selectedSeats],
+  );
   const mutation = useMutation({
     networkMode: 'always',
     retry: false,
@@ -84,13 +105,25 @@ export function useSeatHold(showtimeId, startsAt) {
         if (['SEAT_TAKEN', 'SEAT_NOT_FOUND', 'LONE_SEAT_VIOLATION'].includes(error.code)) {
           client.invalidateQueries({ queryKey: ['showtimes', showtimeId, 'seats'], exact: true });
         }
+        const closed = ['HOLD_NOT_CURRENT', 'HOLD_REQUEST_CLOSED', 'HOLD_SESSION_CHANGED'].includes(
+          error.code,
+        );
+        const uncertain =
+          !closed &&
+          (!error.status ||
+            error.status === 408 ||
+            error.status >= 500 ||
+            error.code === 'REQUEST_IN_PROGRESS');
+        if (!uncertain && error.status !== 429) attempt.current = null;
+        if (uncertain) attempt.current.uncertain = true;
+        // Verify ownership before a resumed poll can remove our own seats.
         if (
-          error.status &&
-          error.status < 500 &&
-          error.status !== 429 &&
-          error.code !== 'REQUEST_IN_PROGRESS'
+          uncertain ||
+          closed ||
+          error.code === 'ACTIVE_HOLD_EXISTS' ||
+          error.code?.startsWith('GUEST_TOKEN_')
         ) {
-          attempt.current = null;
+          setCheck((value) => value + 1);
         }
       },
       onSettled: () => {
@@ -99,5 +132,5 @@ export function useSeatHold(showtimeId, startsAt) {
     });
   }
 
-  return { locked, pending, disabled, submit, message };
+  return { locked, pending, disabled, submit, message, check, recheckHeld, error: mutation.error };
 }
