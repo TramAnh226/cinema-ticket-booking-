@@ -3,7 +3,7 @@ import { posterUrlSchema } from '@cinema/shared';
 import { Film } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export function MoviePoster({ posterUrl, title, priority = false, className }) {
+export function MoviePoster({ posterUrl, title, className }) {
   const [failedUrl, setFailedUrl] = useState(null);
   const validUrl = posterUrlSchema.safeParse(posterUrl).success;
   const frameClass = cn('aspect-[2/3] w-full rounded-lg bg-muted', className);
@@ -29,9 +29,8 @@ export function MoviePoster({ posterUrl, title, priority = false, className }) {
       alt={`Áp phích phim ${title}`}
       width={400}
       height={600}
-      loading={priority ? 'eager' : 'lazy'}
-      decoding={priority ? 'auto' : 'async'}
-      fetchPriority={priority ? 'high' : 'auto'}
+      loading="lazy"
+      decoding="async"
       onError={() => setFailedUrl(posterUrl)}
       className={cn(frameClass, 'object-cover')}
     />

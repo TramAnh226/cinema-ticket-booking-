@@ -35,7 +35,7 @@ function FeaturedMovie({ query }) {
   return <section aria-label="Phim nổi bật" className="cinema-stage relative isolate overflow-hidden rounded-2xl bg-cinema-stage text-cinema-stage-foreground">
     <div className={heroLayout}>
       <Link to={path} className="cinema-hero-art relative block h-40 min-w-0 overflow-hidden sm:order-2 sm:h-full" aria-label={`Chi tiết phim nổi bật ${movie.title}`}>
-        <MoviePoster title={movie.title} posterUrl={movie.posterUrl} priority className="absolute inset-0 h-full w-full aspect-auto rounded-none object-cover" />
+        <MoviePoster title={movie.title} posterUrl={movie.posterUrl} className="absolute inset-0 h-full w-full aspect-auto rounded-none object-cover" />
         <span aria-hidden="true" className="cinema-hero-shade pointer-events-none absolute inset-0" />
       </Link>
       <div className={`${copyLayout} sm:order-1`}>
