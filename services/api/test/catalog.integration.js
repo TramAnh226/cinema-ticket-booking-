@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import createKnex from 'knex';
 import request from 'supertest';
+import sharp from 'sharp';
 import { movieResponseSchema } from '@cinema/shared';
 import { createApp } from '../src/app.js';
 import { createCatalogModel } from '../src/models/catalog.model.js';
@@ -35,18 +36,20 @@ const db = createKnex({
 // make the catalog-specific down/up test fail for reasons outside this module.
 const CATALOG_MIGRATION = '202612080001_create_movie_catalog.js';
 const SEARCH_MIGRATION = '202612080002_add_movie_search_indexes.js';
+const POSTER_MIGRATION = '202612200001_add_movie_poster_public_id.js';
 const requiredMigrations = [
   '202612070001_create_users.js',
   '202612070002_create_refresh_tokens.js',
   '202612070003_create_cinema_staff_assignments.js',
   CATALOG_MIGRATION,
   SEARCH_MIGRATION,
+  POSTER_MIGRATION,
 ];
 const fixture = await readCatalog();
 const app = createApp({ catalogModel: createCatalogModel(db) });
 const adminToken = await signAccessToken({ userId: randomUUID(), role: 'admin' });
-const adminRequest = (method, path) =>
-  request(app)[method](path).set('Authorization', `Bearer ${adminToken}`);
+const adminRequest = (method, path, client = app) =>
+  request(client)[method](path).set('Authorization', `Bearer ${adminToken}`);
 const count = async (table) => Number((await db(table).count('* as count').first()).count);
 
 beforeAll(async () => {
@@ -160,12 +163,14 @@ test('enforces CHECK/UNIQUE constraints even without API validation', async () =
 
 test('catalog down/up preserves auth tables and allows seeding again', async () => {
   // Roll back just the catalog migration, not migrations owned by other modules.
+  await db.migrate.down({ name: POSTER_MIGRATION });
   await db.migrate.down({ name: SEARCH_MIGRATION });
   await db.migrate.down({ name: CATALOG_MIGRATION });
   assert.equal(await db.schema.hasTable('movies'), false);
   assert.equal(await db.schema.hasTable('users'), true);
   await db.migrate.up({ name: CATALOG_MIGRATION });
   await db.migrate.up({ name: SEARCH_MIGRATION });
+  await db.migrate.up({ name: POSTER_MIGRATION });
   await seedCatalog(db, fixture);
   assert.equal(await count('movies'), 15);
 });
@@ -250,6 +255,8 @@ test('requires authentication and the admin role for all write endpoints', async
     ['post', '/api/v1/genres'],
     ['patch', `/api/v1/genres/${randomUUID()}`],
     ['delete', `/api/v1/genres/${randomUUID()}`],
+    ['put', `/api/v1/movies/${randomUUID()}/poster`],
+    ['delete', `/api/v1/movies/${randomUUID()}/poster`],
     ['post', '/api/v1/movies'],
     ['patch', `/api/v1/movies/${randomUUID()}`],
     ['delete', `/api/v1/movies/${randomUUID()}`],
@@ -475,4 +482,146 @@ test('returns bounded suggestions and treats wildcard and injection text literal
     assert.equal((await request(app).get('/api/v1/movies/suggest').query(query)).status, 400);
   }
   assert.equal((await request(app).get('/api/v1/movies').query({ sort: 'title; DROP TABLE movies' })).status, 400);
+});
+
+const png = await sharp({ create: { width: 2, height: 3, channels: 3, background: 'red' } })
+  .png()
+  .toBuffer();
+const posterBody = { image: png.toString('base64'), mimeType: 'image/png' };
+
+async function posterSetup(overrides = {}) {
+  await seedCatalog(db, fixture);
+  const movie = await db('movies').first();
+  const removed = [];
+  const storage = {
+    async upload(buffer, publicId) {
+      assert.equal((await sharp(buffer).metadata()).format, 'webp');
+      return 'https://res.cloudinary.com/x9plhzeb/image/upload/v1/' + publicId + '.webp';
+    },
+    async remove(id) {
+      removed.push(id);
+    },
+    ...overrides,
+  };
+  const model = createCatalogModel(db);
+  const api = createApp({ catalogModel: model, posterStorage: storage });
+  const path = '/api/v1/movies/' + movie.id;
+  const send = (method, url = path + '/poster') => adminRequest(method, url, api);
+  const row = () => db('movies').where({ id: movie.id }).first();
+  return { api, movie, model, path, row, send, removed };
+}
+
+test('uploads and replaces a poster, keeps its ID private and cleans up after deleting the movie', async () => {
+  const { api, send, path, row, removed, movie } = await posterSetup();
+  await db('movies').where({ id: movie.id }).update({ slug: 'poster' });
+  const result = await send('put').send(posterBody).expect(200);
+  const slug = await request(api).get('/api/v1/movies/by-slug/poster').expect(200);
+  assert.equal(slug.body.data.posterUrl, result.body.data.posterUrl);
+  const first = await row();
+  assert.ok(first.poster_public_id);
+  assert.equal(result.body.data.posterUrl, first.poster_url);
+  assert.deepEqual(removed, []);
+  const detail = await request(api).get(path).expect(200);
+  assert.deepEqual(detail.body.data, result.body.data);
+  assert.equal(
+    'posterPublicId' in detail.body.data || 'poster_public_id' in detail.body.data,
+    false,
+  );
+  await send('patch', path).send({ posterUrl: null }).expect(409);
+  await send('patch', path).send({ title: 'Tên mới' }).expect(200);
+  assert.equal((await row()).poster_url, first.poster_url);
+  const jpeg = await sharp(png).jpeg().toBuffer();
+  await send('put')
+    .send({ image: jpeg.toString('base64'), mimeType: 'image/jpeg' })
+    .expect(200);
+  const second = await row();
+  assert.notEqual(second.poster_public_id, first.poster_public_id);
+  assert.deepEqual(removed, [first.poster_public_id]);
+  await send('delete', path).expect(204);
+  assert.deepEqual(removed, [first.poster_public_id, second.poster_public_id]);
+});
+
+test('detaches local and uploaded posters without deleting SVG files or cleaning up twice', async () => {
+  const { send, row, removed } = await posterSetup();
+  await send('delete').expect(204);
+  assert.equal((await row()).poster_url, null);
+  assert.deepEqual(removed, []);
+  const webp = await sharp(png).webp().toBuffer();
+  await send('put')
+    .send({ image: webp.toString('base64'), mimeType: 'image/webp' })
+    .expect(200);
+  const uploaded = await row();
+  await send('delete').expect(204);
+  await send('delete').expect(204);
+  assert.equal((await row()).poster_public_id, null);
+  assert.equal((await row()).poster_url, null);
+  assert.deepEqual(removed, [uploaded.poster_public_id]);
+  await send('delete', '/api/v1/movies/' + randomUUID() + '/poster').expect(404);
+});
+
+test('rejects malformed, mismatched and oversized images before upload, checking auth before JSON', async () => {
+  let uploads = 0;
+  const { api, path, send } = await posterSetup({
+    upload() {
+      uploads++;
+    },
+  });
+  const large = { ...posterBody, image: 'a'.repeat(513 * 1024) };
+  await request(api)
+    .put(path + '/poster')
+    .send(large)
+    .expect(401);
+  await send('put').send(large).expect(413);
+  await send('put')
+    .send({ ...posterBody, image: Buffer.alloc(350 * 1024 + 1).toString('base64') })
+    .expect(413);
+  for (const data of [
+    { ...posterBody, image: 'not-base64' },
+    { ...posterBody, mimeType: 'image/jpeg' },
+    { ...posterBody, mimeType: 'image/svg+xml' },
+    { ...posterBody, image: png.subarray(0, 12).toString('base64') },
+  ])
+    await send('put').send(data).expect(422);
+  await send('put', '/api/v1/movies/' + randomUUID() + '/poster')
+    .send(posterBody)
+    .expect(404);
+  assert.equal(uploads, 0);
+});
+
+test('keeps the old poster on provider errors and never returns provider diagnostics', async () => {
+  const { send, movie, row, removed } = await posterSetup({
+    async upload() {
+      throw new Error('private diagnostic');
+    },
+  });
+  const res = await send('put').send(posterBody).expect(502);
+  assert.equal(res.body.error.code, 'POSTER_UPLOAD_FAILED');
+  assert.doesNotMatch(res.text, /private diagnostic/);
+  assert.equal(removed.length, 1);
+  assert.equal((await row()).poster_url, movie.poster_url);
+});
+
+test('removes only the new upload when a database write fails', async () => {
+  const { send, movie, row, removed } = await posterSetup();
+  await db.raw('ALTER TABLE ?? ADD CONSTRAINT fail_poster CHECK (poster_public_id IS NULL)', [
+    schema + '.movies',
+  ]);
+  try {
+    await send('put').send(posterBody).expect(500);
+    assert.equal((await row()).poster_url, movie.poster_url);
+    assert.equal(removed.length, 1);
+    assert.match(removed[0], /^cinema\/posters\//);
+  } finally {
+    await db.raw('ALTER TABLE ?? DROP CONSTRAINT fail_poster', [schema + '.movies']);
+  }
+});
+
+test('without Cloudinary only poster operations are unavailable', async () => {
+  const { path, model } = await posterSetup();
+  const local = createApp({ catalogModel: model, posterStorage: null });
+  for (const method of ['put', 'delete']) {
+    const req = adminRequest(method, path + '/poster', local);
+    await (method === 'put' ? req.send(posterBody) : req).expect(503);
+  }
+  await request(local).get(path).expect(200);
 });

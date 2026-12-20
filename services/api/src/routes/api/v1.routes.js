@@ -11,7 +11,7 @@ export function createV1Router(options = {}) {
   const router = Router();
 
   router.get('/ping', systemController.ping);
-  router.use(createCatalogRouter(options.catalogModel));
+  router.use(createCatalogRouter(options.catalogModel, options.posterStorage));
   router.use(createShowtimeRouter(options.showtimeModel));
   router.use(
     createSeatRouter(options.seatModel, {

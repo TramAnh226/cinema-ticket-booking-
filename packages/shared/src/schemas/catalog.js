@@ -1,6 +1,25 @@
 import { z } from 'zod';
 import { MAX_PAGE_SIZE } from '../constants.js';
 
+export const POSTER_MAX_BYTES = 350 * 1024;
+export const POSTER_CLOUD_NAME = 'x9plhzeb';
+const localPoster = /^\/images\/movies\/[a-z0-9-]+\.(?:svg|webp|jpg|jpeg|png)$/;
+const cloudPoster = new RegExp(
+  '^https://res[.]cloudinary[.]com/' +
+    POSTER_CLOUD_NAME +
+    '/image/upload/v[0-9]+/cinema/posters/[a-f0-9-]{36}[.]webp$',
+);
+export const posterUrlSchema = z.union([
+  z.string().regex(localPoster),
+  z.string().regex(cloudPoster),
+]);
+export const posterUploadSchema = z
+  .object({
+    image: z.string().min(1).base64().describe('Base64 thuần, tối đa 350 KiB sau giải mã'),
+    mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  })
+  .strict();
+
 const slugField = (max) =>
   z
     .string()
@@ -30,10 +49,7 @@ const movieFields = {
   releaseDate: z.iso.date().nullable().optional(),
   posterUrl: z
     .string()
-    .regex(
-      /^\/images\/movies\/[a-z0-9-]+\.(?:svg|webp|jpg|jpeg|png)$/,
-      'Đường dẫn ảnh không hợp lệ',
-    )
+    .regex(localPoster, 'Đường dẫn ảnh không hợp lệ')
     .nullable()
     .optional(),
   trailerUrl: z
@@ -124,7 +140,7 @@ export const movieResponseSchema = z.object({
   language: z.string().nullable(),
   ageRating: z.enum(['P', 'K', 'T13', 'T16', 'T18']).nullable(),
   releaseDate: z.iso.date().nullable(),
-  posterUrl: z.string().nullable(),
+  posterUrl: posterUrlSchema.nullable(),
   trailerUrl: z.string().nullable(),
   status: z.enum(['coming_soon', 'now_showing', 'ended']),
   genres: z.array(genreResponseSchema),

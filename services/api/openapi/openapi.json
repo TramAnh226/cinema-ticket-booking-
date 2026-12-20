@@ -118,9 +118,18 @@
             "format": "date"
           },
           "posterUrl": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\/images\\/movies\\/[a-z0-9-]+\\.(?:svg|webp|jpg|jpeg|png)$"
+              },
+              {
+                "type": "string",
+                "pattern": "^https:\\/\\/res[.]cloudinary[.]com\\/x9plhzeb\\/image\\/upload\\/v[0-9]+\\/cinema\\/posters\\/[a-f0-9-]{36}[.]webp$"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "trailerUrl": {
@@ -235,9 +244,18 @@
             "format": "date"
           },
           "posterUrl": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\/images\\/movies\\/[a-z0-9-]+\\.(?:svg|webp|jpg|jpeg|png)$"
+              },
+              {
+                "type": "string",
+                "pattern": "^https:\\/\\/res[.]cloudinary[.]com\\/x9plhzeb\\/image\\/upload\\/v[0-9]+\\/cinema\\/posters\\/[a-f0-9-]{36}[.]webp$"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "status": {
@@ -2012,7 +2030,7 @@
             "description": "Không tìm thấy tài nguyên"
           },
           "409": {
-            "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
+            "description": "Slug trùng hoặc cần thay ảnh Cloudinary qua API poster"
           },
           "422": {
             "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
@@ -2125,6 +2143,163 @@
           },
           "500": {
             "description": "Lỗi hệ thống; không trả chi tiết SQL"
+          }
+        }
+      }
+    },
+    "/api/v1/movies/{id}/poster": {
+      "put": {
+        "operationId": "putMoviePoster",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Tải lên hoặc thay poster phim",
+        "description": "Chỉ Admin. Tối đa 20 thao tác/phút cho mỗi Admin. Cần cấu hình Cloudinary.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "JSON tối đa 512 KiB. Ảnh tĩnh JPEG, PNG hoặc WebP tối đa 350 KiB, 16 triệu điểm ảnh.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Base64 thuần, tối đa 350 KiB sau giải mã"
+                  },
+                  "mimeType": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpeg",
+                      "image/png",
+                      "image/webp"
+                    ]
+                  }
+                },
+                "required": [
+                  "image",
+                  "mimeType"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã cập nhật poster",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CatalogMovie"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ID hoặc JSON không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "Chỉ Admin được quản lý poster"
+          },
+          "404": {
+            "description": "Không tìm thấy phim"
+          },
+          "413": {
+            "description": "JSON hoặc ảnh vượt giới hạn dung lượng"
+          },
+          "422": {
+            "description": "Ảnh hoặc dữ liệu đầu vào không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống"
+          },
+          "502": {
+            "description": "Tải lên Cloudinary thất bại"
+          },
+          "503": {
+            "description": "Chưa cấu hình Cloudinary"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMoviePoster",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Gỡ poster phim",
+        "description": "Chỉ Admin. Tối đa 20 thao tác/phút cho mỗi Admin. Cần cấu hình Cloudinary.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã gỡ poster hoặc phim chưa có poster"
+          },
+          "400": {
+            "description": "ID hoặc JSON không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "Chỉ Admin được quản lý poster"
+          },
+          "404": {
+            "description": "Không tìm thấy phim"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
+          },
+          "500": {
+            "description": "Lỗi hệ thống"
+          },
+          "503": {
+            "description": "Chưa cấu hình Cloudinary"
           }
         }
       }
