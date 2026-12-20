@@ -24,7 +24,18 @@ Khi chọn ghế, `SeatSelectionSummary` gọi `validateSeatSelection` từ shar
 
 `TicketSubtotal` dùng `calculateBookingTotal` và `pricing` của suất để tính tạm tiền vé. Mỗi ghế đôi tính một lần. Thiếu bảng giá thì hiện thông báo. Giá chính thức do Booking tính lại.
 
+## API giữ ghế dùng chung cho SeatMap và Checkout
+
+Trong `lib/seatHoldApi.js`, truyền trạng thái hiện tại từ `useAuth()` sau khi khôi phục đăng nhập. B5a cung cấp hàm gọi API, chưa nối nút Tiếp tục.
+
+- Tạo `const createSeatHold = prepareSeatHold({ showtimeId, seatIds })` một lần cho mỗi thao tác. Gọi `await createSeatHold(auth)` khi khách xác nhận. Chỉ khi đó Guest chưa có token mới cần phiên Guest. Body không chứa giá hoặc người dùng.
+- Nếu mất phản hồi, giữ nguyên hàm để thử lại cùng UUID và body. Hai lần gọi đồng thời dùng chung một Promise. Khi thử lại sau POST, đối chiếu kết quả với `GET /seat-holds/active` vì phản hồi cũ không gia hạn lượt giữ. Tạo thao tác mới khi đổi ghế, đổi chủ hoặc sau lỗi nghiệp vụ. Tôn trọng `retryAfter` trước khi thử lại.
+- Dùng `activeSeatHoldOptions(auth)` với TanStack Query để chia sẻ GET theo chủ. Chỉ dùng kết quả vừa xác minh để tiếp tục. `getActiveSeatHold(auth, signal)` trả về Hold hoặc `null` khi người gọi không có lượt giữ. Không tạo Guest để tra cứu. Khi đổi phiên, hủy và xóa truy vấn cũ bằng `clearActiveSeatHold(queryClient)`.
+- Kết quả Hold gồm `holdId`, `showtimeId`, `seatIds`, `expiresAt`. Backend quản lý `seat_holds` và `seat_hold_items`. Phần ghi vào BookingContext và đếm ngược thuộc C2d.
+
 ## Kiểm thử
+
+Chạy `npm run test -w @cinema/web -- seatHoldApi.test.js` để kiểm tra API giữ ghế qua apiClient thật và HTTP mô phỏng.
 
 Với hàng dài, dùng `SeatRow` nhận `label` và nội dung hàng do component cha bố trí. Đặt chiều rộng tối thiểu cho khung chung các hàng để sơ đồ cuộn ngang trong SeatMap. Nhãn hàng bám bên trái khi cuộn.
 

@@ -1,0 +1,221 @@
+import { QueryClient } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setInMemoryAccessToken, setInMemoryGuestToken } from '../lib/apiClient';
+import { activeSeatHoldOptions, clearActiveSeatHold, prepareSeatHold } from '../lib/seatHoldApi';
+
+const guest = { isInitializing: false, user: null, accessToken: null };
+const customer = { ...guest, user: { id: 'customer-1', role: 'customer' }, accessToken: 'jwt-1' };
+const selection = {
+  showtimeId: 'b1254d8e-4433-45f8-aaa8-d52a91ff1001',
+  seatIds: ['e085c962-424a-41a8-8ee8-3d984f17c101', 'e085c962-424a-41a8-8ee8-3d984f17c102'],
+};
+const hold = {
+  ...selection,
+  seatIds: [...selection.seatIds].reverse(),
+  holdId: '40d623da-a9bc-4780-ac52-292a1e76c003',
+  expiresAt: '2099-12-17T12:10:00Z',
+};
+const reply = (data, status = 200) => Response.json({ data }, { status });
+const fail = (status, code, headers) => Response.json({ error: { code } }, { status, headers });
+const http = vi.fn();
+let client;
+beforeEach(() => {
+  client = new QueryClient();
+  vi.stubGlobal('fetch', http.mockReset());
+});
+afterEach(() => {
+  client.clear();
+  setInMemoryAccessToken(null);
+  setInMemoryGuestToken(null);
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('seat hold requests', () => {
+  it('does not submit as a Customer when login races Guest session creation', async () => {
+    http.mockResolvedValueOnce(reply({ guestToken: 'guest-one' }, 201));
+    const submit = prepareSeatHold(selection);
+    const pending = submit(guest);
+    setInMemoryAccessToken(customer.accessToken);
+    await Promise.all([
+      expect(submit(customer)).rejects.toMatchObject({ code: 'HOLD_SESSION_CHANGED' }),
+      expect(pending).rejects.toMatchObject({ code: 'HOLD_SESSION_CHANGED' }),
+    ]);
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { expiresAt: '2000-01-01T00:00:00Z' },
+    { showtimeId: hold.holdId },
+    { seatIds: [selection.seatIds[0]] },
+  ])('rejects expired or mismatched holds (%#)', async (change) => {
+    setInMemoryGuestToken('guest-one');
+    http.mockResolvedValueOnce(reply({ ...hold, ...change }, 201));
+    await expect(prepareSeatHold(selection)(guest)).rejects.toMatchObject({
+      code: 'HOLD_NOT_CURRENT',
+    });
+  });
+
+  it('creates a Guest session only on submission and coalesces double clicks', async () => {
+    http
+      .mockResolvedValueOnce(reply({ guestToken: 'guest-one' }, 201))
+      .mockResolvedValueOnce(reply(hold, 201));
+    const submit = prepareSeatHold(selection);
+    expect(activeSeatHoldOptions(guest).enabled).toBe(false);
+    expect(http).not.toHaveBeenCalled();
+    const pending = submit(guest);
+    expect(submit(guest)).toBe(pending);
+    await expect(pending).resolves.toEqual(hold);
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(http.mock.calls[0][0]).toMatch(/\/guest-sessions$/);
+    const [url, init] = http.mock.calls[1];
+    expect(url).toMatch(/\/seat-holds$/);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual(selection);
+    expect(init.headers.get('X-Guest-Token')).toBe('guest-one');
+    expect(init.headers.has('Authorization')).toBe(false);
+    expect(init.headers.get('Idempotency-Key')).toMatch(/^[a-f0-9-]{36}$/);
+    await expect(submit(guest)).rejects.toMatchObject({ code: 'HOLD_REQUEST_CLOSED' });
+  });
+  it('blocks invalid bodies, initializing auth and non-customer roles before any HTTP call', async () => {
+    expect(() =>
+      prepareSeatHold({ ...selection, seatIds: Array(2).fill(selection.seatIds[0]) }),
+    ).toThrow();
+    expect(() => prepareSeatHold({ ...selection, price: 1 })).toThrow();
+    await expect(
+      prepareSeatHold(selection)({ ...guest, isInitializing: true }),
+    ).rejects.toMatchObject({ code: 'HOLD_SESSION_CHANGED' });
+    setInMemoryAccessToken(customer.accessToken);
+    await expect(
+      prepareSeatHold(selection)({ ...customer, user: { ...customer.user, role: 'admin' } }),
+    ).rejects.toThrow();
+    expect(http).not.toHaveBeenCalled();
+  });
+  it('preserves the Customer key and body on JWT refresh and does not send Guest credentials', async () => {
+    setInMemoryAccessToken(customer.accessToken);
+    setInMemoryGuestToken('guest-one');
+    http
+      .mockResolvedValueOnce(fail(401, 'INVALID_TOKEN'))
+      .mockResolvedValueOnce(Response.json({ ...customer, accessToken: 'jwt-2' }))
+      .mockResolvedValueOnce(reply(hold, 201));
+    await expect(prepareSeatHold(selection)(customer)).resolves.toEqual(hold);
+    const [first, refresh, last] = http.mock.calls;
+    expect(refresh[0]).toMatch(/\/auth\/refresh$/);
+    expect(last[1].headers.get('Authorization')).toBe('Bearer jwt-2');
+    expect(last[1].headers.has('X-Guest-Token')).toBe(false);
+    expect(last[1].headers.get('Idempotency-Key')).toBe(first[1].headers.get('Idempotency-Key'));
+    expect(last[1].body).toBe(first[1].body);
+  });
+  it('never retries as another Customer after refresh', async () => {
+    setInMemoryAccessToken(customer.accessToken);
+    http
+      .mockResolvedValueOnce(fail(401, 'INVALID_TOKEN'))
+      .mockResolvedValueOnce(
+        Response.json({ user: { id: 'customer-2', role: 'customer' }, accessToken: 'jwt-2' }),
+      );
+    await expect(prepareSeatHold(selection)(customer)).rejects.toMatchObject({
+      code: 'HOLD_SESSION_CHANGED',
+    });
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+  it('uses the original request on network retry and verifies the active hold', async () => {
+    setInMemoryGuestToken('guest-one');
+    const input = structuredClone(selection);
+    const submit = prepareSeatHold(input);
+    http
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(reply(hold, 201))
+      .mockResolvedValueOnce(reply(hold));
+    await expect(submit(guest)).rejects.toThrow('offline');
+    input.seatIds.pop();
+    await expect(submit(guest)).resolves.toEqual(hold);
+    const [first, second, active] = http.mock.calls;
+    expect(second[1].body).toBe(first[1].body);
+    expect(second[1].headers.get('Idempotency-Key')).toBe(first[1].headers.get('Idempotency-Key'));
+    expect(active[0]).toMatch(/\/seat-holds\/active$/);
+    expect(active[1].headers.has('Idempotency-Key')).toBe(false);
+    expect(active[1].body).toBeUndefined();
+  });
+  it.each([null, { ...hold, holdId: selection.showtimeId }])(
+    'rejects a replay if the active hold no longer matches (%#)',
+    async (active) => {
+      setInMemoryGuestToken('guest-one');
+      http
+        .mockResolvedValueOnce(fail(409, 'REQUEST_IN_PROGRESS'))
+        .mockResolvedValueOnce(reply(hold, 201))
+        .mockResolvedValueOnce(reply(active));
+      const submit = prepareSeatHold(selection);
+      await expect(submit(guest)).rejects.toMatchObject({ code: 'REQUEST_IN_PROGRESS' });
+      await expect(submit(guest)).rejects.toMatchObject({ code: 'HOLD_NOT_CURRENT' });
+    },
+  );
+  it('requires a new action and key after a business conflict', async () => {
+    setInMemoryGuestToken('guest-one');
+    http.mockResolvedValueOnce(fail(409, 'SEAT_TAKEN')).mockResolvedValueOnce(reply(hold, 201));
+    const submit = prepareSeatHold(selection);
+    await expect(submit(guest)).rejects.toMatchObject({ code: 'SEAT_TAKEN' });
+    await expect(submit(guest)).rejects.toMatchObject({ code: 'HOLD_REQUEST_CLOSED' });
+    await prepareSeatHold(selection)(guest);
+    expect(http.mock.calls[1][1].headers.get('Idempotency-Key')).not.toBe(
+      http.mock.calls[0][1].headers.get('Idempotency-Key'),
+    );
+  });
+  it('respects Retry-After without an automatic POST loop', async () => {
+    vi.useFakeTimers();
+    setInMemoryGuestToken('guest-one');
+    http
+      .mockResolvedValueOnce(fail(429, 'RATE_LIMITED', { 'Retry-After': '12' }))
+      .mockResolvedValueOnce(reply(hold, 201))
+      .mockResolvedValueOnce(reply(hold));
+    const submit = prepareSeatHold(selection);
+    await expect(submit(guest)).rejects.toMatchObject({ retryAfter: 12 });
+    vi.advanceTimersByTime(11000);
+    await expect(submit(guest)).rejects.toMatchObject({ retryAfter: 1 });
+    expect(http).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    await expect(submit(guest)).resolves.toEqual(hold);
+  });
+  it('keeps an expired Guest session error separate from JWT refresh and rejects a changed Guest', async () => {
+    setInMemoryGuestToken('guest-one');
+    http.mockResolvedValueOnce(fail(401, 'GUEST_TOKEN_EXPIRED'));
+    const submit = prepareSeatHold(selection);
+    await expect(submit(guest)).rejects.toMatchObject({ code: 'GUEST_TOKEN_EXPIRED' });
+    setInMemoryGuestToken('guest-two');
+    await expect(submit(guest)).rejects.toMatchObject({ code: 'HOLD_SESSION_CHANGED' });
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('active hold query', () => {
+  it('deduplicates concurrent reads, accepts null and separates owners without leaking tokens', async () => {
+    setInMemoryGuestToken('guest-one');
+    const opts = activeSeatHoldOptions(guest);
+    expect(activeSeatHoldOptions({ ...guest, isInitializing: true }).enabled).toBe(false);
+    expect(JSON.stringify(opts.queryKey)).not.toContain('guest-one');
+    http.mockResolvedValueOnce(reply(null));
+    await expect(Promise.all([client.fetchQuery(opts), client.fetchQuery(opts)])).resolves.toEqual([
+      null,
+      null,
+    ]);
+    expect(http).toHaveBeenCalledTimes(1);
+    setInMemoryGuestToken('guest-two');
+    expect(activeSeatHoldOptions(guest).queryKey).not.toEqual(opts.queryKey);
+    await expect(client.fetchQuery(opts)).rejects.toMatchObject({ code: 'HOLD_SESSION_CHANGED' });
+    setInMemoryAccessToken(customer.accessToken);
+    expect(activeSeatHoldOptions(customer).queryKey).toEqual([
+      'seat-holds',
+      'active',
+      'customer:customer-1',
+    ]);
+  });
+  it('aborts the previous query and clears personal data on session change', async () => {
+    setInMemoryGuestToken('guest-one');
+    http.mockImplementationOnce(() => new Promise(() => {}));
+    const opts = activeSeatHoldOptions(guest);
+    const pending = client.fetchQuery(opts);
+    clearActiveSeatHold(client);
+    await expect(pending).rejects.toThrow();
+    expect(http.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(client.getQueryState(opts.queryKey)).toBeUndefined();
+  });
+});
