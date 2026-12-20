@@ -9,6 +9,7 @@ import { SeatMap, SeatRow } from '@/components/booking/SeatMap';
 import { BookingSeat, SeatSelectionSummary } from '@/components/booking/SeatSelection';
 import { Button } from '@/components/ui/button';
 import { useBooking } from '@/contexts/BookingContext';
+import { useSeatHold } from '@/components/booking/useSeatHold';
 
 function selectSeats({ data }) {
   return data.map(({ id, rowLabel: row, colNumber: col, seatType: type, status }) => ({
@@ -21,7 +22,7 @@ function selectSeats({ data }) {
   }));
 }
 
-function SeatRows({ seats }) {
+function SeatRows({ seats, locked }) {
   const rows = new Map();
   let columns = 0;
   let rowLength = 1;
@@ -52,7 +53,7 @@ function SeatRows({ seats }) {
           >
             {items.map(({ status, ...seat }) => (
               <div key={seat.id} style={{ gridColumn: seat.col, gridRow: 1 }}>
-                <BookingSeat seat={seat} status={status} />
+                <BookingSeat seat={seat} status={status} locked={locked} />
               </div>
             ))}
           </div>
@@ -98,13 +99,18 @@ function retryDelay(error) {
 }
 
 function canRefresh({ state }) {
-  return state.error?.status !== 404 && Date.now() >= state.errorUpdatedAt + retryDelay(state.error);
+  return (
+    state.error?.status !== 404 && Date.now() >= state.errorUpdatedAt + retryDelay(state.error)
+  );
 }
 
-function SeatPicker({ showtimeId, pricing }) {
+function SeatPicker({ showtimeId, pricing, startsAt }) {
   const { state, dispatch } = useBooking();
+  const checkout = useSeatHold(showtimeId, startsAt);
+  const { locked } = checkout;
   const seats = useQuery({
     queryKey: ['showtimes', showtimeId, 'seats'],
+    enabled: !locked,
     queryFn: ({ signal }) => apiFetch(`/showtimes/${showtimeId}/seats`, { signal }),
     select: selectSeats,
     staleTime: 0,
@@ -127,10 +133,10 @@ function SeatPicker({ showtimeId, pricing }) {
   const { data, isSuccess, isFetchedAfterMount } = seats;
   useEffect(() => {
     // A cached snapshot from a previous visit may already be out of date.
-    if (isSuccess && isFetchedAfterMount) {
+    if (!locked && isSuccess && isFetchedAfterMount) {
       dispatch({ type: 'SYNC_SEAT_AVAILABILITY', payload: { showtimeId, seats: data } });
     }
-  }, [dispatch, showtimeId, data, isSuccess, isFetchedAfterMount]);
+  }, [dispatch, showtimeId, data, isSuccess, isFetchedAfterMount, locked]);
 
   if (seats.error?.status === 404) {
     return <p role="alert">Không tìm thấy suất chiếu. Vui lòng chọn suất khác.</p>;
@@ -140,6 +146,14 @@ function SeatPicker({ showtimeId, pricing }) {
   const limited = seats.error?.status === 429;
   const removed = state.showtimeId === showtimeId && state.removedSeatLabels.length > 0;
   const hasAvailable = data?.some((seat) => seat.status === 'available');
+  const available = new Set(
+    data?.filter((seat) => seat.status === 'available').map((seat) => seat.id),
+  );
+  const canSubmit =
+    isSuccess &&
+    isFetchedAfterMount &&
+    !paused &&
+    state.selectedSeats.every(({ id }) => available.has(id));
   return (
     <SeatMap
       loading={(seats.isPending && !paused) || state.showtimeId !== showtimeId}
@@ -161,9 +175,24 @@ function SeatPicker({ showtimeId, pricing }) {
           )}
         </>
       }
-      summary={ready && <SeatSelectionSummary pricing={pricing} seats={data} />}
+      summary={
+        ready && (
+          <SeatSelectionSummary
+            pricing={pricing}
+            seats={data}
+            checkout={
+              state.hold === undefined
+                ? null
+                : {
+                    ...checkout,
+                    disabled: checkout.disabled || !canSubmit,
+                  }
+            }
+          />
+        )
+      }
     >
-      {ready ? <SeatRows seats={data} /> : null}
+      {ready ? <SeatRows seats={data} locked={locked} /> : null}
     </SeatMap>
   );
 }
@@ -189,7 +218,11 @@ function ShowtimeSeats({ showtime }) {
       {started || showtime.status !== 'on_sale' ? (
         <p role="status">Suất chiếu đã bắt đầu hoặc ngừng bán. Vui lòng chọn suất khác.</p>
       ) : (
-        <SeatPicker showtimeId={showtime.id} pricing={showtime.pricing} />
+        <SeatPicker
+          showtimeId={showtime.id}
+          pricing={showtime.pricing}
+          startsAt={showtime.startsAt}
+        />
       )}
     </>
   );

@@ -26,7 +26,9 @@ Khi chọn ghế, `SeatSelectionSummary` gọi `validateSeatSelection` từ shar
 
 ## API giữ ghế dùng chung cho SeatMap và Checkout
 
-Trong `lib/seatHoldApi.js`, truyền trạng thái hiện tại từ `useAuth()` sau khi khôi phục đăng nhập. B5a cung cấp hàm gọi API, chưa nối nút Tiếp tục.
+Trong `lib/seatHoldApi.js`, truyền trạng thái xác thực hiện tại sau khi khôi phục đăng nhập. Nút **Tiếp tục chọn bắp nước** cần API Hold của A và nhánh Checkout có `state.hold` cùng route `/showtimes/:showtimeId/checkout` của C2d. Khi reducer chưa hỗ trợ Hold, SeatMap không hiển thị nút để tránh tạo lượt giữ không thể tiếp tục.
+
+`useSeatHold` dùng mutation khi khách xác nhận lựa chọn hợp lệ và đã có giá. Trong lúc gửi, khóa nút ghế, tạm dừng polling và hủy GET ghế đang chạy. Khi server xác nhận, gửi `SET_HOLD` và chỉ chuyển trang sau khi Context đã nhận đúng lượt giữ. Reducer bỏ qua `SYNC_SEAT_AVAILABILITY` khi có Hold. Nếu tranh ghế, tải lại sơ đồ để cập nhật lựa chọn và tổng tiền.
 
 - Tạo `const createSeatHold = prepareSeatHold({ showtimeId, seatIds })` một lần cho mỗi thao tác. Gọi `await createSeatHold(auth)` khi khách xác nhận. Chỉ khi đó Guest chưa có token mới cần phiên Guest. Body không chứa giá hoặc người dùng.
 - Nếu mất phản hồi, giữ nguyên hàm để thử lại cùng UUID và body. Hai lần gọi đồng thời dùng chung một Promise. Khi thử lại sau POST, đối chiếu kết quả với `GET /seat-holds/active` vì phản hồi cũ không gia hạn lượt giữ. Tạo thao tác mới khi đổi ghế, đổi chủ hoặc sau lỗi nghiệp vụ. Tôn trọng `retryAfter` trước khi thử lại.
@@ -35,7 +37,7 @@ Trong `lib/seatHoldApi.js`, truyền trạng thái hiện tại từ `useAuth()`
 
 ## Kiểm thử
 
-Chạy `npm run test -w @cinema/web -- seatHoldApi.test.js` để kiểm tra API giữ ghế qua apiClient thật và HTTP mô phỏng.
+Chạy `npm run test -w @cinema/web -- seatHoldApi.test.js` để kiểm tra API giữ ghế qua apiClient thật và HTTP mô phỏng. `SeatHoldFlow.test.jsx` mô phỏng API và phần nhận Hold của C2d, kiểm tra điều kiện tiếp tục, khóa ghế, hủy polling, retry và chuyển trang. Để kiểm tra thực tế, ghép A/B/C, mở hai phiên Guest riêng, cùng chọn một ghế rồi tiếp tục trước lần polling kế tiếp. Chỉ một phiên được chuyển sang Checkout.
 
 Với hàng dài, dùng `SeatRow` nhận `label` và nội dung hàng do component cha bố trí. Đặt chiều rộng tối thiểu cho khung chung các hàng để sơ đồ cuộn ngang trong SeatMap. Nhãn hàng bám bên trái khi cuộn.
 
