@@ -230,6 +230,7 @@ export function registerPricingPaths(registry) {
       401: { description: 'Chưa xác thực hoặc token không hợp lệ' },
       403: { description: 'Chỉ Admin được thay đổi combo' },
       404: { description: 'Không tìm thấy combo' },
+      409: { description: 'Combo đang được tham chiếu, không thể xóa (RESOURCE_IN_USE)' },
       429: { description: 'Vượt giới hạn yêu cầu' },
       500: { description: 'Lỗi hệ thống; không trả chi tiết SQL' },
     },
