@@ -140,10 +140,7 @@ export function ComboSelection({ options, list, unavailable = [], onRemove }) {
         )}
       </div>
       {unavailable.map(({ id, name, quantity }) => (
-        <div
-          key={id}
-          className="flex flex-col items-start gap-2 rounded-xl border p-4"
-        >
+        <div key={id} className="flex flex-col items-start gap-2 rounded-xl border p-4">
           <div className="wrap-anywhere">
             <h3 className="text-base font-bold">
               {quantity} × {name}
@@ -182,7 +179,12 @@ export function ComboSelection({ options, list, unavailable = [], onRemove }) {
                 onChange={(quantity) =>
                   dispatch({
                     type: 'SET_COMBO_QTY',
-                    payload: { id: combo.id, name: combo.name, unitPrice: combo.price, quantity },
+                    payload: {
+                      id: combo.id,
+                      name: combo.name,
+                      unitPrice: state.combos[combo.id]?.unitPrice ?? combo.price,
+                      quantity,
+                    },
                   })
                 }
               />

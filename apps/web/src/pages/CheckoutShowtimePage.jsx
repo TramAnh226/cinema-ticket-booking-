@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { showtimeDetailParamsSchema } from '@cinema/shared';
+import { showtimeDetailParamsSchema, updatePricingRuleSchema } from '@cinema/shared';
 import { CalendarX2 } from 'lucide-react';
 import { useBooking } from '@/contexts/BookingContext';
 import { comboListOptions } from '@/lib/catalogApi';
@@ -42,6 +42,7 @@ function CheckoutWithCombos({ showtime, blocked }) {
       comboOptions={combos.data?.data}
       comboList={{
         page,
+        updatedAt: combos.dataUpdatedAt,
         totalPages: combos.data?.pagination.totalPages,
         onPageChange: setPage,
         loading: combos.isPending || (combos.isError && combos.isFetching),
@@ -52,7 +53,7 @@ function CheckoutWithCombos({ showtime, blocked }) {
   );
 }
 
-function ShowtimeCheckout({ showtime, retryQuery }) {
+function ShowtimeCheckout({ showtime, retryQuery, notice }) {
   const { state } = useBooking();
   const start = Date.parse(showtime.startsAt);
   const [started, setStarted] = useState(() => start <= Date.now());
@@ -82,11 +83,7 @@ function ShowtimeCheckout({ showtime, retryQuery }) {
   const blocked = Boolean(retryQuery);
   return (
     <>
-      {blocked && (
-        <CheckoutNotice retryQuery={retryQuery}>
-          Không tải được thông tin suất chiếu.
-        </CheckoutNotice>
-      )}
+      {blocked && <CheckoutNotice retryQuery={retryQuery}>{notice}</CheckoutNotice>}
       <fieldset hidden={blocked} disabled={blocked} className="min-w-0">
         <CheckoutWithCombos showtime={showtime} blocked={blocked} />
       </fieldset>
@@ -108,26 +105,39 @@ export default function CheckoutShowtimePage() {
     return <CheckoutNotice>Không tìm thấy suất chiếu.</CheckoutNotice>;
   }
   if (detail.isPending) return <p role="status">Đang tải thông tin suất chiếu…</p>;
-  const showtime = detail.data?.data;
-  if (
-    showtime?.id?.toLowerCase() !== showtimeId ||
-    !Number.isFinite(Date.parse(showtime.startsAt))
-  ) {
-    return (
-      <CheckoutNotice retryQuery={detail}>Không tải được thông tin suất chiếu.</CheckoutNotice>
-    );
-  }
-  if (showtime.status !== 'on_sale') {
+  return <CheckoutDetail key={showtimeId} showtimeId={showtimeId} detail={detail} />;
+}
+
+function CheckoutDetail({ showtimeId, detail }) {
+  const [lastValid, setLastValid] = useState(null);
+  const current = detail.data?.data;
+  const matches = current?.id?.toLowerCase() === showtimeId;
+  if (matches && current.status !== 'on_sale') {
     return <CheckoutNotice>Suất chiếu hiện không mở bán.</CheckoutNotice>;
   }
-  if (!showtime.pricing) {
-    return <CheckoutNotice retryQuery={detail}>Chưa có giá vé cho suất chiếu này.</CheckoutNotice>;
+
+  let notice;
+  if (!matches || !Number.isFinite(Date.parse(current.startsAt)) || detail.isRefetchError) {
+    notice = 'Không tải được thông tin suất chiếu.';
+  } else if (
+    current.pricing?.basePrice == null ||
+    !updatePricingRuleSchema.safeParse(current.pricing).success
+  ) {
+    notice = 'Chưa có giá vé cho suất chiếu này.';
   }
+
+  // Only keep the previous checkout mounted behind a disabled fieldset.
+  // An incomplete first response must never initialize a quote.
+  if (!notice && current !== lastValid) setLastValid(current);
+  const showtime = notice ? lastValid : current;
+  if (!showtime) return <CheckoutNotice retryQuery={detail}>{notice}</CheckoutNotice>;
+
   return (
     <ShowtimeCheckout
-      key={showtimeId + showtime.startsAt}
+      key={Date.parse(showtime.startsAt)}
       showtime={showtime}
-      retryQuery={detail.isRefetchError ? detail : null}
+      retryQuery={notice ? detail : null}
+      notice={notice}
     />
   );
 }

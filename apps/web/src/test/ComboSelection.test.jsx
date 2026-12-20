@@ -65,5 +65,5 @@ it('disables increment at the quantity limit for that combo only', async () => {
 it('allows checkout without any snacks', async () => {
   const user = await setup();
   await user.click(screen.getByRole('button', { name: 'Tiếp tục không chọn bắp nước' }));
-  expect(screen.getByRole('heading', { name: 'Thông tin người nhận vé' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Thông tin nhận vé' })).toBeVisible();
 });

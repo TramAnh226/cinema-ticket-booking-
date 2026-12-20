@@ -1,5 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { calculateBookingTotal, guestCheckoutInfoSchema, ROLES, SEAT_TYPES } from '@cinema/shared';
+import {
+  calculateBookingTotal,
+  createPricingRuleSchema,
+  formatVND,
+  guestCheckoutInfoSchema,
+  ROLES,
+  SEAT_TYPES,
+} from '@cinema/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { ArrowRight } from 'lucide-react';
@@ -7,7 +14,6 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ComboSelection } from '@/components/booking/ComboSelection';
 import { CheckoutContact } from '@/components/booking/CheckoutContact';
-import { CheckoutReview } from '@/components/booking/CheckoutReview';
 import { CheckoutSteps } from '@/components/booking/CheckoutSteps';
 import { CheckoutSummary } from '@/components/booking/CheckoutSummary';
 import { useOptionalAuth } from '@/contexts/AuthContext';
@@ -56,6 +62,52 @@ function CheckoutFlow(props) {
   return <HoldCheckout key={props.holdId} {...props} form={form} />;
 }
 
+const { basePrice, formatSurcharge } = createPricingRuleSchema.shape;
+const ticketMultiplier = createPricingRuleSchema.shape.vipMultiplier.removeDefault();
+
+function checkoutTotals(selectedSeats, combos, pricing) {
+  const seatMultipliers = {
+    [SEAT_TYPES.NORMAL]: 1,
+    [SEAT_TYPES.VIP]: pricing?.vipMultiplier,
+    [SEAT_TYPES.COUPLE]: pricing?.coupleMultiplier,
+  };
+  const hasPricing =
+    basePrice.safeParse(pricing?.basePrice).success &&
+    formatSurcharge.safeParse(pricing.formatSurcharge).success &&
+    selectedSeats.every(({ type }) => ticketMultiplier.safeParse(seatMultipliers[type]).success);
+  return hasPricing
+    ? calculateBookingTotal({
+        seats: selectedSeats,
+        combos,
+        basePrice: pricing.basePrice,
+        formatSurcharge: pricing.formatSurcharge,
+        seatMultipliers,
+      })
+    : null;
+}
+
+// Keep only price and availability for this checkout. A cached page can still
+// list an item that has since moved to a newer page, even after removal/reselection.
+function useComboQuotes(options, updatedAt) {
+  const [previous, setPrevious] = useState(() => new Map());
+  let quotes = previous;
+  for (const { id, price, isActive } of options) {
+    const known = previous.get(id);
+    if (known && updatedAt < known.updatedAt) continue;
+    if (
+      known &&
+      updatedAt === known.updatedAt &&
+      Object.is(price, known.price) &&
+      isActive === known.isActive
+    )
+      continue;
+    if (quotes === previous) quotes = new Map(previous);
+    quotes.set(id, { price, isActive, updatedAt });
+  }
+  if (quotes !== previous) setPrevious(quotes);
+  return quotes;
+}
+
 function HoldCheckout({
   showtime,
   pricing,
@@ -67,41 +119,51 @@ function HoldCheckout({
   form,
 }) {
   const { state, dispatch } = useBooking();
-  const { selectedSeats, customerInfo } = state;
-  const [rejectedIds, setRejectedIds] = useState([]);
-  // Options may be paginated. Only explicit rejections invalidate a selection.
-  const unavailableIds = new Set(rejectedIds);
-  for (const item of comboOptions) {
-    if (item.isActive === false) unavailableIds.add(item.id);
-  }
+  const { selectedSeats } = state;
   const selected = Object.values(state.combos);
+  const quotes = useComboQuotes(comboOptions, comboList?.updatedAt);
+  const [rejectedIds, setRejectedIds] = useState(() => new Set());
+  // Remember explicit rejections for this hold even after leaving the catalog page.
+  const unavailableIds = new Set(rejectedIds);
+  for (const { id } of selected) {
+    if (quotes.get(id)?.isActive === false) unavailableIds.add(id);
+  }
+  if (unavailableIds.size > rejectedIds.size) setRejectedIds(unavailableIds);
   const unavailable = selected.filter((item) => unavailableIds.has(item.id));
   const combos = selected.filter((item) => !unavailableIds.has(item.id));
   const blocked = unavailable.length > 0;
-  const seatMultipliers = {
-    [SEAT_TYPES.NORMAL]: 1,
-    [SEAT_TYPES.VIP]: pricing?.vipMultiplier,
-    [SEAT_TYPES.COUPLE]: pricing?.coupleMultiplier,
-  };
-  const hasPricing =
-    Number.isFinite(pricing?.basePrice) &&
-    Number.isFinite(pricing?.formatSurcharge ?? 0) &&
-    selectedSeats.every(({ type }) => Number.isFinite(seatMultipliers[type]));
-  const totals = hasPricing
-    ? calculateBookingTotal({
-        seats: selectedSeats,
-        combos,
-        basePrice: pricing.basePrice,
-        formatSurcharge: pricing.formatSurcharge,
-        seatMultipliers,
-      })
-    : null;
-  const contact = customer || customerInfo;
-  let step = state.step;
-  if (step === 'seats' || blocked) step = 'combos';
-  else if (step === 'confirmed' && !contact) step = 'checkout';
+  const [acceptedPricing, setAcceptedPricing] = useState(pricing);
+  const changes = new Map();
+  for (const { id, unitPrice } of combos) {
+    const price = quotes.get(id)?.price;
+    if (price !== undefined && price !== unitPrice) changes.set(id, price);
+  }
+  const missingPrice = [...changes.values()].some((price) => !Number.isFinite(price));
+  const updatedCombos = combos.map((combo) =>
+    changes.has(combo.id) ? { ...combo, unitPrice: changes.get(combo.id) } : combo,
+  );
+  const latest = checkoutTotals(selectedSeats, missingPrice ? combos : updatedCombos, pricing);
+  const totals = latest && (checkoutTotals(selectedSeats, combos, acceptedPricing) ?? latest);
+  const priceChanged = changes.size > 0 || latest?.seatSubtotal !== totals?.seatSubtotal;
+
+  const newQuote = latest && priceChanged && !missingPrice;
+  // Replace the action if prices change mid-press, even if the total stays the same.
+  const actionKey = newQuote ? JSON.stringify([latest.seatSubtotal, ...changes]) : 'current';
+
+  function acceptPrices() {
+    if (!newQuote) return;
+    setAcceptedPricing(pricing);
+    for (const combo of updatedCombos) {
+      if (changes.has(combo.id)) dispatch({ type: 'SET_COMBO_QTY', payload: combo });
+    }
+  }
+
+  // A refetch can update the next quote, but must not rewrite the order in flight.
+  const [submitted, setSubmitted] = useState(null);
+  const pending = submitted !== null;
+  const step = pending || (state.step === 'checkout' && !blocked) ? 'checkout' : 'combos';
+  const contactTitle = customer ? 'Kiểm tra thông tin' : 'Thông tin nhận vé';
   const formId = useId();
-  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const submitting = useRef(false);
   // A late 422 must not update the shared form or navigate the next hold.
@@ -113,18 +175,10 @@ function HoldCheckout({
   );
   const panel = useRef(null);
   const previousStep = useRef(step);
-  const focusField = useRef(null);
-  const { setFocus } = form;
   useEffect(() => {
-    if (previousStep.current === step) return;
+    if (previousStep.current !== step) panel.current?.focus();
     previousStep.current = step;
-    if (focusField.current) {
-      setFocus(focusField.current);
-      focusField.current = null;
-    } else {
-      panel.current?.focus();
-    }
-  }, [step, setFocus]);
+  }, [step]);
 
   function goTo(next) {
     setMessage('');
@@ -141,28 +195,37 @@ function HoldCheckout({
     goTo('combos');
   }
 
-  const reviewGuest = form.handleSubmit((values) => {
-    dispatch({ type: 'SET_CUSTOMER_INFO', payload: values });
-    goTo('confirmed');
+  function continueToContact() {
+    if (blocked || missingPrice || !latest) return;
+    acceptPrices();
+    goTo('checkout');
+  }
+
+  const payGuest = form.handleSubmit((values, event) => {
+    // Validation can finish after a different quote has replaced the submit button.
+    const submitter = event?.nativeEvent.submitter;
+    if (missingPrice || !latest || (submitter && !submitter.isConnected)) return;
+    return confirm(values);
   });
 
-  async function confirm() {
-    if (submitting.current || blocked || !onConfirm || !holdId || !totals) return;
+  async function confirm(guest) {
+    if (submitting.current || missingPrice || blocked || !onConfirm || !holdId || !latest) return;
     submitting.current = true;
+    acceptPrices();
     setMessage('');
-    setPending(true);
+    setSubmitted({ showtime, seats: selectedSeats, combos: updatedCombos, totals: latest });
     try {
       await onConfirm({
         holdId,
-        ...(!customer && { guest: customerInfo }),
+        ...(!customer && { guest }),
         combos: combos.map(({ id, quantity }) => ({ comboId: id, quantity })),
-        expectedTotalAmount: totals.totalAmount,
+        expectedTotalAmount: latest.totalAmount,
       });
     } catch (error) {
       if (!submitting.current) return;
       if (error?.status === 409 && Object.hasOwn(conflictMessages, error.code)) {
         if (error.code === 'COMBO_UNAVAILABLE' && Array.isArray(error.details?.comboIds)) {
-          setRejectedIds((ids) => [...ids, ...error.details.comboIds]);
+          setRejectedIds((ids) => new Set([...ids, ...error.details.comboIds]));
         }
         const text = typeof error.message === 'string' && error.message.trim();
         setMessage(text || conflictMessages[error.code]);
@@ -170,30 +233,28 @@ function HoldCheckout({
       }
       if (!customer && error?.status === 422) {
         const fields = error.details?.fieldErrors;
+        let hasFieldError = false;
         for (const name of ['fullName', 'email', 'phone']) {
           const messages = fields?.['guest.' + name];
           const text = Array.isArray(messages) ? messages[0] : messages;
           if (typeof text === 'string' && text) {
-            form.setError(name, { type: 'server', message: text });
-            focusField.current ??= name;
+            form.setError(name, { type: 'server', message: text }, { shouldFocus: !hasFieldError });
+            hasFieldError = true;
           }
         }
-        if (focusField.current) {
-          goTo('checkout');
-          return;
-        }
+        if (hasFieldError) return;
       }
       setMessage('Chưa thể xác nhận đơn vé. Vui lòng thử lại.');
     } finally {
       submitting.current = false;
-      setPending(false);
+      setSubmitted(null);
     }
   }
 
   return (
     <div className="mx-auto max-w-6xl space-y-7 pt-2 sm:space-y-10">
       <h1 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">Hoàn tất đặt vé</h1>
-      <CheckoutSteps step={step} />
+      <CheckoutSteps step={step} contactTitle={contactTitle} />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,35%)] lg:gap-8">
         <div
           ref={panel}
@@ -202,7 +263,12 @@ function HoldCheckout({
         >
           {step === 'combos' && (
             <ComboSelection
-              options={comboOptions.filter((item) => !unavailableIds.has(item.id))}
+              options={comboOptions
+                .filter((item) => !unavailableIds.has(item.id))
+                .map((item) => {
+                  const known = quotes.get(item.id);
+                  return { ...item, price: known.price, isActive: known.isActive };
+                })}
               list={comboList}
               unavailable={unavailable}
               onRemove={removeCombo}
@@ -213,25 +279,16 @@ function HoldCheckout({
               customer={customer}
               form={form}
               formId={formId}
-              onReview={reviewGuest}
-              onBack={() => goTo('combos')}
-            />
-          )}
-          {step === 'confirmed' && (
-            <CheckoutReview
-              contact={contact}
-              isGuest={!customer}
-              combos={combos}
+              title={contactTitle}
               pending={pending}
-              onEdit={goTo}
+              onSubmit={payGuest}
+              onBack={() => goTo('combos')}
             />
           )}
         </div>
         <CheckoutSummary
-          showtime={showtime}
-          seats={selectedSeats}
-          combos={combos}
-          totals={totals}
+          {...(submitted ?? { showtime, seats: selectedSeats, combos, totals })}
+          priceUpdate={!pending && priceChanged ? { latest, changes, missingPrice } : null}
           onDecrementCombo={step === 'combos' ? decrementCombo : undefined}
         >
           {message && (
@@ -241,33 +298,31 @@ function HoldCheckout({
           )}
           {step === 'combos' && (
             <Button
+              key={step + ':' + actionKey}
               type="button"
               className="mt-2 h-auto min-h-11 w-full whitespace-normal"
-              disabled={blocked}
-              onClick={() => goTo('checkout')}
+              disabled={blocked || missingPrice}
+              onClick={continueToContact}
             >
-              {combos.length || blocked ? 'Tiếp tục' : 'Tiếp tục không chọn bắp nước'}{' '}
+              {newQuote
+                ? 'Tiếp tục với giá mới'
+                : combos.length || blocked
+                  ? 'Tiếp tục'
+                  : 'Tiếp tục không chọn bắp nước'}{' '}
               <ArrowRight aria-hidden="true" />
             </Button>
           )}
-          {step === 'checkout' && (
+          {step === 'checkout' && (pending || latest) && (
             <Button
+              key={step + ':' + actionKey}
               type={customer ? 'button' : 'submit'}
               form={customer ? undefined : formId}
-              onClick={customer ? () => goTo('confirmed') : undefined}
-              className="mt-2 w-full"
+              onClick={customer ? () => confirm() : undefined}
+              disabled={pending || missingPrice || !holdId || !onConfirm}
+              className="mt-2 h-auto min-h-11 w-full whitespace-normal"
             >
-              Xem lại đơn vé <ArrowRight aria-hidden="true" />
-            </Button>
-          )}
-          {step === 'confirmed' && (
-            <Button
-              type="button"
-              onClick={confirm}
-              disabled={pending || !holdId || !onConfirm}
-              className="mt-2 w-full"
-            >
-              {pending ? 'Đang xử lý…' : 'Thanh toán'} <ArrowRight aria-hidden="true" />
+              {pending ? 'Đang xử lý…' : 'Thanh toán ' + formatVND(latest.totalAmount)}{' '}
+              <ArrowRight aria-hidden="true" />
             </Button>
           )}
         </CheckoutSummary>

@@ -154,7 +154,7 @@ it('reuses fresh seat map data and stops checkout at showtime without polling', 
   expect(request).not.toHaveBeenCalled();
 });
 
-it('preserves the guest draft through a failed refetch and blocks review until retry succeeds', async () => {
+it('preserves the guest draft through a failed refetch and blocks payment until retry succeeds', async () => {
   const user = userEvent.setup();
   const { client, request, mount } = setup({ cached: showtime });
   request
@@ -171,13 +171,12 @@ it('preserves the guest draft through a failed refetch and blocks review until r
     await client.refetchQueries({ queryKey: ['showtimes', id] });
   });
   expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được');
-  expect(screen.queryByRole('button', { name: 'Xem lại đơn vé' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Thanh toán/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Thử lại' }));
   expect(await screen.findByRole('textbox', { name: /Họ và tên/ })).toHaveValue('Nguyễn An');
   expect(field(/Email/)).toHaveValue('an@example.com');
   expect(field(/Số điện thoại/)).toHaveValue('0901234567');
-  await user.click(screen.getByRole('button', { name: 'Xem lại đơn vé' }));
-  expect(await screen.findByText('an@example.com')).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Thanh toán 117/ })).toBeDisabled();
 });
 
 it('uses the lowercase UUID for the request, cache and checkout of an uppercase link', async () => {
@@ -294,4 +293,120 @@ it('decreases a missing combo one at a time only in the snacks summary', async (
   expect(summary.getByText('137.500 ₫')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
   expect(summary.queryByRole('button', { name: /Giảm một phần/ })).not.toBeInTheDocument();
+});
+
+it('keeps a refetched price pending across quantity edits and pages until accepted', async () => {
+  const user = userEvent.setup();
+  const { combos, client, mount } = setup({ cached: showtime });
+  combos
+    .mockResolvedValueOnce(comboPage([combo(1)], 1, 5))
+    .mockResolvedValueOnce(comboPage([combo(1, '80000')], 1, 5))
+    .mockResolvedValueOnce(comboPage([combo(5)], 2, 5));
+  mount();
+  const click = async (name) => user.click(await screen.findByRole('button', { name }));
+  await click('Tăng số lượng Combo 1');
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ['catalog', 'combos'] });
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('65.000 ₫ thành 80.000 ₫');
+  await click('Tăng số lượng Combo 1');
+  expect(screen.getByText('247.500 ₫')).toBeVisible();
+  expect(screen.getByText('277.500 ₫')).toBeVisible();
+  await click('Giảm số lượng Combo 1');
+  await click('Tăng số lượng Combo 1');
+  await click('Trang bắp nước sau');
+  await screen.findByText('Combo 5');
+  await click('Giảm một phần Combo 1');
+  expect(screen.getByText('182.500 ₫')).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('197.500 ₫');
+  await click('Tiếp tục với giá mới');
+  await click('Quay lại chọn bắp nước');
+  expect(screen.getByText('197.500 ₫', { selector: 'dd' })).toBeVisible();
+  expect(screen.getByText('Combo 5')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['missing pricing', { pricing: null }, 'Chưa có giá vé'],
+  ['negative base price', { pricing: { ...showtime.pricing, basePrice: -1 } }, 'Chưa có giá vé'],
+  ['invalid start time', { startsAt: 'invalid' }, 'Không tải được'],
+  ['equivalent ISO timestamp', { startsAt: '2099-12-20T13:00:00.000Z' }, null],
+])('preserves the quote and guest draft across %s', async (_, change, message) => {
+  const user = userEvent.setup();
+  const { client, request, mount } = setup({ cached: showtime });
+  const updated = { ...showtime, pricing: { ...showtime.pricing, basePrice: 85000 } };
+  if (message) request.mockResolvedValueOnce(Response.json({ data: { ...showtime, ...change } }));
+  request.mockResolvedValueOnce(
+    Response.json({ data: message ? updated : { ...updated, ...change } }),
+  );
+  mount();
+  expect(screen.getByText('117.500 ₫', { selector: 'dd[aria-live]' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /^Tiếp tục/ }));
+  const name = () => screen.getByRole('textbox', { name: /Họ và tên/ });
+  await user.type(name(), 'Nguyễn An');
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ['showtimes', id] });
+  });
+  if (message) {
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByRole('button', { name: /^Thanh toán/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }));
+  }
+  await waitFor(() =>
+    expect(document.querySelector('dd[aria-live]')).toHaveTextContent('132.500 ₫'),
+  );
+  expect(name()).toHaveValue('Nguyễn An');
+  expect(screen.getByRole('alert')).toHaveTextContent('117.500 ₫ thành 132.500 ₫');
+  await user.type(screen.getByRole('textbox', { name: /Email/ }), 'an@example.com');
+  await user.type(screen.getByRole('textbox', { name: /Số điện thoại/ }), '0901234567');
+  expect(name()).toHaveValue('Nguyễn An');
+  expect(screen.getByRole('button', { name: /^Thanh toán 132/ })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('117.500 ₫ thành 132.500 ₫');
+});
+
+it('keeps an inactive selection excluded across pages until explicitly removed', async () => {
+  const user = userEvent.setup();
+  const { client, combos, mount } = setup({ cached: showtime });
+  combos
+    .mockResolvedValueOnce(comboPage([combo(1)], 1, 5))
+    .mockResolvedValueOnce(comboPage([{ ...combo(1), isActive: false }], 1, 5))
+    .mockResolvedValueOnce(comboPage([combo(5)], 2, 5));
+  mount();
+  const click = async (name) => user.click(await screen.findByRole('button', { name }));
+  await click('Tăng số lượng Combo 1');
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ['catalog', 'combos'] });
+  });
+  await screen.findByRole('button', { name: 'Bỏ khỏi đơn: Combo 1' });
+  await click('Trang bắp nước sau');
+  await screen.findByText('Combo 5');
+  expect(screen.getByRole('button', { name: /^Tiếp tục/ })).toBeDisabled();
+  expect(screen.getByText('117.500 ₫', { selector: 'dd[aria-live]' })).toBeVisible();
+  await click('Bỏ khỏi đơn: Combo 1');
+  expect(screen.getByRole('button', { name: /^Tiếp tục/ })).toBeEnabled();
+  expect(screen.getByText('Combo 5')).toBeVisible();
+});
+
+it('keeps the price from a newer page when an older cached page still lists the same combo', async () => {
+  const user = userEvent.setup();
+  const { combos, mount, client } = setup({ cached: showtime });
+  combos
+    .mockResolvedValueOnce(comboPage([combo(1), combo(2), combo(3), combo(4)], 1, 5))
+    .mockResolvedValueOnce(comboPage([combo(4, 80000), combo(5)], 2, 6))
+    .mockResolvedValueOnce(comboPage([combo(1), combo(2), combo(3)], 1, 6));
+  mount();
+  const click = async (name) => user.click(await screen.findByRole('button', { name }));
+  await click('Tăng số lượng Combo 4');
+  await click('Trang bắp nước sau');
+  expect(await screen.findByRole('alert')).toHaveTextContent('197.500 ₫');
+  await click('Trang bắp nước trước');
+  await screen.findByText('Combo 1');
+  expect(screen.getByRole('alert')).toHaveTextContent('197.500 ₫');
+  expect(screen.getByText('80.000 ₫', { selector: 'strong' })).toBeVisible();
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ['catalog', 'combos'], type: 'active' });
+  });
+  await waitFor(() => expect(screen.queryByText('Combo 4')).not.toBeInTheDocument());
+  await click('Tiếp tục với giá mới');
+  expect(screen.getByRole('button', { name: /^Thanh toán 197/ })).toBeVisible();
 });

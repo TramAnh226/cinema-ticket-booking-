@@ -1,10 +1,74 @@
 import { formatDateVN, formatTimeVN, formatVND, SEAT_TYPES } from '@cinema/shared';
-import { Armchair, CalendarDays, MapPin, Minus, Ticket } from 'lucide-react';
+import { Armchair, CalendarDays, Info, MapPin, Minus, Ticket } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
-export function CheckoutSummary({ showtime, seats, combos, totals, onDecrementCombo, children }) {
+function Price({ amount, next }) {
+  if (next == null || next === amount) return formatVND(amount);
+  return (
+    <span className="flex flex-col items-end gap-0.5">
+      <del className="text-sm font-normal text-muted-foreground">
+        <span className="sr-only">Giá cũ </span>
+        {formatVND(amount)}
+      </del>
+      <span className="font-bold text-brand">
+        <span className="sr-only">Giá mới </span>
+        {formatVND(next)}
+      </span>
+    </span>
+  );
+}
+
+function PriceUpdate({ totals, combos, update }) {
+  const { latest, changes, missingPrice } = update;
+  if (missingPrice) {
+    const names = combos
+      .filter(({ id }) => changes.has(id) && !Number.isFinite(changes.get(id)))
+      .map(({ name }) => name);
+    return (
+      <p role="alert" className="wrap-anywhere text-destructive">
+        Chưa có giá cho {names.join(', ')}. Vui lòng kiểm tra lại hoặc bỏ món ở bước Bắp nước.
+      </p>
+    );
+  }
+  return (
+    <div role="alert" className="flex items-start gap-2 text-sm">
+      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
+      <p>
+        Giá đã thay đổi. Vui lòng kiểm tra lại tổng tiền.
+        <span className="sr-only">
+          {latest.seatSubtotal !== totals.seatSubtotal &&
+            ' Tiền vé từ ' +
+              formatVND(totals.seatSubtotal) +
+              ' thành ' +
+              formatVND(latest.seatSubtotal) +
+              '.'}
+          {combos
+            .filter(({ id }) => changes.has(id))
+            .map(({ id, name, unitPrice }) => (
+              <span key={id}>
+                {' '}
+                Đơn giá {name} từ {formatVND(unitPrice)} thành {formatVND(changes.get(id))}.
+              </span>
+            ))}
+          Tổng mới {formatVND(latest.totalAmount)}.
+        </span>
+      </p>
+    </div>
+  );
+}
+
+export function CheckoutSummary({
+  showtime,
+  seats,
+  combos,
+  totals,
+  priceUpdate,
+  onDecrementCombo,
+  children,
+}) {
+  const quote = priceUpdate?.missingPrice ? null : priceUpdate;
   const normal = seats.every((seat) => seat.type === SEAT_TYPES.NORMAL);
 
   return (
@@ -52,11 +116,13 @@ export function CheckoutSummary({ showtime, seats, combos, totals, onDecrementCo
         {totals ? (
           <>
             <dl className="space-y-3 tabular-nums">
-              <div className="flex flex-wrap justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <dt className="text-muted-foreground">
                   {seats.length} vé{normal && ' thường'}
                 </dt>
-                <dd>{formatVND(totals.seatSubtotal)}</dd>
+                <dd>
+                  <Price amount={totals.seatSubtotal} next={quote?.latest.seatSubtotal} />
+                </dd>
               </div>
               {combos.length ? (
                 combos.map(({ id, name, quantity, unitPrice }) => (
@@ -83,7 +149,12 @@ export function CheckoutSummary({ showtime, seats, combos, totals, onDecrementCo
                         {quantity} × {name}
                       </span>
                     </dt>
-                    <dd className="shrink-0">{formatVND(quantity * unitPrice)}</dd>
+                    <dd className="shrink-0">
+                      <Price
+                        amount={quantity * unitPrice}
+                        next={quote?.changes.has(id) ? quantity * quote.changes.get(id) : undefined}
+                      />
+                    </dd>
                   </div>
                 ))
               ) : (
@@ -93,12 +164,15 @@ export function CheckoutSummary({ showtime, seats, combos, totals, onDecrementCo
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 font-bold">
-                <dt className="text-base">Tạm tính</dt>
+                <dt className="text-base">
+                  {priceUpdate?.missingPrice ? 'Tạm tính theo giá cũ' : 'Tạm tính'}
+                </dt>
                 <dd aria-live="polite" aria-atomic="true" className="text-2xl text-brand">
-                  {formatVND(totals.totalAmount)}
+                  <Price amount={totals.totalAmount} next={quote?.latest.totalAmount} />
                 </dd>
               </div>
             </dl>
+            {priceUpdate && <PriceUpdate totals={totals} combos={combos} update={priceUpdate} />}
             {children}
           </>
         ) : (
