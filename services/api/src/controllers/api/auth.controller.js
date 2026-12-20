@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { ROLES } from '@cinema/shared';
 import { env } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { createKnexAuthModel, toSafeUserDto } from '../../models/auth.model.js';
 import { defaultNotificationClient } from '../../services/notification.client.js';
@@ -333,6 +334,7 @@ export function createAuthController({
         const { email } = req.validatedBody;
         const user = await authModel.findUserByEmail(email);
 
+        let resetEmailTask = null;
         if (user && user.is_active) {
           const rawToken = generateHexToken(32);
           const tokenHash = hashToken(rawToken);
@@ -346,18 +348,41 @@ export function createAuthController({
           });
 
           if (typeof notificationClient?.sendPasswordResetEmail === 'function') {
-            await notificationClient.sendPasswordResetEmail({
+            resetEmailTask = {
               to: user.email,
               fullName: user.full_name,
               resetUrl: buildResetUrl(rawToken),
               requestId: req.id,
-            });
+              userId: user.id,
+            };
           }
         }
 
-        return res.status(200).json({
+        res.status(200).json({
           message: 'Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi.',
         });
+
+        if (resetEmailTask) {
+          Promise.resolve(
+            notificationClient.sendPasswordResetEmail({
+              to: resetEmailTask.to,
+              fullName: resetEmailTask.fullName,
+              resetUrl: resetEmailTask.resetUrl,
+              requestId: resetEmailTask.requestId,
+            }),
+          ).catch((notifyErr) => {
+            logger.error(
+              {
+                requestId: resetEmailTask.requestId,
+                userId: resetEmailTask.userId,
+                err: notifyErr?.message,
+              },
+              'Lỗi gửi email đặt lại mật khẩu',
+            );
+          });
+        }
+
+        return undefined;
       } catch (err) {
         return next(err);
       }
