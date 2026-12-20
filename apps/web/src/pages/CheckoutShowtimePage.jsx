@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { CheckoutPage } from './CheckoutPage';
 
-function CheckoutNotice({ children, retryQuery }) {
+function CheckoutNotice({ children, retryQuery, seatsFor }) {
   return (
     <Card className="mx-auto max-w-lg items-center gap-4 p-6 text-center sm:p-8">
       <CalendarX2 aria-hidden="true" className="size-9 text-brand" />
@@ -19,12 +19,19 @@ function CheckoutNotice({ children, retryQuery }) {
         {children}
       </p>
       <div className="flex flex-wrap justify-center gap-3">
+        {seatsFor && (
+          <Button asChild>
+            <Link replace to={'/showtimes/' + seatsFor + '/seats'}>
+              Chọn lại ghế
+            </Link>
+          </Button>
+        )}
         {retryQuery && (
           <Button disabled={retryQuery.isFetching} onClick={() => retryQuery.refetch()}>
             {retryQuery.isFetching ? 'Đang tải…' : 'Thử lại'}
           </Button>
         )}
-        <Button asChild variant={retryQuery ? 'outline' : 'default'}>
+        <Button asChild variant={retryQuery || seatsFor ? 'outline' : 'default'}>
           <Link to="/movies">Chọn suất khác</Link>
         </Button>
       </div>
@@ -32,11 +39,16 @@ function CheckoutNotice({ children, retryQuery }) {
   );
 }
 
-function CheckoutWithCombos({ showtime, blocked }) {
+function CheckoutWithCombos({ showtime, stopNotice, retryNotice, onConfirm }) {
+  const { state } = useBooking();
   const [page, setPage] = useState(1);
-  const combos = useQuery({ ...comboListOptions(page), enabled: !blocked });
+  const blocked = Boolean(stopNotice || retryNotice);
+  const combos = useQuery({ ...comboListOptions(page), enabled: !blocked && !!state.hold });
   return (
     <CheckoutPage
+      onConfirm={onConfirm}
+      stopNotice={stopNotice}
+      retryNotice={retryNotice}
       showtime={showtime}
       pricing={showtime.pricing}
       comboOptions={combos.data?.data}
@@ -53,45 +65,56 @@ function CheckoutWithCombos({ showtime, blocked }) {
   );
 }
 
-function ShowtimeCheckout({ showtime, retryQuery, notice }) {
+function ShowtimeCheckout({ showtime, stopNotice, retryNotice, onConfirm }) {
   const { state } = useBooking();
   const start = Date.parse(showtime.startsAt);
-  const [started, setStarted] = useState(() => start <= Date.now());
+  const [startedAt, setStartedAt] = useState(() => (start <= Date.now() ? start : null));
 
   useEffect(() => {
     let timer;
     function checkStart() {
+      clearTimeout(timer);
       const remaining = start - Date.now();
       // Browser timeouts are limited to a signed 32-bit delay.
       if (remaining > 0) timer = setTimeout(checkStart, Math.min(remaining, 2147483647));
-      else setStarted(true);
+      else setStartedAt(start);
     }
     checkStart();
-    return () => clearTimeout(timer);
+    window.addEventListener('pageshow', checkStart);
+    document.addEventListener('visibilitychange', checkStart);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pageshow', checkStart);
+      document.removeEventListener('visibilitychange', checkStart);
+    };
   }, [start]);
 
-  if (started) return <CheckoutNotice>Suất chiếu đã bắt đầu.</CheckoutNotice>;
+  const stop =
+    stopNotice ??
+    (startedAt === start ? <CheckoutNotice>Suất chiếu đã bắt đầu.</CheckoutNotice> : null);
   if (
     state.showtimeId?.toLowerCase() !== showtime.id.toLowerCase() ||
     !state.selectedSeats.length
   ) {
     return (
-      <CheckoutNotice>Vui lòng chọn ghế cho suất chiếu này trước khi tiếp tục.</CheckoutNotice>
+      stop ?? (
+        <CheckoutNotice seatsFor={showtime.id}>
+          Vui lòng chọn ghế cho suất chiếu này trước khi tiếp tục.
+        </CheckoutNotice>
+      )
     );
   }
-  // Keep the form mounted during a failed refetch, but prevent interaction with stale data.
-  const blocked = Boolean(retryQuery);
   return (
-    <>
-      {blocked && <CheckoutNotice retryQuery={retryQuery}>{notice}</CheckoutNotice>}
-      <fieldset hidden={blocked} disabled={blocked} className="min-w-0">
-        <CheckoutWithCombos showtime={showtime} blocked={blocked} />
-      </fieldset>
-    </>
+    <CheckoutWithCombos
+      onConfirm={onConfirm}
+      showtime={showtime}
+      stopNotice={stop}
+      retryNotice={retryNotice}
+    />
   );
 }
 
-export default function CheckoutShowtimePage() {
+export default function CheckoutShowtimePage({ onConfirm }) {
   const showtimeId = useParams().showtimeId?.toLowerCase();
   const valid = showtimeDetailParamsSchema.safeParse({ id: showtimeId }).success;
   const detail = useQuery({
@@ -101,20 +124,28 @@ export default function CheckoutShowtimePage() {
     retry: false,
   });
 
-  if (!valid || [400, 404].includes(detail.error?.status)) {
+  if (!valid) {
     return <CheckoutNotice>Không tìm thấy suất chiếu.</CheckoutNotice>;
   }
-  if (detail.isPending) return <p role="status">Đang tải thông tin suất chiếu…</p>;
-  return <CheckoutDetail key={showtimeId} showtimeId={showtimeId} detail={detail} />;
+  return (
+    <CheckoutDetail
+      onConfirm={onConfirm}
+      key={showtimeId}
+      showtimeId={showtimeId}
+      detail={detail}
+    />
+  );
 }
 
-function CheckoutDetail({ showtimeId, detail }) {
+function CheckoutDetail({ showtimeId, detail, onConfirm }) {
   const [lastValid, setLastValid] = useState(null);
   const current = detail.data?.data;
   const matches = current?.id?.toLowerCase() === showtimeId;
-  if (matches && current.status !== 'on_sale') {
-    return <CheckoutNotice>Suất chiếu hiện không mở bán.</CheckoutNotice>;
-  }
+  const stopNotice = [400, 404].includes(detail.error?.status) ? (
+    <CheckoutNotice>Không tìm thấy suất chiếu.</CheckoutNotice>
+  ) : matches && current.status !== 'on_sale' ? (
+    <CheckoutNotice>Suất chiếu hiện không mở bán.</CheckoutNotice>
+  ) : null;
 
   let notice;
   if (!matches || !Number.isFinite(Date.parse(current.startsAt)) || detail.isRefetchError) {
@@ -126,18 +157,24 @@ function CheckoutDetail({ showtimeId, detail }) {
     notice = 'Chưa có giá vé cho suất chiếu này.';
   }
 
-  // Only keep the previous checkout mounted behind a disabled fieldset.
-  // An incomplete first response must never initialize a quote.
-  if (!notice && current !== lastValid) setLastValid(current);
-  const showtime = notice ? lastValid : current;
-  if (!showtime) return <CheckoutNotice retryQuery={detail}>{notice}</CheckoutNotice>;
-
+  // Keep the same checkout across refetches so a submitted booking can settle.
+  const retryNotice = detail.isPending ? (
+    <p role="status">Đang tải thông tin suất chiếu…</p>
+  ) : notice ? (
+    <CheckoutNotice retryQuery={detail}>{notice}</CheckoutNotice>
+  ) : null;
+  if (!stopNotice && !retryNotice && current !== lastValid) setLastValid(current);
+  const showtime = stopNotice || retryNotice ? lastValid : current;
+  if (!showtime)
+    return (
+      <CheckoutPage showtimeId={showtimeId} stopNotice={stopNotice} retryNotice={retryNotice} />
+    );
   return (
     <ShowtimeCheckout
-      key={Date.parse(showtime.startsAt)}
       showtime={showtime}
-      retryQuery={notice ? detail : null}
-      notice={notice}
+      onConfirm={onConfirm}
+      stopNotice={stopNotice}
+      retryNotice={retryNotice}
     />
   );
 }

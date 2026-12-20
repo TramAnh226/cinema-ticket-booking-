@@ -1,13 +1,14 @@
+import { showId, seatId, holdAction } from './holdFixture';
 import { useEffect } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { act, render, screen, within, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BookingProvider, useBooking } from '@/contexts/BookingContext';
 import CheckoutShowtimePage from '@/pages/CheckoutShowtimePage';
 
-const id = 'b1254d8e-4433-45f8-aaa8-d52a91ff1001';
+const id = showId;
 const showtime = {
   id,
   movieTitle: 'Mùa hè bên sông',
@@ -19,13 +20,14 @@ const showtime = {
   pricing: { basePrice: 75000, formatSurcharge: 5000, vipMultiplier: 1.5 },
 };
 
-function SelectedSeat({ selectedId }) {
+function SelectedSeat({ selectedId, onConfirm }) {
   const { dispatch } = useBooking();
   useEffect(() => {
     dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId: selectedId } });
-    dispatch({ type: 'TOGGLE_SEAT', payload: { id: 'd4', label: 'D4', type: 'vip' } });
+    dispatch({ type: 'TOGGLE_SEAT', payload: { id: seatId(0), label: 'D4', type: 'vip' } });
+    dispatch(holdAction([{ id: seatId(0) }]));
   }, [dispatch, selectedId]);
-  return <CheckoutShowtimePage />;
+  return <CheckoutShowtimePage onConfirm={onConfirm} />;
 }
 
 function combo(n, price = 65000) {
@@ -47,7 +49,7 @@ function comboPage(data, page = 1, total = data.length) {
   });
 }
 
-function setup({ routeId = id, selectedId = id, cached } = {}) {
+function setup({ routeId = id, selectedId = id, cached, onConfirm } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: 30000, gcTime: Infinity } },
   });
@@ -69,7 +71,7 @@ function setup({ routeId = id, selectedId = id, cached } = {}) {
               <Routes>
                 <Route
                   path="/showtimes/:showtimeId/checkout"
-                  element={<SelectedSeat selectedId={selectedId} />}
+                  element={<SelectedSeat selectedId={selectedId} onConfirm={onConfirm} />}
                 />
               </Routes>
             </MemoryRouter>
@@ -410,3 +412,97 @@ it('keeps the price from a newer page when an older cached page still lists the 
   await click('Tiếp tục với giá mới');
   expect(screen.getByRole('button', { name: /^Thanh toán 197/ })).toBeVisible();
 });
+
+it('shows hold expiry instead of a pricing retry during a failed refetch', async () => {
+  const { mount, client } = setup({ cached: showtime });
+  mount();
+  act(() => {
+    client.setQueryData(['showtimes', id], { data: { ...showtime, pricing: null } });
+  });
+  expect(await screen.findByText(/Chưa có giá vé/)).toBeVisible();
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 601000);
+  try {
+    fireEvent(document, new Event('visibilitychange'));
+    expect(screen.getByText('Đã hết thời gian giữ ghế')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Chọn lại ghế' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it('prioritizes a started showtime over reselecting seats when both deadlines pass in the background', () => {
+  vi.useFakeTimers();
+  setup({ cached: { ...showtime, startsAt: new Date(Date.now() + 1000).toISOString() } }).mount();
+  vi.setSystemTime(Date.now() + 601000);
+  fireEvent(window, new Event('pageshow'));
+  expect(screen.getByRole('alert')).toHaveTextContent('đã bắt đầu');
+  expect(screen.queryByRole('link', { name: 'Chọn lại ghế' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Chọn suất khác' })).toBeVisible();
+});
+
+it.each(['starts', 'closed', '404', 'missing', '500'])(
+  'honors late booking success despite a showtime change %s',
+  async (mode) => {
+    const user = userEvent.setup();
+    let finish;
+    const onConfirm = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { mount, client, request } = setup({ cached: showtime, onConfirm });
+    mount();
+    await user.click(screen.getByRole('button', { name: /^Tiếp tục/ }));
+    for (const [name, value] of [
+      [/Họ và tên/, 'Nguyễn An'],
+      [/Email/, 'an@example.com'],
+      [/Số điện thoại/, '0901234567'],
+    ]) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value } });
+    }
+    await user.click(screen.getByRole('button', { name: /^Thanh toán/ }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    const patch = {
+      starts: { startsAt: '2020-01-01T00:00:00Z' },
+      closed: { status: 'started' },
+      missing: { pricing: null },
+    }[mode];
+    request.mockResolvedValueOnce(
+      patch
+        ? Response.json({ data: { ...showtime, ...patch } })
+        : Response.json({ error: {} }, { status: Number(mode) }),
+    );
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['showtimes', id] });
+      await new Promise((resolve) => notifyManager.schedule(resolve));
+    });
+    await act(async () => finish({ data: { bookingId: 'order', paymentUrl: null } }));
+    expect(screen.getByText('Đã tạo đơn vé. Đang chờ thanh toán.')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Chọn suất khác' })).not.toBeInTheDocument();
+  },
+);
+
+it.each(['missing', '500'])(
+  'tracks expiration before the first valid showtime quote %s',
+  async (mode) => {
+    const { mount, request, combos } = setup();
+    request.mockResolvedValueOnce(
+      mode === 'missing'
+        ? Response.json({ data: { ...showtime, pricing: null } })
+        : Response.json({ error: {} }, { status: 500 }),
+    );
+    mount();
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeVisible();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 601000);
+    try {
+      fireEvent(window, new Event('pageshow'));
+      expect(screen.getByRole('alert')).toHaveTextContent('Đã hết thời gian giữ ghế');
+      expect(screen.getByRole('link', { name: 'Chọn lại ghế' })).toBeVisible();
+      expect(combos).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  },
+);

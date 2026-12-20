@@ -1,6 +1,9 @@
-import { act, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
+import { MemoryRouter } from 'react-router';
+import { showId, seatId, holdId as defaultHoldId, holdAction } from './holdFixture';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BookingProvider, useBooking } from '@/contexts/BookingContext';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { CheckoutPage } from '@/pages/CheckoutPage';
@@ -10,7 +13,8 @@ const customer = { ...guest, fullName: 'Trần Bình', id: 'member', role: 'cust
 const option = { id: 'solo', name: 'Solo', isActive: true, price: 65000 };
 
 function Fixture({
-  holdId = 'hold',
+  holdId = defaultHoldId,
+  expiresAt,
   comboOptions = [option],
   startAtSeats,
   onConfirm,
@@ -18,24 +22,32 @@ function Fixture({
   seats = [{ id: 'd4', label: 'D4', type: 'normal' }],
   pricing = { basePrice: 75000 },
 }) {
-  const { dispatch } = useBooking();
+  const { state, dispatch } = useBooking();
+  useEffect(() => {
+    if (state.selectedSeats.length && holdId)
+      dispatch(holdAction(state.selectedSeats, { holdId, ...(expiresAt && { expiresAt }) }));
+  }, [dispatch, holdId, expiresAt, state.selectedSeats]);
   const { setSession } = useAuth();
   function start() {
     if (member) setSession(customer, 'demo');
-    dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId: 'show' } });
-    for (const seat of seats) dispatch({ type: 'TOGGLE_SEAT', payload: seat });
+    dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId: showId } });
+    seats.forEach((seat, index) =>
+      dispatch({ type: 'TOGGLE_SEAT', payload: { ...seat, id: seatId(index) } }),
+    );
     if (!startAtSeats) dispatch({ type: 'SET_STEP', payload: 'combos' });
   }
   return (
     <>
       <button onClick={start}>Bắt đầu</button>
-      <CheckoutPage
-        showtime={{ id: 'show', startsAt: '2026-12-17T13:00:00Z' }}
-        pricing={pricing}
-        holdId={holdId}
-        comboOptions={comboOptions}
-        onConfirm={onConfirm}
-      />
+      <span data-testid="active-hold">{state.hold?.holdId}</span>
+      <MemoryRouter>
+        <CheckoutPage
+          showtime={{ id: showId, startsAt: '2099-12-17T13:00:00Z' }}
+          pricing={pricing}
+          comboOptions={comboOptions}
+          onConfirm={onConfirm}
+        />
+      </MemoryRouter>
     </>
   );
 }
@@ -86,7 +98,7 @@ it('submits guest contact, combo IDs and the displayed estimate', async () => {
   expect(screen.getByText('140.000 ₫')).toBeVisible();
   await click(/^Thanh toán/);
   expect(onConfirm).toHaveBeenCalledWith({
-    holdId: 'hold',
+    holdId: defaultHoldId,
     guest,
     combos: [{ comboId: 'solo', quantity: 1 }],
     expectedTotalAmount: 140000,
@@ -99,7 +111,7 @@ it('uses the signed-in account and omits guest for a customer without snacks', a
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   await click(/^Thanh toán/);
   expect(onConfirm.mock.calls[0][0]).toStrictEqual({
-    holdId: 'hold',
+    holdId: defaultHoldId,
     combos: [],
     expectedTotalAmount: 75000,
   });
@@ -240,7 +252,7 @@ it('keeps selections across pages but requires removal of explicitly inactive sn
   await click('Tiếp tục');
   await click(/^Thanh toán/);
   expect(onConfirm).toHaveBeenCalledWith({
-    holdId: 'hold',
+    holdId: defaultHoldId,
     combos: [{ comboId: 'tea', quantity: 1 }],
     expectedTotalAmount: 95000,
   });
@@ -265,14 +277,14 @@ it('handles unavailable combo IDs from Booking even with stale options and prese
   expect(input(/Email/)).toHaveValue(guest.email);
   await click(/^Thanh toán/);
   expect(onConfirm).toHaveBeenLastCalledWith({
-    holdId: 'hold',
+    holdId: defaultHoldId,
     guest,
     combos: [],
     expectedTotalAmount: 75000,
   });
 });
 
-it('shows known conflicts and falls back safely for an empty rejection', async () => {
+it('shows known conflicts and allows correction after a definitive rejection', async () => {
   const { click } = await setup({
     member: true,
     onConfirm: vi
@@ -282,15 +294,16 @@ it('shows known conflicts and falls back safely for an empty rejection', async (
         code: 'PRICE_CHANGED',
         message: 'Giá vé vừa thay đổi.',
       })
-      .mockRejectedValueOnce({ status: 409, code: 'HOLD_EXPIRED' })
-      .mockRejectedValueOnce(null),
+      .mockRejectedValueOnce({ status: 422 })
+      .mockRejectedValueOnce({ status: 409, code: 'HOLD_EXPIRED' }),
   });
   await click(/^Thanh toán/);
   expect(await screen.findByText('Giá vé vừa thay đổi.')).toBeVisible();
   await click(/^Thanh toán/);
-  expect(await screen.findByText(/Đã hết thời gian giữ ghế/)).toBeVisible();
-  await click(/^Thanh toán/);
   expect(await screen.findByText(/Chưa thể xác nhận/)).toBeVisible();
+  await click(/^Thanh toán/);
+  expect(await screen.findByText(/Đã hết thời gian giữ ghế/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Thanh toán/ })).not.toBeInTheDocument();
 });
 
 it('blocks synchronous re-entry before the pending button renders', async () => {
@@ -325,25 +338,28 @@ it('isolates combo rejections by hold, including late responses, without losing 
       </BookingProvider>
     </AuthProvider>
   );
-  const { rerender } = render(view('first'));
+  const { rerender } = render(view('40d623da-a9bc-4780-ac52-292a1e76c010'));
   const click = (name) => user.click(button(name));
   await click('Bắt đầu');
   await click('Tăng số lượng Solo');
   await click('Tiếp tục');
   await user.type(input(/Họ và tên/), guest.fullName);
-  rerender(view('second'));
+  rerender(view('40d623da-a9bc-4780-ac52-292a1e76c011'));
+  await click('Tiếp tục');
   expect(input(/Họ và tên/)).toHaveValue(guest.fullName);
   await user.type(input(/Email/), guest.email);
   await user.type(input(/Số điện thoại/), guest.phone);
   await click(/^Thanh toán/);
   expect(await screen.findByText(sold.message)).toBeVisible();
   expect(button('Bỏ khỏi đơn: Solo')).toBeVisible();
-  rerender(view('third'));
+  rerender(view('40d623da-a9bc-4780-ac52-292a1e76c012'));
+  await click('Tiếp tục');
   expect(screen.queryByText(sold.message)).not.toBeInTheDocument();
   expect(screen.getByText('140.000 ₫')).toBeVisible();
   await click(/^Thanh toán/);
   expect(button(/Đang xử lý/)).toBeDisabled();
-  rerender(view('fourth'));
+  rerender(view('40d623da-a9bc-4780-ac52-292a1e76c013'));
+  await click('Tiếp tục');
   expect(button(/^Thanh toán/)).toBeEnabled();
   await act(async () => {
     rejectPrevious(sold);
@@ -351,7 +367,7 @@ it('isolates combo rejections by hold, including late responses, without losing 
   expect(screen.queryByText(sold.message)).not.toBeInTheDocument();
   await click(/^Thanh toán/);
   expect(onConfirm).toHaveBeenLastCalledWith({
-    holdId: 'fourth',
+    holdId: '40d623da-a9bc-4780-ac52-292a1e76c013',
     guest,
     combos: [{ comboId: 'solo', quantity: 1 }],
     expectedTotalAmount: 140000,
@@ -400,7 +416,7 @@ it('submits only the displayed price and cancels a press interrupted by a new qu
   await click(/Thanh toán 150\.000\s₫/);
   expect(onConfirm).toHaveBeenCalledTimes(1);
   expect(onConfirm).toHaveBeenCalledWith({
-    holdId: 'hold',
+    holdId: defaultHoldId,
     combos: [{ comboId: 'solo', quantity: 1 }],
     expectedTotalAmount: 150000,
   });
@@ -444,7 +460,7 @@ it('accepts the changed ticket price only after valid guest submission', async (
   await click(/^Thanh toán 90/);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(onConfirm).toHaveBeenCalledWith({
-    holdId: 'hold',
+    holdId: defaultHoldId,
     guest,
     combos: [],
     expectedTotalAmount: 90000,
@@ -586,4 +602,174 @@ it.each([
   await user.click(button('Bắt đầu'));
   expect(screen.getByText('Chưa có giá vé cho suất chiếu này.')).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Tiếp tục/ })).not.toBeInTheDocument();
+});
+
+describe('C2d hold lifetime', () => {
+  afterEach(() => vi.useRealTimers());
+  function startHold(ms, { member = false, onConfirm = vi.fn(), holdId = defaultHoldId } = {}) {
+    vi.useFakeTimers();
+    const view = (id, remaining) => (
+      <AuthProvider skipInitialRefresh>
+        <BookingProvider>
+          <Fixture
+            holdId={id}
+            expiresAt={new Date(Date.now() + remaining).toISOString()}
+            member={member}
+            onConfirm={onConfirm}
+          />
+        </BookingProvider>
+      </AuthProvider>
+    );
+    const { rerender } = render(view(holdId, ms));
+    fireEvent.click(button('Bắt đầu'));
+    return { onConfirm, replace: (id, remaining) => rerender(view(id, remaining)) };
+  }
+  const clock = () => screen.getByRole('timer');
+  const advance = (ms) => act(() => vi.advanceTimersByTime(ms));
+  it('blocks checkout without a hold and offers the same showtime seat map', () => {
+    startHold(10000, { holdId: null });
+    expect(screen.getByRole('link', { name: 'Chọn lại ghế' })).toHaveAttribute(
+      'href',
+      '/showtimes/' + showId + '/seats',
+    );
+    expect(screen.queryByRole('button', { name: /Tiếp tục/ })).not.toBeInTheDocument();
+  });
+  it('never restarts an already expired hold returned by a replay', () => {
+    startHold(-1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Đã hết thời gian giữ ghế');
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.getByTestId('active-hold')).toBeEmptyDOMElement();
+  });
+  it('uses the absolute deadline across steps, rounds up and warns at two minutes', () => {
+    startHold(120500);
+    expect(clock()).toHaveTextContent('02:01');
+    fireEvent.click(button(/^Tiếp tục/));
+    advance(500);
+    expect(clock()).toHaveTextContent('02:00');
+    expect(screen.getByText('Sắp hết giờ giữ ghế')).toBeVisible();
+    fireEvent.click(button('Quay lại chọn bắp nước'));
+    advance(119999);
+    expect(clock()).toHaveTextContent('00:01');
+    advance(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Đã hết thời gian');
+    expect(screen.queryByRole('button', { name: /Tiếp tục/ })).not.toBeInTheDocument();
+  });
+  it('resyncs a suspended tab and blocks expired guest contact', () => {
+    startHold(600000);
+    fireEvent.click(button(/^Tiếp tục/));
+    fireEvent.change(input(/Họ và tên/), { target: { value: guest.fullName } });
+    vi.setSystemTime(Date.now() + 600001);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Đã hết thời gian');
+    expect(screen.queryByRole('button', { name: /Thanh toán/ })).not.toBeInTheDocument();
+  });
+  it('checks the deadline again on payment before a delayed timer fires', () => {
+    const { onConfirm } = startHold(500, { member: true });
+    fireEvent.click(button(/^Tiếp tục/));
+    vi.setSystemTime(Date.now() + 500);
+    fireEvent.click(button(/^Thanh toán/));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Đã hết thời gian');
+  });
+  it('cancels the old timer on replacement and submits only the new hold', async () => {
+    const { replace, onConfirm } = startHold(1000, { member: true });
+    replace(showId, 60000);
+    advance(1000);
+    expect(clock()).toHaveTextContent('00:59');
+    fireEvent.click(button(/^Tiếp tục/));
+    await act(async () => fireEvent.click(button(/^Thanh toán/)));
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ holdId: showId }));
+  });
+  it('ignores a late expiry response belonging to the previous hold', async () => {
+    let reject;
+    const { replace } = startHold(5000, {
+      member: true,
+      onConfirm: () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        }),
+    });
+    fireEvent.click(button(/^Tiếp tục/));
+    fireEvent.click(button(/^Thanh toán/));
+    replace(showId, 60000);
+    await act(async () => reject({ status: 409, code: 'HOLD_EXPIRED' }));
+    expect(screen.getByTestId('active-hold')).toHaveTextContent(showId);
+    fireEvent.click(button(/^Tiếp tục/));
+    expect(button(/^Thanh toán/)).toBeEnabled();
+  });
+  it.each([
+    new TypeError('offline'),
+    { status: 503 },
+    { status: 409, code: 'REQUEST_IN_PROGRESS' },
+    null,
+  ])('keeps an uncertain booking locked across expiry %j', async (error) => {
+    let fail;
+    const { onConfirm } = startHold(1000, {
+      member: true,
+      onConfirm: vi.fn(
+        () =>
+          new Promise((_, reject) => {
+            fail = reject;
+          }),
+      ),
+    });
+    fireEvent.click(button(/^Tiếp tục/));
+    fireEvent.click(button(/^Thanh toán/));
+    if (error instanceof TypeError) advance(1000);
+    await act(async () => fail(error));
+    advance(2000);
+    expect(screen.getByText(/Chưa xác định được kết quả/)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Chọn lại ghế' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Thanh toán/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId('active-hold')).toHaveTextContent(defaultHoldId);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+  it('allows reselecting seats after an explicit late HOLD_EXPIRED', async () => {
+    let fail;
+    startHold(1000, {
+      member: true,
+      onConfirm: () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    });
+    fireEvent.click(button(/^Tiếp tục/));
+    fireEvent.click(button(/^Thanh toán/));
+    advance(1000);
+    await act(async () => fail({ status: 409, code: 'HOLD_EXPIRED' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Đã hết thời gian giữ ghế');
+    expect(screen.getByTestId('active-hold')).toBeEmptyDOMElement();
+    expect(screen.getByRole('link', { name: 'Chọn lại ghế' })).toBeVisible();
+  });
+  it('returns to combos with the previous selection after expiry and a new hold', () => {
+    const { replace } = startHold(1000);
+    fireEvent.click(button('Tăng số lượng Solo'));
+    fireEvent.click(button('Tiếp tục'));
+    fireEvent.change(input(/Họ và tên/), { target: { value: guest.fullName } });
+    advance(1000);
+    replace(showId, 60000);
+    expect(button('Tiếp tục')).toBeEnabled();
+    expect(screen.getByText('140.000 ₫')).toBeVisible();
+    fireEvent.click(button('Tiếp tục'));
+    expect(input(/Họ và tên/)).toHaveValue(guest.fullName);
+  });
+  it('waits for an in-flight booking and never treats a late 201 as expiry or payment success', async () => {
+    let finish;
+    startHold(1000, {
+      member: true,
+      onConfirm: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    fireEvent.click(button(/^Tiếp tục/));
+    fireEvent.click(button(/^Thanh toán/));
+    advance(1000);
+    expect(screen.getByText('Đang chờ kết quả đặt vé…')).toBeVisible();
+    expect(button(/Đang xử lý/)).toBeDisabled();
+    await act(async () => finish({ data: { bookingId: 'order', paymentUrl: null } }));
+    expect(screen.getByText('Đã tạo đơn vé. Đang chờ thanh toán.')).toBeVisible();
+    expect(screen.queryByText(/Đã hết thời gian/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('active-hold')).toBeEmptyDOMElement();
+  });
 });
