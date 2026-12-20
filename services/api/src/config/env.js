@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { POSTER_CLOUD_NAME } from '@cinema/shared';
+import { POSTER_CLOUD_NAME } from '@cinema/shared/constants';
 import { z } from 'zod';
 import { createEnvLoader } from '@cinema/shared/env';
 

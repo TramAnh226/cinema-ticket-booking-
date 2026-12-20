@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { formatDateVN } from '@cinema/shared';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
-import { MoviePoster } from '@/components/MoviePoster';
+import MoviePosterField from '@/components/admin/catalog/MoviePosterField';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, FieldLabel, FieldDescription, FieldError } from '@/components/ui/field';
@@ -89,7 +89,11 @@ export default function AdminMovieFormPage() {
 }
 
 function MovieForm({ movie, genres, back }) {
-  const [initial] = useState(() => movieDefaults(movie));
+  const [saved, setSaved] = useState(null);
+  const [poster, setPoster] = useState({});
+  const posterButton = useRef(null);
+  const editing = saved || movie;
+  const [initial, setInitial] = useState(() => movieDefaults(movie));
   const [autoSlug, setAutoSlug] = useState(!movie);
   const save = useCatalogMutation('movies');
   const {
@@ -112,18 +116,30 @@ function MovieForm({ movie, genres, back }) {
   const pendingFocus = useRef(null);
   useEffect(() => {
     if (!isSubmitting && pendingFocus.current) {
-      setFocus(pendingFocus.current);
+      if (pendingFocus.current === 'poster') posterButton.current?.focus();
+      else setFocus(pendingFocus.current);
       pendingFocus.current = null;
     }
   }, [isSubmitting, setFocus]);
 
   async function submit(values) {
-    const data = movie ? movieChanges(initial, values) : values;
-    if (!data) return back();
+    if (poster.busy) return;
+    if (poster.error && !poster.method) {
+      pendingFocus.current = 'poster';
+      return;
+    }
+    const data = editing ? movieChanges(initial, values) : values;
+    if (!data && !poster.method) return back();
+    let target = editing;
     try {
-      await save.mutateAsync({ method: movie ? 'PATCH' : 'POST', id: movie?.id, values: data });
-      toast.success(movie ? 'Đã cập nhật phim' : 'Đã thêm phim');
-      back();
+      if (data) {
+        const response = await save.mutateAsync({
+          method: editing ? 'PATCH' : 'POST',
+          id: editing?.id,
+          values: data,
+        });
+        target = response.data;
+      }
     } catch (error) {
       if (error.code === 'SLUG_EXISTS') {
         setError('slug', { message: 'Slug đã tồn tại. Vui lòng chọn slug khác.' });
@@ -139,7 +155,37 @@ function MovieForm({ movie, genres, back }) {
       }
       if (firstField) pendingFocus.current = firstField;
       else setError('root', { message: movieError(error) });
+      return;
     }
+    if (poster.method) {
+      try {
+        await save.mutateAsync({
+          poster: true,
+          id: target.id,
+          method: poster.method,
+          values: poster.values,
+        });
+      } catch (error) {
+        // Movie and image writes are separate. Retry only what is still unsaved.
+        if (data) {
+          setSaved(target);
+          setInitial(values);
+          setAutoSlug(false);
+        }
+        const message =
+          {
+            413: 'Ảnh quá lớn. Vui lòng chọn ảnh khác.',
+            422: 'Ảnh không hợp lệ. Vui lòng chọn ảnh khác.',
+            502: 'Chưa tải được poster. Vui lòng thử lại.',
+            503: 'Chưa cấu hình dịch vụ poster. Bạn có thể hủy chọn ảnh.',
+          }[error.status] || movieError(error);
+        setPoster({ ...poster, error: message });
+        pendingFocus.current = 'poster';
+        return;
+      }
+    }
+    toast.success(editing ? 'Đã cập nhật phim' : 'Đã thêm phim');
+    back();
   }
 
   function field(name, label, { onChange, deps, hint, ...props } = {}, options) {
@@ -191,7 +237,7 @@ function MovieForm({ movie, genres, back }) {
         Danh sách phim
       </Button>
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-        {movie ? 'Sửa phim' : 'Thêm phim'}
+        {editing ? 'Sửa phim' : 'Thêm phim'}
       </h1>
       <fieldset
         disabled={isSubmitting}
@@ -232,13 +278,21 @@ function MovieForm({ movie, genres, back }) {
           </section>
         </div>
         <div className="min-w-0 space-y-5">
+          <div className={card}>
+            {saved && (
+              <p role="status" className="text-sm font-medium">
+                Thông tin phim đã lưu. Bạn có thể thử lại với poster hoặc về danh sách.
+              </p>
+            )}
+            <MoviePosterField
+              movie={editing}
+              draft={poster}
+              onChange={setPoster}
+              buttonRef={posterButton}
+            />
+          </div>
           <section className={card}>
             <h2 className="text-lg font-semibold">Phát hành</h2>
-            {movie?.posterUrl && (
-              <div className="mx-auto w-28">
-                <MoviePoster posterUrl={movie.posterUrl} title={movie.title} />
-              </div>
-            )}
             {field(
               'status',
               'Trạng thái',
@@ -314,10 +368,16 @@ function MovieForm({ movie, genres, back }) {
       <FieldError>{errors.root?.message}</FieldError>
       <div className="flex justify-end gap-3 border-t pt-5">
         <Button variant="outline" disabled={isSubmitting} onClick={back}>
-          Hủy
+          {saved ? 'Về danh sách' : 'Hủy'}
         </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Đang lưu…' : movie ? 'Lưu thay đổi' : 'Thêm phim'}
+        <Button type="submit" disabled={isSubmitting || poster.busy}>
+          {isSubmitting
+            ? 'Đang lưu…'
+            : poster.error && poster.method
+              ? 'Thử lại'
+              : editing
+                ? 'Lưu thay đổi'
+                : 'Thêm phim'}
         </Button>
       </div>
     </form>

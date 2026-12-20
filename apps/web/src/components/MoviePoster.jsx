@@ -1,12 +1,11 @@
 import { useState } from 'react';
+import { posterUrlSchema } from '@cinema/shared';
 import { Film } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function MoviePoster({ posterUrl, title, priority = false, className }) {
   const [failedUrl, setFailedUrl] = useState(null);
-  const validUrl =
-    typeof posterUrl === 'string' &&
-    /^\/images\/movies\/[a-z0-9-]+\.(?:svg|webp|jpg|jpeg|png)$/.test(posterUrl);
+  const validUrl = posterUrlSchema.safeParse(posterUrl).success;
   const frameClass = cn('aspect-[2/3] w-full rounded-lg bg-muted', className);
 
   if (!validUrl || failedUrl === posterUrl) {

@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { MAX_PAGE_SIZE } from '../constants.js';
+import { MAX_PAGE_SIZE, POSTER_CLOUD_NAME } from '../constants.js';
 
 export const POSTER_MAX_BYTES = 350 * 1024;
-export const POSTER_CLOUD_NAME = 'x9plhzeb';
 const localPoster = /^\/images\/movies\/[a-z0-9-]+\.(?:svg|webp|jpg|jpeg|png)$/;
 const cloudPoster = new RegExp(
   '^https://res[.]cloudinary[.]com/' +

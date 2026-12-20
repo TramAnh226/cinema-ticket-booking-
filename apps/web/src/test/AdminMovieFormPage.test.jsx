@@ -2,11 +2,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { movieDetailOptions, movieListOptions, movieSuggestOptions } from '../lib/catalogApi';
+import { preparePoster } from '../lib/preparePoster';
 import { apiFetch } from '../lib/apiClient';
 import AdminMovieFormPage from '../pages/admin/AdminMovieFormPage';
 
+vi.mock('react-easy-crop', () => ({
+  default: ({ onCropAreaChange, aspect }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onCropAreaChange({}, { x: 500, y: 0, width: Math.round(750 * aspect), height: 750 })
+      }
+    >
+      Chọn vùng thử
+    </button>
+  ),
+}));
+
+vi.mock('../lib/preparePoster', () => ({ preparePoster: vi.fn() }));
 vi.mock('../lib/apiClient', () => ({ apiFetch: vi.fn() }));
 const genres = [
   { id: '00000000-0000-4000-8000-000000000001', name: 'Hài' },
@@ -29,7 +44,24 @@ const input = (name) => screen.getByLabelText(name, { exact: false });
 const button = (name) => screen.getByRole('button', { name });
 const writes = () => apiFetch.mock.calls.filter(([, options]) => options.method);
 
+afterEach(() => vi.unstubAllGlobals());
+
+async function chooseCrop(user) {
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:poster');
+      static revokeObjectURL = vi.fn();
+    },
+  );
+  await user.upload(input('Tệp poster'), image);
+  await user.click(await screen.findByRole('button', { name: 'Chọn vùng thử' }));
+  expect(preparePoster).not.toHaveBeenCalled();
+  await user.click(button('Áp dụng'));
+}
+
 beforeEach(() => {
+  preparePoster.mockReset();
   apiFetch.mockReset().mockImplementation(async (path) => {
     if (path.startsWith('/genres')) return { data: genres, pagination: { totalPages: 1 } };
     return { data: movie };
@@ -186,4 +218,90 @@ it('mở URL sửa phim không tồn tại và quay về danh sách', async () =
   await screen.findByText('Phim không còn tồn tại. Vui lòng kiểm tra lại danh sách.');
   await user.click(button('Về danh sách phim'));
   await waitFor(() => expect(router.state.location.pathname).toBe(list));
+});
+
+const image = new File(['image'], 'poster.jpg', { type: 'image/jpeg' });
+const encoded = { image: 'YWJj', mimeType: 'image/webp' };
+const posterPath = '/movies/' + movie.id + '/poster';
+
+it('chỉ thay poster, không PATCH rỗng và làm mới ảnh trên trang khách', async () => {
+  const { user, client } = setup();
+  await screen.findByDisplayValue(movie.title);
+  const keys = [
+    movieDetailOptions(movie.slug),
+    movieListOptions({}),
+    movieSuggestOptions({ q: 'phim' }),
+  ];
+  for (const { queryKey } of keys) client.setQueryData(queryKey, { data: [] });
+  const showtime = ['showtimes', 'demo'];
+  const seats = [...showtime, 'seats'];
+  client.setQueryData(showtime, {});
+  client.setQueryData(seats, {});
+  preparePoster.mockResolvedValueOnce(encoded);
+  await chooseCrop(user);
+  const preview = await screen.findByAltText('Xem trước poster mới');
+  expect(preview).toBeVisible();
+  expect(preparePoster).toHaveBeenCalledWith(image, { x: 500, y: 0, width: 500, height: 750 });
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:poster');
+  await user.click(button('Cắt lại'));
+  await screen.findByRole('dialog');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(preview).toBeVisible();
+  expect(preparePoster).toHaveBeenCalledTimes(1);
+  expect(writes()).toHaveLength(0);
+  await user.click(button('Lưu thay đổi'));
+  await screen.findByText('Đã về danh sách');
+  expect(writes()).toEqual([[posterPath, { method: 'PUT', body: JSON.stringify(encoded) }]]);
+  expect(client.getQueryState(showtime).isInvalidated).toBe(true);
+  expect(client.getQueryState(seats).isInvalidated).toBe(false);
+  for (const { queryKey } of keys) expect(client.getQueryState(queryKey).isInvalidated).toBe(true);
+});
+
+it('chờ xác nhận và cho hoàn tác trước khi gỡ poster khi lưu', async () => {
+  const { user } = setup();
+  await screen.findByDisplayValue(movie.title);
+  await user.click(button('Gỡ ảnh'));
+  await user.click(button('Gỡ khi lưu'));
+  await user.click(button('Hoàn tác'));
+  expect(screen.getByRole('img')).toHaveAttribute('src', movie.posterUrl);
+  await user.click(button('Gỡ ảnh'));
+  await user.click(button('Gỡ khi lưu'));
+  expect(writes()).toHaveLength(0);
+  await user.click(button('Lưu thay đổi'));
+  await screen.findByText('Đã về danh sách');
+  expect(writes()).toEqual([[posterPath, { method: 'DELETE', body: undefined }]]);
+});
+
+it('giữ ảnh cũ và chặn lưu khi ảnh không đọc được', async () => {
+  const { user } = setup();
+  await screen.findByDisplayValue(movie.title);
+  preparePoster.mockRejectedValueOnce(new Error('Không đọc được ảnh.'));
+  await chooseCrop(user);
+  expect(await screen.findByText('Không đọc được ảnh.')).toBeVisible();
+  await user.click(button('Lưu thay đổi'));
+  await waitFor(() => expect(button('Thay ảnh')).toHaveFocus());
+  expect(screen.getByRole('img')).toHaveAttribute('src', movie.posterUrl);
+  expect(writes()).toHaveLength(0);
+});
+
+it('thử lại poster bằng ID vừa tạo sau lỗi 502, không tạo phim lần hai', async () => {
+  const { user } = setup(list + '/new');
+  await screen.findByText('Thông tin phim');
+  await user.type(input('Tên phim'), 'Phim mới');
+  await user.type(input('Thời lượng'), '100');
+  await user.click(input('Hài'));
+  preparePoster.mockResolvedValueOnce(encoded);
+  await chooseCrop(user);
+  await screen.findByAltText('Xem trước poster mới');
+  apiFetch.mockResolvedValueOnce({ data: movie }).mockRejectedValueOnce({ status: 502 });
+  await user.click(button('Thêm phim'));
+  expect(await screen.findByText(/Thông tin phim đã lưu/)).toBeVisible();
+  await user.click(button('Thử lại'));
+  await screen.findByText('Đã về danh sách');
+  expect(writes().map(([url, options]) => [url, options.method])).toEqual([
+    ['/movies', 'POST'],
+    [posterPath, 'PUT'],
+    [posterPath, 'PUT'],
+  ]);
 });

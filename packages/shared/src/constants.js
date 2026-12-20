@@ -39,3 +39,5 @@ export const BOOKING_STATUSES = Object.freeze({
 export const MAX_SEATS_PER_BOOKING = 8;
 export const SEAT_HOLD_TTL_SECONDS = 600; // 10 phút
 export const MAX_PAGE_SIZE = 100;
+
+export const POSTER_CLOUD_NAME = 'x9plhzeb';
