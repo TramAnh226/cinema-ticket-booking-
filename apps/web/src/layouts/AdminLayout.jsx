@@ -18,6 +18,9 @@ export default function AdminLayout() {
           <NavLink to="/admin/screens" className={navLinkClass}>
             Phòng chiếu
           </NavLink>
+          <NavLink to="/admin/users" className={navLinkClass}>
+            Người dùng
+          </NavLink>
         </nav>
       </aside>
       <section className="min-w-0 rounded-2xl border border-border bg-card p-6 text-card-foreground">

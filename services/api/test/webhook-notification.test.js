@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BOOKING_STATUSES } from '@cinema/shared';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
+import { createKnexWebhookModel } from '../src/models/webhook.model.js';
 import {
   createNotificationClient,
   createNotificationIdempotencyKey,
@@ -17,11 +18,13 @@ function createInMemoryWebhookModel(initialBookings = []) {
   const bookings = new Map(initialBookings.map((b) => [b.id, { ...b }]));
   const processedEvents = new Set();
   const transitions = [];
+  const failedSessions = [];
 
   return {
     bookings,
     processedEvents,
     transitions,
+    failedSessions,
     async withTransaction(fn) {
       return fn({});
     },
@@ -41,6 +44,13 @@ function createInMemoryWebhookModel(initialBookings = []) {
       if (!b) return null;
       b.status = to;
       transitions.push({ bookingId, to, actor, sessionId, occurredAt });
+      return b;
+    },
+    async markPaymentSessionFailed(_trx, { bookingId, sessionId, occurredAt }) {
+      const b = bookings.get(bookingId);
+      if (!b || b.status !== BOOKING_STATUSES.PENDING_PAYMENT) return null;
+      b.paymentSessionStatus = 'failed';
+      failedSessions.push({ bookingId, sessionId, occurredAt });
       return b;
     },
     async getTicketNotificationData(_trx, bookingId) {
@@ -274,7 +284,7 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     });
     expect(notFoundRes.status).toBe(404);
 
-    // payment.failed -> keeps pending_payment
+    // payment.failed -> keeps pending_payment and marks payment session failed
     const failedRes = await sendSigned({
       eventId: 'evt_fail_1',
       type: 'payment.failed',
@@ -286,6 +296,12 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     expect(failedRes.status).toBe(200);
     expect(failedRes.body).toEqual({ received: true, duplicate: false });
     expect(webhookModel.bookings.get(bookingId1).status).toBe(BOOKING_STATUSES.PENDING_PAYMENT);
+    expect(webhookModel.bookings.get(bookingId1).paymentSessionStatus).toBe('failed');
+    expect(webhookModel.failedSessions).toHaveLength(1);
+    expect(webhookModel.failedSessions[0]).toMatchObject({
+      bookingId: bookingId1,
+      sessionId: 'ps_1',
+    });
 
     // payment.succeeded -> confirmed + notification even if notification throws!
     const okRes = await sendSigned({
@@ -404,5 +420,79 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     expect(notifyDispatched).toBe(true);
     expect(webhookModel.bookings.get(bookingId).status).toBe(BOOKING_STATUSES.CONFIRMED);
     resolveSlowEmail({ sent: true });
+  });
+
+  it('createKnexWebhookModel delegates transitionBooking and markPaymentSessionFailed to shared booking helpers', async () => {
+    const updatedBooking = {
+      id: 'booking-1',
+      status: BOOKING_STATUSES.CONFIRMED,
+      payment_session_id: null,
+    };
+    const applyBookingTransition = vi.fn().mockResolvedValue(updatedBooking);
+    const markBookingPaymentSessionFailed = vi.fn().mockResolvedValue({
+      id: 'booking-1',
+      status: BOOKING_STATUSES.PENDING_PAYMENT,
+      payment_session_status: 'failed',
+    });
+
+    const updateCalls = [];
+    const trx = vi.fn((table) => {
+      expect(table).toBe('bookings');
+      const query = {
+        where: vi.fn((arg) => {
+          if (typeof arg === 'function') {
+            const sub = { where: vi.fn().mockReturnThis(), orWhereNull: vi.fn().mockReturnThis() };
+            arg(sub);
+          }
+          return query;
+        }),
+        update: vi.fn((fields) => {
+          updateCalls.push(fields);
+          return Promise.resolve(1);
+        }),
+      };
+      return query;
+    });
+    trx.schema = {
+      hasColumn: vi.fn().mockResolvedValue(true),
+    };
+
+    const model = createKnexWebhookModel(
+      {},
+      { applyBookingTransition, markBookingPaymentSessionFailed },
+    );
+
+    const occurredAt = '2026-12-17T12:05:00.000Z';
+    const transitioned = await model.transitionBooking(trx, {
+      bookingId: 'booking-1',
+      to: BOOKING_STATUSES.CONFIRMED,
+      actor: 'webhook',
+      sessionId: 'ps_123',
+      occurredAt,
+    });
+
+    expect(transitioned).toEqual(updatedBooking);
+    expect(applyBookingTransition).toHaveBeenCalledWith(trx, {
+      bookingId: 'booking-1',
+      to: BOOKING_STATUSES.CONFIRMED,
+      actor: 'webhook',
+      now: new Date(occurredAt),
+    });
+    expect(updateCalls[0]).toMatchObject({
+      payment_session_status: 'succeeded',
+      payment_session_id: 'ps_123',
+    });
+
+    await model.markPaymentSessionFailed(trx, {
+      bookingId: 'booking-1',
+      sessionId: 'ps_123',
+      occurredAt,
+    });
+
+    expect(markBookingPaymentSessionFailed).toHaveBeenCalledWith(trx, {
+      bookingId: 'booking-1',
+      sessionId: 'ps_123',
+      now: new Date(occurredAt),
+    });
   });
 });

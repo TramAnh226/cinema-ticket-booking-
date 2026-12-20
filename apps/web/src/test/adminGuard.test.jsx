@@ -117,8 +117,10 @@ describe('RequireAdmin and AdminLayout', () => {
 
     const cinemasLink = screen.getByRole('link', { name: 'Cụm rạp' });
     const screensLink = screen.getByRole('link', { name: 'Phòng chiếu' });
+    const usersLink = screen.getByRole('link', { name: 'Người dùng' });
     expect(cinemasLink).toHaveAttribute('href', '/admin/cinemas');
     expect(screensLink).toHaveAttribute('href', '/admin/screens');
+    expect(usersLink).toHaveAttribute('href', '/admin/users');
     expect(screen.getByText('Trang cụm rạp')).toBeInTheDocument();
   });
 
@@ -196,9 +198,12 @@ describe('RequireAdmin and AdminLayout', () => {
     const rootRoute = router.routes.find((r) => r.path === '/');
     const adminRoute = rootRoute?.children?.find((r) => r.path === 'admin');
     const indexRoute = adminRoute?.children?.find((r) => r.index);
+    const usersRoute = adminRoute?.children?.find((r) => r.path === 'users');
 
     expect(adminRoute).toBeDefined();
     expect(indexRoute).toBeDefined();
     expect(indexRoute.element?.type?.name).toBe('AdminDashboardRoute');
+    expect(usersRoute).toBeDefined();
+    expect(usersRoute.element?.type?.name).toBe('RequireAdmin');
   });
 });

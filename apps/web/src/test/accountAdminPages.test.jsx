@@ -162,5 +162,22 @@ describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
         '11111111-1111-4111-8111-111111111111',
       ]),
     );
+
+    await user.click(screen.getByRole('button', { name: 'Tạo người dùng' }));
+    await user.type(screen.getByLabelText('Họ và tên'), 'Lê Quản Lý');
+    await user.type(screen.getByLabelText('Email'), 'manager@cinema.vn');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'Manager123');
+    await user.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    await waitFor(() =>
+      expect(apiOverride.createAdminUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fullName: 'Lê Quản Lý',
+          email: 'manager@cinema.vn',
+          phone: null,
+          role: ROLES.STAFF,
+        }),
+      ),
+    );
   });
 });

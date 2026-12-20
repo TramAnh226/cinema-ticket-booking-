@@ -513,7 +513,14 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
 
             <div className="grid gap-1">
               <Label htmlFor={createPhoneId}>Số điện thoại</Label>
-              <Input id={createPhoneId} type="tel" {...createForm.register('phone')} />
+              <Input
+                id={createPhoneId}
+                type="tel"
+                {...createForm.register('phone', {
+                  setValueAs: (value) =>
+                    typeof value === 'string' && value.trim() === '' ? null : value,
+                })}
+              />
               {createForm.formState.errors.phone && (
                 <p className="text-xs text-destructive">
                   {createForm.formState.errors.phone.message}

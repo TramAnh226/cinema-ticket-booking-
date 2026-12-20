@@ -158,6 +158,16 @@ export function createWebhookController({
           }
 
           if (payload.type === 'payment.failed') {
+            if (
+              booking.status === BOOKING_STATUSES.PENDING_PAYMENT &&
+              typeof webhookModel.markPaymentSessionFailed === 'function'
+            ) {
+              await webhookModel.markPaymentSessionFailed(trx, {
+                bookingId: booking.id,
+                sessionId: payload.sessionId,
+                occurredAt: payload.occurredAt,
+              });
+            }
             return { duplicate: false, notifyTicket: false, ticketData: null };
           }
 
