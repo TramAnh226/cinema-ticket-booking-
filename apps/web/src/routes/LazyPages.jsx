@@ -4,6 +4,8 @@ import { lazy, Suspense } from 'react';
 const LazyHomePage = lazy(() => import('../pages/HomePage'));
 const LazyMovieListPage = lazy(() => import('../pages/MovieListPage'));
 const LazyMovieOverviewPage = lazy(() => import('../pages/MovieOverviewPage'));
+const LazySeatMapPage = lazy(() => import('../pages/SeatMapPage'));
+const LazyCheckoutPage = lazy(() => import('../pages/CheckoutShowtimePage'));
 const LazyLoginPage = lazy(() => import('../pages/LoginPage'));
 const LazyRegisterPage = lazy(() => import('../pages/RegisterPage'));
 const LazyVerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage'));
@@ -13,6 +15,9 @@ const LazyBookingDetailPage = lazy(() => import('../pages/BookingDetailPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
 const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
 const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
+const LazyAdminGenresPage = lazy(() => import('../pages/admin/AdminGenresPage'));
+const LazyAdminMoviesPage = lazy(() => import('../pages/admin/AdminMoviesPage'));
+const LazyAdminMovieFormPage = lazy(() => import('../pages/admin/AdminMovieFormPage'));
 
 function PageSuspense({ children }) {
   return (
@@ -26,6 +31,14 @@ export function HomeRoute() {
   return (
     <PageSuspense>
       <LazyHomePage />
+    </PageSuspense>
+  );
+}
+
+export function CheckoutRoute() {
+  return (
+    <PageSuspense>
+      <LazyCheckoutPage />
     </PageSuspense>
   );
 }
@@ -102,6 +115,14 @@ export function MovieOverviewRoute() {
   );
 }
 
+export function SeatMapRoute() {
+  return (
+    <PageSuspense>
+      <LazySeatMapPage />
+    </PageSuspense>
+  );
+}
+
 export function AdminCinemasRoute() {
   return (
     <PageSuspense>
@@ -114,6 +135,30 @@ export function AdminScreensRoute() {
   return (
     <PageSuspense>
       <LazyAdminScreensPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminGenresRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminGenresPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminMoviesRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminMoviesPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminMovieFormRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminMovieFormPage />
     </PageSuspense>
   );
 }

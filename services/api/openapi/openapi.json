@@ -5,7 +5,8 @@
     "version": "1.0.0",
     "description": "Đặc tả RESTful API sinh tự động từ Zod schema.",
     "license": {
-      "name": "MIT"
+      "name": "MIT",
+      "identifier": "MIT"
     }
   },
   "servers": [
@@ -281,7 +282,13 @@
             "type": "string"
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "on_sale",
+              "started",
+              "completed"
+            ]
           },
           "movieId": {
             "type": "string",
@@ -303,7 +310,10 @@
             "type": "number"
           },
           "ageRating": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "cinemaId": {
             "type": "string",
@@ -1487,6 +1497,21 @@
         "required": [
           "data"
         ]
+      },
+      "PingResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "version"
+        ]
       }
     },
     "parameters": {}
@@ -1638,7 +1663,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -1781,7 +1806,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -2150,7 +2175,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -2494,7 +2519,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -4591,7 +4616,7 @@
             }
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4752,7 +4777,7 @@
             }
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "Tham số đường dẫn, JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4804,7 +4829,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "Tham số đường dẫn, JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4980,7 +5005,7 @@
             }
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_CINEMA, INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -5118,7 +5143,7 @@
             }
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "Tham số đường dẫn, JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -5170,7 +5195,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "Tham số đường dẫn, JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -5502,6 +5527,9 @@
           },
           "404": {
             "description": "Không tìm thấy ghế"
+          },
+          "409": {
+            "description": "Ghế đang được tham chiếu, không thể xóa (RESOURCE_IN_USE)"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -6205,6 +6233,9 @@
           "404": {
             "description": "Không tìm thấy combo"
           },
+          "409": {
+            "description": "Combo đang được tham chiếu, không thể xóa (RESOURCE_IN_USE)"
+          },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
           },
@@ -6779,6 +6810,31 @@
           },
           "400": {
             "description": "Tham số truy vấn không hợp lệ"
+          }
+        }
+      }
+    },
+    "/api/v1/ping": {
+      "get": {
+        "operationId": "pingV1",
+        "tags": [
+          "System"
+        ],
+        "summary": "Kiểm tra kết nối nhanh tới API v1",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "API v1 phản hồi thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PingResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
           }
         }
       }

@@ -4,6 +4,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@cinema/shared';
 import { createApp } from '../src/app.js';
+import { createBookingModel } from '../src/models/booking.model.js';
 import { createOptionalCustomerActor } from '../src/middlewares/bookingAuth.js';
 import { AppError } from '../src/middlewares/errorHandler.js';
 import { hashToken, signAccessToken } from '../src/services/token.service.js';
@@ -834,5 +835,341 @@ describe('Payment & Notification UUID v5 Idempotency-Key and retry contracts', (
     });
     expect(badRes).toEqual({ sent: false, status: 422 });
     expect(fetch422).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues booking-cancelled email without blocking when notification is slow, retries in background, and handles errors safely', async () => {
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519', {
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+
+    let releaseFirstAttempt;
+    let firstAttemptStartedResolve;
+    const firstAttemptStarted = new Promise((resolve) => {
+      firstAttemptStartedResolve = resolve;
+    });
+
+    const slowFetch = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            firstAttemptStartedResolve();
+            releaseFirstAttempt = () => resolve({ ok: false, status: 503 });
+          }),
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 202,
+        json: async () => ({ accepted: true, emailLogId: 'mail-queued-1' }),
+      });
+
+    const client = createNotificationClient({
+      baseUrl: 'http://notification:4002',
+      getPrivateKeyPem: () => privateKey,
+      fetchImpl: slowFetch,
+      retryDelaysMs: [0, 0, 0],
+    });
+
+    const queued = client.enqueueBookingCancelled({
+      bookingId: BOOKING_ID,
+      to: 'guest@example.com',
+      data: { bookingCode: 'K7M4Q9XT2P', seats: ['A1'] },
+      requestId: 'req-queued-1',
+    });
+
+    // enqueue trả ngay lập tức trước khi fetch hoàn tất.
+    expect(queued.queued).toBe(true);
+    expect(client.getPendingCount()).toBe(1);
+    expect(slowFetch).toHaveBeenCalledTimes(0);
+
+    await firstAttemptStarted;
+    expect(slowFetch).toHaveBeenCalledTimes(1);
+    expect(client.getPendingCount()).toBe(1);
+
+    releaseFirstAttempt();
+    await client.flushPendingNotifications();
+
+    const result = await queued.promise;
+    expect(result).toEqual({ sent: true, accepted: true, emailLogId: 'mail-queued-1' });
+    expect(slowFetch).toHaveBeenCalledTimes(2);
+    expect(client.getPendingCount()).toBe(0);
+
+    const expectedKey = createNotificationIdempotencyKey(BOOKING_ID, 'booking-cancelled');
+    expect(slowFetch.mock.calls[0][1].headers['Idempotency-Key']).toBe(expectedKey);
+    expect(slowFetch.mock.calls[1][1].headers['Idempotency-Key']).toBe(expectedKey);
+
+    // Lỗi mạng liên tiếp và lỗi ký token đều không gây unhandled rejection.
+    const failingClient = createNotificationClient({
+      baseUrl: 'http://notification:4002',
+      getPrivateKeyPem: () => privateKey,
+      fetchImpl: vi.fn().mockRejectedValue(new Error('ECONNREFUSED')),
+      retryDelaysMs: [0, 0, 0],
+    });
+    const failedQueued = failingClient.enqueueBookingCancelled({
+      bookingId: BOOKING_ID,
+      to: 'guest@example.com',
+      data: { bookingCode: 'K7M4Q9XT2P', seats: ['A1'] },
+      requestId: 'req-queued-fail',
+    });
+    await failingClient.flushPendingNotifications();
+    expect(await failedQueued.promise).toEqual({ sent: false });
+    expect(failingClient.getPendingCount()).toBe(0);
+
+    const badKeyClient = createNotificationClient({
+      baseUrl: 'http://notification:4002',
+      getPrivateKeyPem: () => 'not-a-valid-pem-key',
+      fetchImpl: vi.fn(),
+      retryDelaysMs: [0, 0, 0],
+    });
+    const badKeyRes = await badKeyClient.sendBookingCancelled({
+      bookingId: BOOKING_ID,
+      to: 'guest@example.com',
+      data: { bookingCode: 'K7M4Q9XT2P', seats: ['A1'] },
+    });
+    expect(badKeyRes).toEqual({ sent: false });
+  });
+});
+
+describe('cancelBooking decouples HTTP response from slow or failing notification delivery', () => {
+  function createCancelMockKnex() {
+    const showtimeStartsAt = new Date(Date.now() + 5 * 60 * 60 * 1000);
+    const cancelledAt = new Date();
+    const showtimeId = '55555555-5555-4555-8555-555555555555';
+
+    const makeDetailQuery = () => ({
+      join: vi.fn().mockReturnThis(),
+      leftJoin: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      first: vi.fn().mockResolvedValue({
+        bookingId: BOOKING_ID,
+        bookingCode: 'K7M4Q9XT2P',
+        userId: CUSTOMER_ID,
+        status: 'cancelled',
+        seatSubtotal: 80000,
+        comboSubtotal: 0,
+        totalAmount: 80000,
+        paymentSessionStatus: null,
+        paymentUrl: null,
+        paymentExpiresAt: null,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        cancelledAt,
+        checkedInAt: null,
+        createdAt: new Date(),
+        guestName: null,
+        guestEmail: null,
+        guestPhone: null,
+        userFullName: 'Nguyễn Văn A',
+        userEmail: 'customer@example.com',
+        userPhone: '0901234567',
+        showtimeId,
+        startsAt: showtimeStartsAt,
+        endsAt: new Date(showtimeStartsAt.getTime() + 2 * 60 * 60 * 1000),
+        format: '2D',
+        movieId: '66666666-6666-4666-8666-666666666666',
+        movieTitle: 'Phim Test',
+        posterUrl: null,
+        cinemaId: '77777777-7777-4777-8777-777777777777',
+        cinemaName: 'CineVN Q1',
+        cinemaAddress: '123 Lê Lợi',
+        screenId: '88888888-8888-4888-8888-888888888888',
+        screenName: 'Screen 1',
+      }),
+    });
+
+    const trx = vi.fn((table) => {
+      if (table === 'showtimes') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({
+            id: showtimeId,
+            starts_at: showtimeStartsAt,
+          }),
+        };
+      }
+      if (table === 'bookings') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          whereIn: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({
+            id: BOOKING_ID,
+            showtime_id: showtimeId,
+            user_id: CUSTOMER_ID,
+            status: 'confirmed',
+            guest_email: null,
+            guest_name: null,
+          }),
+          update: vi.fn().mockReturnThis(),
+          returning: vi.fn().mockResolvedValue([{ id: BOOKING_ID, status: 'cancelled' }]),
+        };
+      }
+      if (table === 'booking_seats') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          update: vi.fn().mockResolvedValue(1),
+        };
+      }
+      if (table === 'bookings as b') {
+        return makeDetailQuery();
+      }
+      if (table === 'booking_seats as bs') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockReturnThis(),
+          then: (resolve) =>
+            resolve([
+              {
+                id: '99999999-9999-4999-8999-999999999999',
+                rowLabel: 'A',
+                colNumber: 1,
+                seatType: 'standard',
+                seatPrice: 80000,
+              },
+            ]),
+        };
+      }
+      if (table === 'booking_combos as bc') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockResolvedValue([]),
+        };
+      }
+      if (table === 'users') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({
+            email: 'customer@example.com',
+            full_name: 'Nguyễn Văn A',
+          }),
+        };
+      }
+      throw new Error(`Unexpected trx table: ${table}`);
+    });
+    trx.raw = vi.fn().mockResolvedValue({ rows: [{ now: new Date() }] });
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({
+            id: BOOKING_ID,
+            showtime_id: showtimeId,
+            user_id: CUSTOMER_ID,
+            guest_email: null,
+            guest_phone: null,
+          }),
+        };
+      }
+      throw new Error(`Unexpected conn table: ${table}`);
+    });
+    conn.transaction = vi.fn(async (callback) => callback(trx));
+
+    return conn;
+  }
+
+  it('returns cancelled booking immediately while slow notification is still pending and finishes delivery in background', async () => {
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519', {
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+
+    let notificationFinished = false;
+    let releaseNotification;
+    let fetchStartedResolve;
+    const fetchStarted = new Promise((resolve) => {
+      fetchStartedResolve = resolve;
+    });
+    const fetchImpl = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          fetchStartedResolve();
+          releaseNotification = () => {
+            notificationFinished = true;
+            resolve({
+              ok: true,
+              status: 202,
+              json: async () => ({ accepted: true, emailLogId: 'mail-bg-1' }),
+            });
+          };
+        }),
+    );
+
+    const notificationClient = createNotificationClient({
+      baseUrl: 'http://notification:4002',
+      getPrivateKeyPem: () => privateKey,
+      fetchImpl,
+      retryDelaysMs: [0, 0, 0],
+    });
+
+    const bookingModel = createBookingModel(createCancelMockKnex());
+    const detail = await bookingModel.cancelBooking({
+      bookingId: BOOKING_ID,
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      notificationClient,
+      requestId: 'req-slow-cancel',
+    });
+
+    // cancelBooking phải trả về ngay dù Notification Service chưa phản hồi.
+    expect(detail.status).toBe('cancelled');
+    expect(notificationFinished).toBe(false);
+    expect(notificationClient.getPendingCount()).toBe(1);
+
+    // Chờ luồng nền bắt đầu gọi fetch rồi giải phóng response.
+    await fetchStarted;
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    releaseNotification();
+    await notificationClient.flushPendingNotifications();
+
+    expect(notificationFinished).toBe(true);
+    expect(notificationClient.getPendingCount()).toBe(0);
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(body.template).toBe('booking-cancelled');
+    expect(body.to).toBe('customer@example.com');
+    expect(body.data.seats).toEqual(['A1']);
+  });
+
+  it('returns cancelled booking cleanly when notificationClient throws synchronously or rejects asynchronously', async () => {
+    const bookingModel = createBookingModel(createCancelMockKnex());
+
+    const syncThrowClient = {
+      enqueueBookingCancelled: vi.fn(() => {
+        throw new Error('Queue unavailable');
+      }),
+    };
+    const res1 = await bookingModel.cancelBooking({
+      bookingId: BOOKING_ID,
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      notificationClient: syncThrowClient,
+      requestId: 'req-sync-throw',
+    });
+    expect(res1.status).toBe('cancelled');
+    expect(syncThrowClient.enqueueBookingCancelled).toHaveBeenCalledTimes(1);
+
+    const asyncRejectClient = {
+      sendBookingCancelled: vi.fn().mockRejectedValue(new Error('Notification Service 503')),
+    };
+    const res2 = await bookingModel.cancelBooking({
+      bookingId: BOOKING_ID,
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      notificationClient: asyncRejectClient,
+      requestId: 'req-async-reject',
+    });
+    expect(res2.status).toBe('cancelled');
+
+    // Cho phép callback setImmediate chạy và xác nhận không bị unhandled rejection.
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(asyncRejectClient.sendBookingCancelled).toHaveBeenCalledTimes(1);
   });
 });

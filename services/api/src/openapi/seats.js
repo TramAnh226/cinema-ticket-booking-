@@ -108,6 +108,7 @@ export function registerSeatPaths(registry) {
       401: { description: 'Chưa xác thực hoặc token không hợp lệ' },
       403: { description: 'Chỉ Admin được thay đổi sơ đồ ghế' },
       404: { description: 'Không tìm thấy ghế' },
+      409: { description: 'Ghế đang được tham chiếu, không thể xóa (RESOURCE_IN_USE)' },
       429: { description: 'Vượt giới hạn yêu cầu' },
       500: { description: 'Lỗi hệ thống; không trả chi tiết SQL' },
     },

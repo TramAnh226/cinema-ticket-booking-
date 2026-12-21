@@ -136,7 +136,7 @@ export function registerCatalogPaths(registry) {
           403: { description: 'Chỉ Admin được thay đổi danh mục' },
           ...(!isCreate ? { 404: { description: 'Không tìm thấy tài nguyên' } } : {}),
           409: { description: 'Slug trùng hoặc tài nguyên đang được tham chiếu' },
-          ...(!isDelete ? { 422: { description: 'Dữ liệu đầu vào sai schema' } } : {}),
+          ...(!isDelete ? { 422: { description: 'Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại' } } : {}),
           429: { description: 'Vượt giới hạn yêu cầu' },
           500: { description: 'Lỗi hệ thống, không trả chi tiết SQL' },
         },
