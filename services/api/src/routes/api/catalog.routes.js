@@ -13,9 +13,12 @@ import {
 import { createCatalogController } from '../../controllers/api/catalog.controller.js';
 import { createCatalogModel } from '../../models/catalog.model.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js';
-import { authenticate, authorize } from '../../middlewares/auth.js';
+import { authenticate as defaultAuthenticate, authorize } from '../../middlewares/auth.js';
 
-export function createCatalogRouter(model = createCatalogModel()) {
+export function createCatalogRouter(
+  model = createCatalogModel(),
+  { authenticate = defaultAuthenticate } = {},
+) {
   const router = Router();
   const controller = createCatalogController(model);
   router.get('/genres', validateQuery(genreListQuerySchema), controller.listGenres);

@@ -1,24 +1,22 @@
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const steps = [
-  ['seats', 'Chọn ghế'],
-  ['combos', 'Bắp nước'],
-  ['checkout', 'Thông tin'],
-  ['confirmed', 'Xác nhận'],
-];
-
-export function CheckoutSteps({ step }) {
+export function CheckoutSteps({ step, contactTitle }) {
+  const steps = [
+    ['seats', 'Chọn ghế'],
+    ['combos', 'Bắp nước'],
+    ['checkout', contactTitle],
+  ];
   const current = steps.findIndex(([id]) => id === step);
 
   return (
-    <ol aria-label="Tiến trình đặt vé" className="mx-auto grid max-w-3xl grid-cols-4">
+    <ol aria-label="Tiến trình đặt vé" className="mx-auto grid max-w-2xl grid-cols-3">
       {steps.map(([id, label], index) => (
         <li
           key={id}
           aria-current={index === current ? 'step' : undefined}
           className={cn(
-            'relative flex flex-col items-center gap-2 text-center text-xs font-medium sm:text-sm',
+            'relative flex flex-col items-center gap-2 text-center text-xs text-balance font-medium sm:text-sm',
             index === current ? 'font-bold text-brand' : 'text-muted-foreground',
           )}
         >
