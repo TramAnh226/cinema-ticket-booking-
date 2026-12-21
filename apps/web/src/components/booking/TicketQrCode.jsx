@@ -5,9 +5,9 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 
 export function TicketQrCode({ payload, bookingCode }) {
+  const copyKey = String(bookingCode || payload || '');
   const [qrState, setQrState] = useState({ payload: '', dataUrl: '', error: false });
-  const [copied, setCopied] = useState(false);
-  const [isCopying, setIsCopying] = useState(false);
+  const [copyState, setCopyState] = useState({ key: '', copied: false, isCopying: false });
   const isMountedRef = useRef(true);
   const copyInFlightRef = useRef(false);
   const copyRequestIdRef = useRef(0);
@@ -23,6 +23,15 @@ export function TicketQrCode({ payload, bookingCode }) {
       }
     };
   }, []);
+
+  useEffect(() => {
+    copyRequestIdRef.current += 1;
+    copyInFlightRef.current = false;
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+  }, [copyKey]);
 
   useEffect(() => {
     if (!payload) {
@@ -65,10 +74,12 @@ export function TicketQrCode({ payload, bookingCode }) {
   const isCurrentPayload = qrState.payload === String(payload || '');
   const svgDataUrl = isCurrentPayload ? qrState.dataUrl : '';
   const qrError = isCurrentPayload ? qrState.error : false;
+  const isCurrentCopyKey = copyState.key === copyKey;
+  const copied = isCurrentCopyKey ? copyState.copied : false;
+  const isCopying = isCurrentCopyKey ? copyState.isCopying : false;
 
   const handleCopy = async () => {
-    const textToCopy = bookingCode || payload;
-    if (!textToCopy || copyInFlightRef.current) return;
+    if (!copyKey || copyInFlightRef.current) return;
 
     if (copiedTimerRef.current !== null) {
       window.clearTimeout(copiedTimerRef.current);
@@ -76,7 +87,7 @@ export function TicketQrCode({ payload, bookingCode }) {
     }
 
     if (typeof navigator?.clipboard?.writeText !== 'function') {
-      setCopied(false);
+      setCopyState({ key: copyKey, copied: false, isCopying: false });
       toast.error('Trình duyệt không hỗ trợ sao chép tự động. Vui lòng sao chép thủ công mã đặt chỗ.');
       return;
     }
@@ -84,28 +95,32 @@ export function TicketQrCode({ payload, bookingCode }) {
     const requestId = copyRequestIdRef.current + 1;
     copyRequestIdRef.current = requestId;
     copyInFlightRef.current = true;
-    setIsCopying(true);
+    setCopyState({ key: copyKey, copied: false, isCopying: true });
 
     try {
-      await navigator.clipboard.writeText(String(textToCopy));
+      await navigator.clipboard.writeText(copyKey);
       if (!isMountedRef.current || copyRequestIdRef.current !== requestId) return;
-      setCopied(true);
+      setCopyState({ key: copyKey, copied: true, isCopying: false });
       toast.success('Đã sao chép mã đặt chỗ');
       copiedTimerRef.current = window.setTimeout(() => {
         copiedTimerRef.current = null;
         if (isMountedRef.current && copyRequestIdRef.current === requestId) {
-          setCopied(false);
+          setCopyState((prev) =>
+            prev.key === copyKey ? { ...prev, copied: false } : prev,
+          );
         }
       }, 2000);
     } catch {
       if (!isMountedRef.current || copyRequestIdRef.current !== requestId) return;
-      setCopied(false);
+      setCopyState({ key: copyKey, copied: false, isCopying: false });
       toast.error('Không thể sao chép mã đặt chỗ');
     } finally {
       if (copyRequestIdRef.current === requestId) {
         copyInFlightRef.current = false;
         if (isMountedRef.current) {
-          setIsCopying(false);
+          setCopyState((prev) =>
+            prev.key === copyKey && prev.isCopying ? { ...prev, isCopying: false } : prev,
+          );
         }
       }
     }

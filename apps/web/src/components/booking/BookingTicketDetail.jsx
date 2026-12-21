@@ -47,6 +47,7 @@ function defaultRedirectToPayment(url) {
 export function BookingTicketDetail({
   booking,
   contact,
+  omitAuth = false,
   onBookingUpdated,
   onRefresh,
   isRefreshing = false,
@@ -73,6 +74,7 @@ export function BookingTicketDetail({
       const session = await createBookingPaymentSession({
         bookingId: booking.bookingId,
         contact,
+        omitAuth,
       });
       const checked = validatePaymentUrl(session?.paymentUrl);
       if (!checked.valid) {
@@ -400,6 +402,7 @@ export function BookingTicketDetail({
                   <CancelBookingDialog
                     booking={booking}
                     contact={contact}
+                    omitAuth={omitAuth}
                     onCancelled={onBookingUpdated}
                   />
                 )}

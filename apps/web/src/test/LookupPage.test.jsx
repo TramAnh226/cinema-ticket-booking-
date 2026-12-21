@@ -160,7 +160,7 @@ describe('LookupPage (/lookup)', () => {
     expect(apiFetch).toHaveBeenCalledWith('/bookings/lookup', {
       method: 'POST',
       body: JSON.stringify({ bookingCode: 'K7M4Q9XT2P', contact: 'guest@example.com' }),
-      signal: undefined,
+      signal: expect.any(AbortSignal),
     });
 
     // Masked PII notice & scannable SVG QR rendered
@@ -224,7 +224,7 @@ describe('LookupPage (/lookup)', () => {
     expect(apiFetch).toHaveBeenCalledWith('/bookings/lookup', {
       method: 'POST',
       body: JSON.stringify({ bookingCode: 'K7M4Q9XT2P' }),
-      signal: undefined,
+      signal: expect.any(AbortSignal),
     });
     expect(screen.queryByAltText('Mã QR vé K7M4Q9XT2P')).not.toBeInTheDocument();
 
@@ -476,5 +476,162 @@ describe('TicketQrCode clipboard handling', () => {
         delete navigator.clipboard;
       }
     }
+  });
+
+  it('resets copy state, timer, and ignores stale clipboard completion when bookingCode changes', async () => {
+    const user = userEvent.setup();
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
+    let resolveFirstCopy;
+    const writeText = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstCopy = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    try {
+      const { rerender } = render(<TicketQrCode payload="ORDERAAA1" bookingCode="ORDERAAA1" />);
+      const copyBtn = screen.getByRole('button', { name: 'Sao chép mã đặt chỗ' });
+
+      await user.click(copyBtn);
+      expect(copyBtn).toBeDisabled();
+      expect(copyBtn).toHaveTextContent('Đang chép...');
+
+      // Đổi sang đơn khác khi promise cũ còn đang chạy -> UI reset ngay và cho phép copy đơn mới
+      rerender(<TicketQrCode payload="ORDERBBB2" bookingCode="ORDERBBB2" />);
+      expect(copyBtn).toBeEnabled();
+      expect(copyBtn).toHaveTextContent('Sao chép');
+
+      // Promise của đơn cũ hoàn tất trễ -> KHÔNG được đánh dấu đơn mới là Đã chép hay bắn toast
+      resolveFirstCopy();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(copyBtn).toHaveTextContent('Sao chép');
+      expect(toast.success).not.toHaveBeenCalled();
+
+      // Copy đơn mới vẫn hoạt động bình thường
+      await user.click(copyBtn);
+      await waitFor(() => {
+        expect(copyBtn).toHaveTextContent('Đã chép');
+      });
+      expect(writeText).toHaveBeenNthCalledWith(2, 'ORDERBBB2');
+      expect(toast.success).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        delete navigator.clipboard;
+      }
+    }
+  });
+});
+
+describe('LookupPage non-customer auth omission and stale request protection', () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+  });
+
+  it('omits Authorization for signed-in Staff/Admin on lookup, payment-sessions and cancel', async () => {
+    const user = userEvent.setup();
+    const redirectSpy = vi.fn();
+    const pendingGuestBooking = makeBookingDetail({
+      status: BOOKING_STATUSES.PENDING_PAYMENT,
+      canCancel: true,
+      qrPayload: null,
+    });
+
+    apiFetch
+      .mockResolvedValueOnce({ data: pendingGuestBooking })
+      .mockResolvedValueOnce({
+        data: {
+          bookingId: BOOKING_ID,
+          paymentUrl: 'https://payment.example.com/pay/staff-assisted',
+          paymentExpiresAt: '2026-12-20T10:15:00.000Z',
+        },
+      });
+
+    renderLookup({
+      initialEntry: '/lookup',
+      user: { id: 'staff-1', email: 'staff@cinevn.local', role: ROLES.STAFF },
+      onRedirectToPayment: redirectSpy,
+    });
+
+    await user.type(screen.getByLabelText('Mã đặt chỗ'), 'K7M4Q9XT2P');
+    await user.type(screen.getByLabelText(/Email hoặc Số điện thoại/), 'guest@example.com');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));
+
+    expect(await screen.findByText('Lật Mặt 8')).toBeInTheDocument();
+    expect(apiFetch).toHaveBeenNthCalledWith(1, '/bookings/lookup', {
+      method: 'POST',
+      body: JSON.stringify({ bookingCode: 'K7M4Q9XT2P', contact: 'guest@example.com' }),
+      signal: expect.any(AbortSignal),
+      omitAuth: true,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục thanh toán' }));
+    await waitFor(() => {
+      expect(redirectSpy).toHaveBeenCalledWith('https://payment.example.com/pay/staff-assisted');
+    });
+    expect(apiFetch).toHaveBeenNthCalledWith(2, `/bookings/${BOOKING_ID}/payment-sessions`, {
+      method: 'POST',
+      body: JSON.stringify({ contact: 'guest@example.com' }),
+      omitAuth: true,
+    });
+  });
+
+  it('aborts earlier lookup request and ignores stale response when overlapping lookups resolve out of order', async () => {
+    const user = userEvent.setup();
+    let resolveSlowFirst;
+    let firstSignal;
+    const firstBooking = makeBookingDetail({
+      bookingCode: 'FIRST1111',
+      showtime: { ...makeBookingDetail().showtime, movieTitle: 'Phim Cũ Trả Trễ' },
+    });
+    const secondBooking = makeBookingDetail({
+      bookingCode: 'SECOND222',
+      showtime: { ...makeBookingDetail().showtime, movieTitle: 'Phim Mới Nhất' },
+    });
+
+    apiFetch
+      .mockImplementationOnce((_path, options) => {
+        firstSignal = options.signal;
+        return new Promise((resolve) => {
+          resolveSlowFirst = () => resolve({ data: firstBooking });
+        });
+      })
+      .mockResolvedValueOnce({ data: secondBooking });
+
+    renderLookup({
+      initialEntry: '/lookup?bookingCode=FIRST1111',
+      user: { id: 'cust-1', email: 'an@example.com', role: ROLES.CUSTOMER },
+    });
+
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
+    expect(firstSignal.aborted).toBe(false);
+
+    // Trong lúc auto-lookup FIRST1111 còn pending, người dùng tra mã mới SECOND222
+    const codeInput = screen.getByLabelText('Mã đặt chỗ');
+    await user.clear(codeInput);
+    await user.type(codeInput, 'SECOND222');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));
+
+    expect(await screen.findByText('Phim Mới Nhất')).toBeInTheDocument();
+    expect(firstSignal.aborted).toBe(true);
+
+    // Dù response của FIRST1111 có resolve sau vẫn KHÔNG được ghi đè Phim Mới Nhất
+    resolveSlowFirst();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.getByText('Phim Mới Nhất')).toBeInTheDocument();
+    expect(screen.queryByText('Phim Cũ Trả Trễ')).not.toBeInTheDocument();
   });
 });

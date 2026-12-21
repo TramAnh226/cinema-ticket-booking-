@@ -1173,3 +1173,124 @@ describe('cancelBooking decouples HTTP response from slow or failing notificatio
     expect(asyncRejectClient.sendBookingCancelled).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('createOrReusePaymentSession serializes concurrent requests per booking', () => {
+  it('calls paymentClient.createSession only once when two retry requests arrive concurrently for the same booking', async () => {
+    const showtimeId = '55555555-5555-4555-8555-555555555555';
+    const bookingRow = {
+      id: BOOKING_ID,
+      booking_code: 'K7M4Q9XT2P',
+      showtime_id: showtimeId,
+      user_id: CUSTOMER_ID,
+      guest_email: null,
+      guest_phone: null,
+      status: 'pending_payment',
+      total_amount: 150000,
+      payment_attempt_count: 1,
+      payment_session_id: '11111111-1111-4111-8111-111111111110',
+      payment_session_status: 'failed',
+      payment_url: null,
+      payment_expires_at: null,
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    };
+    const showtimeRow = {
+      id: showtimeId,
+      status: 'on_sale',
+      starts_at: new Date(Date.now() + 3 * 60 * 60 * 1000),
+    };
+
+    const makeBookingsQuery = () => {
+      let requireNullSession = false;
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        whereNull: vi.fn((col) => {
+          if (col === 'payment_session_id') requireNullSession = true;
+          return query;
+        }),
+        forUpdate: vi.fn().mockReturnThis(),
+        first: vi.fn(async () => ({ ...bookingRow })),
+        update: vi.fn((patch) => {
+          const canApply = !requireNullSession || bookingRow.payment_session_id === null;
+          if (canApply) {
+            Object.assign(bookingRow, patch);
+          }
+          const resultRows = canApply ? [{ ...bookingRow }] : [];
+          return {
+            returning: vi.fn().mockResolvedValue(resultRows),
+            then: (resolve) => resolve(resultRows.length),
+          };
+        }),
+      };
+      return query;
+    };
+
+    const trx = vi.fn((table) => {
+      if (table === 'showtimes') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({ ...showtimeRow })),
+        };
+      }
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected trx table: ${table}`);
+    });
+    trx.raw = vi.fn().mockResolvedValue({ rows: [{ now: new Date() }] });
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected conn table: ${table}`);
+    });
+    conn.transaction = vi.fn(async (cb) => cb(trx));
+
+    let releasePaymentCall;
+    const paymentClient = {
+      createSession: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            releasePaymentCall = () =>
+              resolve({
+                sessionId: '99999999-9999-4999-8999-999999999999',
+                paymentUrl: 'https://payment.example.com/pay/serialized-session-2',
+                expiresAt: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+              });
+          }),
+      ),
+    };
+
+    const bookingModel = createBookingModel(conn);
+    const p1 = bookingModel.createOrReusePaymentSession({
+      bookingId: BOOKING_ID,
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      paymentClient,
+      requestId: 'req-concurrent-1',
+    });
+    const p2 = bookingModel.createOrReusePaymentSession({
+      bookingId: BOOKING_ID,
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      paymentClient,
+      requestId: 'req-concurrent-2',
+    });
+
+    await vi.waitFor(() => {
+      expect(typeof releasePaymentCall).toBe('function');
+    });
+    // Trong lúc request 1 đang gọi Payment, request 2 phải chờ lock chứ không gọi Payment lần 2
+    expect(paymentClient.createSession).toHaveBeenCalledTimes(1);
+
+    releasePaymentCall();
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(paymentClient.createSession).toHaveBeenCalledTimes(1);
+    expect(r1.created).toBe(true);
+    expect(r2.created).toBe(false);
+    expect(r1.data.paymentUrl).toBe('https://payment.example.com/pay/serialized-session-2');
+    expect(r2.data.paymentUrl).toBe(r1.data.paymentUrl);
+    expect(bookingRow.payment_attempt_count).toBe(2);
+  });
+});

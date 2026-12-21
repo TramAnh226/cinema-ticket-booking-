@@ -18,7 +18,7 @@ import { Label } from '@/components/ui/label';
 import { cancelBooking } from '@/lib/bookingApi';
 import { formatBookingError } from './bookingStatus';
 
-export function CancelBookingDialog({ booking, contact, onCancelled }) {
+export function CancelBookingDialog({ booking, contact, omitAuth = false, onCancelled }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -50,6 +50,7 @@ export function CancelBookingDialog({ booking, contact, onCancelled }) {
         bookingId: booking.bookingId,
         contact,
         reason,
+        omitAuth,
       });
       toast.success('Đã hủy vé thành công và giải phóng ghế');
       setOpen(false);

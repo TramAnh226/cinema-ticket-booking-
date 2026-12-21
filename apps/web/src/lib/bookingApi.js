@@ -3,7 +3,7 @@ import { apiFetch } from './apiClient';
 /**
  * Tra cứu đơn đặt vé theo mã đặt chỗ (Customer JWT hoặc Guest contact).
  */
-export async function lookupBooking({ bookingCode, contact, signal } = {}) {
+export async function lookupBooking({ bookingCode, contact, signal, omitAuth = false } = {}) {
   const payload = {
     bookingCode: String(bookingCode || '').trim().toUpperCase(),
   };
@@ -12,24 +12,32 @@ export async function lookupBooking({ bookingCode, contact, signal } = {}) {
     payload.contact = trimmedContact;
   }
 
-  const res = await apiFetch('/bookings/lookup', {
+  const options = {
     method: 'POST',
     body: JSON.stringify(payload),
     signal,
-  });
+  };
+  if (omitAuth) {
+    options.omitAuth = true;
+  }
+
+  const res = await apiFetch('/bookings/lookup', options);
   return res?.data ?? null;
 }
 
 /**
  * Khởi tạo mới hoặc lấy lại phiên thanh toán cho đơn pending_payment còn hạn.
  */
-export async function createBookingPaymentSession({ bookingId, contact } = {}) {
+export async function createBookingPaymentSession({ bookingId, contact, omitAuth = false } = {}) {
   const trimmedContact = typeof contact === 'string' ? contact.trim() : '';
   const options = {
     method: 'POST',
   };
   if (trimmedContact) {
     options.body = JSON.stringify({ contact: trimmedContact });
+  }
+  if (omitAuth) {
+    options.omitAuth = true;
   }
 
   const res = await apiFetch(`/bookings/${bookingId}/payment-sessions`, options);
@@ -39,7 +47,7 @@ export async function createBookingPaymentSession({ bookingId, contact } = {}) {
 /**
  * Hủy đơn đặt vé theo chính sách (trước giờ chiếu tối thiểu 2 giờ).
  */
-export async function cancelBooking({ bookingId, contact, reason } = {}) {
+export async function cancelBooking({ bookingId, contact, reason, omitAuth = false } = {}) {
   const payload = {};
   const trimmedContact = typeof contact === 'string' ? contact.trim() : '';
   const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
@@ -51,6 +59,9 @@ export async function cancelBooking({ bookingId, contact, reason } = {}) {
   };
   if (Object.keys(payload).length > 0) {
     options.body = JSON.stringify(payload);
+  }
+  if (omitAuth) {
+    options.omitAuth = true;
   }
 
   const res = await apiFetch(`/bookings/${bookingId}/cancel`, options);

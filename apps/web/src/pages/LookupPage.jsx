@@ -34,6 +34,7 @@ function buildLookupFormSchema(requireContact) {
 export default function LookupPage({ onRedirectToPayment }) {
   const auth = useOptionalAuth();
   const isCustomerSignedIn = Boolean(auth?.isAuthenticated && auth.user?.role === ROLES.CUSTOMER);
+  const omitAuth = Boolean(auth?.isAuthenticated && !isCustomerSignedIn);
   const isAuthInitializing = Boolean(auth?.isInitializing);
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -46,6 +47,12 @@ export default function LookupPage({ onRedirectToPayment }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const autoLookedUpCodeRef = useRef('');
+  const lookupRequestIdRef = useRef(0);
+  const lookupAbortControllerRef = useRef(null);
+
+  useEffect(() => () => {
+    lookupAbortControllerRef.current?.abort();
+  }, []);
 
   const codeId = useId();
   const contactId = useId();
@@ -77,6 +84,12 @@ export default function LookupPage({ onRedirectToPayment }) {
       const normalizedCode = String(bookingCode || '').trim().toUpperCase();
       const normalizedContact = typeof contact === 'string' ? contact.trim() : '';
 
+      lookupAbortControllerRef.current?.abort();
+      const controller = new AbortController();
+      lookupAbortControllerRef.current = controller;
+      const requestId = lookupRequestIdRef.current + 1;
+      lookupRequestIdRef.current = requestId;
+
       if (!silent) {
         setServerError('');
       }
@@ -85,7 +98,12 @@ export default function LookupPage({ onRedirectToPayment }) {
         const result = await lookupBooking({
           bookingCode: normalizedCode,
           contact: normalizedContact || undefined,
+          signal: controller.signal,
+          omitAuth,
         });
+        if (controller.signal.aborted || lookupRequestIdRef.current !== requestId) {
+          return;
+        }
         setBooking(result);
         setActiveQuery({
           bookingCode: normalizedCode,
@@ -98,6 +116,13 @@ export default function LookupPage({ onRedirectToPayment }) {
           setSearchParams({ bookingCode: normalizedCode }, { replace: true });
         }
       } catch (err) {
+        if (
+          controller.signal.aborted ||
+          err?.name === 'AbortError' ||
+          lookupRequestIdRef.current !== requestId
+        ) {
+          return;
+        }
         if (err?.status === 422 && err?.details?.fieldErrors) {
           const { fieldErrors } = err.details;
           if (fieldErrors.bookingCode?.[0]) {
@@ -111,9 +136,13 @@ export default function LookupPage({ onRedirectToPayment }) {
           setBooking(null);
         }
         setServerError(formatBookingError(err));
+      } finally {
+        if (lookupAbortControllerRef.current === controller) {
+          lookupAbortControllerRef.current = null;
+        }
       }
     },
-    [searchParams, setError, setSearchParams],
+    [omitAuth, searchParams, setError, setSearchParams],
   );
 
   // Khi redirect từ Payment về /lookup?bookingCode=..., tự động tra cứu nếu là Customer đã đăng nhập
@@ -191,7 +220,11 @@ export default function LookupPage({ onRedirectToPayment }) {
             </div>
           )}
 
-          <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => handleSubmit(onSubmit)(event)}
+            noValidate
+          >
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor={codeId}>Mã đặt chỗ</Label>
@@ -268,6 +301,7 @@ export default function LookupPage({ onRedirectToPayment }) {
         <BookingTicketDetail
           booking={booking}
           contact={activeQuery?.contact}
+          omitAuth={omitAuth}
           onBookingUpdated={(updated) => setBooking(updated)}
           onRefresh={handleRefresh}
           isRefreshing={isRefreshing}

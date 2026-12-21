@@ -127,6 +127,7 @@ export async function refreshAccessToken() {
 export async function apiFetch(path, options = {}) {
   const {
     skipAuthRefresh = false,
+    omitAuth = false,
     includeGuestToken = false,
     _retried = false,
     ...fetchOptions
@@ -136,10 +137,10 @@ export async function apiFetch(path, options = {}) {
   if (!headers.has('Content-Type') && fetchOptions.body && !(fetchOptions.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
-  if (inMemoryAccessToken) {
+  if (!omitAuth && inMemoryAccessToken) {
     headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
   }
-  if ((includeGuestToken || !inMemoryAccessToken) && inMemoryGuestToken && !headers.has('X-Guest-Token')) {
+  if ((includeGuestToken || (!omitAuth && !inMemoryAccessToken)) && inMemoryGuestToken && !headers.has('X-Guest-Token')) {
     headers.set('X-Guest-Token', inMemoryGuestToken);
   }
 
@@ -154,7 +155,7 @@ export async function apiFetch(path, options = {}) {
     const errorCode = errorBody?.error?.code || '';
     const isGuestTokenError = errorCode.startsWith('GUEST_TOKEN_');
 
-    if (!isGuestTokenError && !_retried && !skipAuthRefresh && !SKIP_REFRESH_PATHS.has(path)) {
+    if (!omitAuth && !isGuestTokenError && !_retried && !skipAuthRefresh && !SKIP_REFRESH_PATHS.has(path)) {
       try {
         await refreshAccessToken();
         return apiFetch(path, { ...options, _retried: true });

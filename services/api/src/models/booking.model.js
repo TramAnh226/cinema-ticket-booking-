@@ -251,6 +251,20 @@ export function createBookingModel(
     bookingCodeGenerator = generateBookingCode,
   } = {},
 ) {
+  const paymentSessionQueues = new Map();
+
+  function withBookingPaymentLock(bookingId, task) {
+    const key = String(bookingId);
+    const previous = paymentSessionQueues.get(key) ?? Promise.resolve();
+    const current = previous.catch(() => {}).then(() => task());
+    const cleanup = current.catch(() => {}).finally(() => {
+      if (paymentSessionQueues.get(key) === cleanup) {
+        paymentSessionQueues.delete(key);
+      }
+    });
+    paymentSessionQueues.set(key, cleanup);
+    return current;
+  }
   function evaluateCancelEligibility(booking, showtimeStartsAt, now = new Date()) {
     if (booking.status === BOOKING_STATUSES.CANCELLED) {
       return {
@@ -723,41 +737,46 @@ export function createBookingModel(
         };
       });
 
-      const session = await paymentClient?.createSession({
-        bookingId: txResult.initialData.bookingId,
-        bookingCode: txResult.initialData.bookingCode,
-        amount: txResult.initialData.totalAmount,
-        expiresAt: txResult.bookingExpiresAt,
-        idempotencyKey: createPaymentIdempotencyKey(txResult.initialData.bookingId, 1),
-        requestId,
-      });
-
-      if (!session?.paymentUrl) {
-        return txResult.initialData;
-      }
-
-      const paymentExpiresAtIso = capPaymentExpiresAt(
-        session.expiresAt,
-        txResult.bookingExpiresAt,
-      );
-
-      await connection('bookings')
-        .where({ id: txResult.initialData.bookingId, status: BOOKING_STATUSES.PENDING_PAYMENT })
-        .update({
-          payment_session_id: session.sessionId,
-          payment_session_status: 'pending',
-          payment_url: session.paymentUrl,
-          payment_expires_at: new Date(paymentExpiresAtIso),
-          updated_at: new Date(),
+      return withBookingPaymentLock(txResult.initialData.bookingId, async () => {
+        const session = await paymentClient?.createSession({
+          bookingId: txResult.initialData.bookingId,
+          bookingCode: txResult.initialData.bookingCode,
+          amount: txResult.initialData.totalAmount,
+          expiresAt: txResult.bookingExpiresAt,
+          idempotencyKey: createPaymentIdempotencyKey(txResult.initialData.bookingId, 1),
+          requestId,
         });
 
-      const finalData = {
-        ...txResult.initialData,
-        paymentUrl: session.paymentUrl,
-        paymentExpiresAt: paymentExpiresAtIso,
-      };
+        if (!session?.paymentUrl) {
+          return txResult.initialData;
+        }
 
-      return finalData;
+        const paymentExpiresAtIso = capPaymentExpiresAt(
+          session.expiresAt,
+          txResult.bookingExpiresAt,
+        );
+
+        await connection('bookings')
+          .where({
+            id: txResult.initialData.bookingId,
+            status: BOOKING_STATUSES.PENDING_PAYMENT,
+            payment_attempt_count: 1,
+          })
+          .whereNull('payment_session_id')
+          .update({
+            payment_session_id: session.sessionId,
+            payment_session_status: 'pending',
+            payment_url: session.paymentUrl,
+            payment_expires_at: new Date(paymentExpiresAtIso),
+            updated_at: new Date(),
+          });
+
+        return {
+          ...txResult.initialData,
+          paymentUrl: session.paymentUrl,
+          paymentExpiresAt: paymentExpiresAtIso,
+        };
+      });
     },
 
     async createOrReusePaymentSession({ bookingId, actor, contact, paymentClient, requestId }) {
@@ -777,143 +796,177 @@ export function createBookingModel(
         throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
       }
 
-      const txCheck = await connection.transaction(async (trx) => {
-        const showtime = await trx('showtimes')
-          .where({ id: bookingSummary.showtime_id })
-          .forUpdate()
-          .first();
+      return withBookingPaymentLock(bookingId, async () => {
+        const txCheck = await connection.transaction(async (trx) => {
+          const showtime = await trx('showtimes')
+            .where({ id: bookingSummary.showtime_id })
+            .forUpdate()
+            .first();
 
-        const booking = await trx('bookings')
-          .where({ id: bookingId })
-          .forUpdate()
-          .first();
+          const booking = await trx('bookings')
+            .where({ id: bookingId })
+            .forUpdate()
+            .first();
 
-        if (!booking || !showtime) {
-          throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
+          if (!booking || !showtime) {
+            throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
+          }
+
+          // Lấy thời gian sau khi đã khóa DB để kiểm tra hạn đơn, hạn phiên và giờ chiếu chính xác.
+          const now = await getTransactionNow(trx);
+
+          if (booking.status === BOOKING_STATUSES.EXPIRED) {
+            throw new AppError(409, 'BOOKING_EXPIRED', 'Đơn đặt vé đã hết hạn thanh toán');
+          }
+
+          if (booking.status !== BOOKING_STATUSES.PENDING_PAYMENT) {
+            throw new AppError(409, 'BOOKING_NOT_PAYABLE', 'Đơn đặt vé không còn ở trạng thái chờ thanh toán');
+          }
+
+          if (booking.expires_at && new Date(booking.expires_at).getTime() <= now.getTime()) {
+            throw new AppError(409, 'BOOKING_EXPIRED', 'Đơn đặt vé đã hết hạn thanh toán');
+          }
+
+          if (
+            showtime.status !== 'on_sale' ||
+            new Date(showtime.starts_at).getTime() <= now.getTime()
+          ) {
+            throw new AppError(
+              409,
+              'SHOWTIME_NOT_ON_SALE',
+              'Suất chiếu đã ngừng bán hoặc đã bắt đầu',
+            );
+          }
+
+          if (
+            booking.payment_url &&
+            booking.payment_session_status !== 'failed' &&
+            booking.payment_session_status !== 'expired' &&
+            booking.payment_expires_at &&
+            new Date(booking.payment_expires_at).getTime() > now.getTime()
+          ) {
+            return {
+              reused: true,
+              data: {
+                bookingId: booking.id,
+                paymentUrl: booking.payment_url,
+                paymentExpiresAt: new Date(booking.payment_expires_at).toISOString(),
+              },
+            };
+          }
+
+          // Lần đầu từ POST /bookings chưa lưu được phiên (payment_session_id = null, chưa failed/expired, attempt >= 1) thì retry cùng attempt cũ;
+          // nếu phiên cũ đã tồn tại và hết hạn/thất bại thì tăng attemptNumber để sinh UUID v5 mới theo hợp đồng Nguyên.
+          const currentAttempt = Number(booking.payment_attempt_count ?? 0);
+          const isInitialUncreatedAttempt =
+            !booking.payment_session_id &&
+            booking.payment_session_status !== 'failed' &&
+            booking.payment_session_status !== 'expired' &&
+            currentAttempt >= 1;
+          const attemptNumber = isInitialUncreatedAttempt ? currentAttempt : currentAttempt + 1;
+
+          if (
+            attemptNumber !== currentAttempt ||
+            booking.payment_url ||
+            booking.payment_session_id ||
+            booking.payment_session_status
+          ) {
+            await trx('bookings')
+              .where({ id: booking.id })
+              .update({
+                payment_attempt_count: attemptNumber,
+                payment_session_id: null,
+                payment_session_status: null,
+                payment_url: null,
+                payment_expires_at: null,
+                updated_at: now,
+              });
+          }
+
+          return {
+            reused: false,
+            bookingId: booking.id,
+            bookingCode: booking.booking_code,
+            totalAmount: Number(booking.total_amount),
+            attemptNumber,
+            expiresAt: booking.expires_at
+              ? new Date(booking.expires_at)
+              : new Date(now.getTime() + paymentTtlSeconds * 1000),
+          };
+        });
+
+        if (txCheck.reused) {
+          return { created: false, data: txCheck.data };
         }
 
-        // Lấy thời gian sau khi đã khóa DB để kiểm tra hạn đơn, hạn phiên và giờ chiếu chính xác.
-        const now = await getTransactionNow(trx);
+        const session = await paymentClient?.createSession({
+          bookingId: txCheck.bookingId,
+          bookingCode: txCheck.bookingCode,
+          amount: txCheck.totalAmount,
+          expiresAt: txCheck.expiresAt,
+          idempotencyKey: createPaymentIdempotencyKey(txCheck.bookingId, txCheck.attemptNumber),
+          requestId,
+        });
 
-        if (booking.status === BOOKING_STATUSES.EXPIRED) {
-          throw new AppError(409, 'BOOKING_EXPIRED', 'Đơn đặt vé đã hết hạn thanh toán');
-        }
-
-        if (booking.status !== BOOKING_STATUSES.PENDING_PAYMENT) {
-          throw new AppError(409, 'BOOKING_NOT_PAYABLE', 'Đơn đặt vé không còn ở trạng thái chờ thanh toán');
-        }
-
-        if (booking.expires_at && new Date(booking.expires_at).getTime() <= now.getTime()) {
-          throw new AppError(409, 'BOOKING_EXPIRED', 'Đơn đặt vé đã hết hạn thanh toán');
-        }
-
-        if (
-          showtime.status !== 'on_sale' ||
-          new Date(showtime.starts_at).getTime() <= now.getTime()
-        ) {
+        if (!session?.paymentUrl) {
           throw new AppError(
-            409,
-            'SHOWTIME_NOT_ON_SALE',
-            'Suất chiếu đã ngừng bán hoặc đã bắt đầu',
+            502,
+            'PAYMENT_SERVICE_UNAVAILABLE',
+            'Không thể khởi tạo phiên thanh toán, vui lòng thử lại sau',
           );
         }
 
-        if (
-          booking.payment_url &&
-          booking.payment_session_status !== 'failed' &&
-          booking.payment_expires_at &&
-          new Date(booking.payment_expires_at).getTime() > now.getTime()
-        ) {
-          return {
-            reused: true,
-            data: {
-              bookingId: booking.id,
-              paymentUrl: booking.payment_url,
-              paymentExpiresAt: new Date(booking.payment_expires_at).toISOString(),
-            },
-          };
-        }
+        const paymentExpiresAtIso = capPaymentExpiresAt(session.expiresAt, txCheck.expiresAt);
 
-        // Lần đầu từ POST /bookings chưa lưu được phiên (payment_session_id = null, chưa failed, attempt >= 1) thì retry cùng attempt cũ;
-        // nếu phiên cũ đã tồn tại và hết hạn/thất bại thì tăng attemptNumber để sinh UUID v5 mới theo hợp đồng Nguyên.
-        const currentAttempt = Number(booking.payment_attempt_count ?? 0);
-        const isInitialUncreatedAttempt =
-          !booking.payment_session_id &&
-          booking.payment_session_status !== 'failed' &&
-          currentAttempt >= 1;
-        const attemptNumber = isInitialUncreatedAttempt ? currentAttempt : currentAttempt + 1;
+        const [updatedRow] = await connection('bookings')
+          .where({
+            id: txCheck.bookingId,
+            status: BOOKING_STATUSES.PENDING_PAYMENT,
+            payment_attempt_count: txCheck.attemptNumber,
+          })
+          .whereNull('payment_session_id')
+          .update({
+            payment_session_id: session.sessionId,
+            payment_session_status: 'pending',
+            payment_url: session.paymentUrl,
+            payment_expires_at: new Date(paymentExpiresAtIso),
+            updated_at: new Date(),
+          })
+          .returning(['id', 'payment_url', 'payment_expires_at']);
 
-        if (
-          attemptNumber !== currentAttempt ||
-          booking.payment_url ||
-          booking.payment_session_id ||
-          booking.payment_session_status
-        ) {
-          await trx('bookings')
-            .where({ id: booking.id })
-            .update({
-              payment_attempt_count: attemptNumber,
-              payment_session_id: null,
-              payment_session_status: null,
-              payment_url: null,
-              payment_expires_at: null,
-              updated_at: now,
-            });
+        if (!updatedRow) {
+          const latest = await connection('bookings')
+            .select('id', 'status', 'payment_session_status', 'payment_url', 'payment_expires_at')
+            .where({ id: txCheck.bookingId })
+            .first();
+          if (
+            latest?.status === BOOKING_STATUSES.PENDING_PAYMENT &&
+            latest.payment_url &&
+            latest.payment_session_status !== 'failed' &&
+            latest.payment_session_status !== 'expired' &&
+            latest.payment_expires_at &&
+            new Date(latest.payment_expires_at).getTime() > Date.now()
+          ) {
+            return {
+              created: false,
+              data: {
+                bookingId: latest.id,
+                paymentUrl: latest.payment_url,
+                paymentExpiresAt: new Date(latest.payment_expires_at).toISOString(),
+              },
+            };
+          }
         }
 
         return {
-          reused: false,
-          bookingId: booking.id,
-          bookingCode: booking.booking_code,
-          totalAmount: Number(booking.total_amount),
-          attemptNumber,
-          expiresAt: booking.expires_at
-            ? new Date(booking.expires_at)
-            : new Date(now.getTime() + paymentTtlSeconds * 1000),
+          created: true,
+          data: {
+            bookingId: txCheck.bookingId,
+            paymentUrl: session.paymentUrl,
+            paymentExpiresAt: paymentExpiresAtIso,
+          },
         };
       });
-
-      if (txCheck.reused) {
-        return { created: false, data: txCheck.data };
-      }
-
-      const session = await paymentClient?.createSession({
-        bookingId: txCheck.bookingId,
-        bookingCode: txCheck.bookingCode,
-        amount: txCheck.totalAmount,
-        expiresAt: txCheck.expiresAt,
-        idempotencyKey: createPaymentIdempotencyKey(txCheck.bookingId, txCheck.attemptNumber),
-        requestId,
-      });
-
-      if (!session?.paymentUrl) {
-        throw new AppError(
-          502,
-          'PAYMENT_SERVICE_UNAVAILABLE',
-          'Không thể khởi tạo phiên thanh toán, vui lòng thử lại sau',
-        );
-      }
-
-      const paymentExpiresAtIso = capPaymentExpiresAt(session.expiresAt, txCheck.expiresAt);
-
-      await connection('bookings')
-        .where({ id: txCheck.bookingId, status: BOOKING_STATUSES.PENDING_PAYMENT })
-        .update({
-          payment_session_id: session.sessionId,
-          payment_session_status: 'pending',
-          payment_url: session.paymentUrl,
-          payment_expires_at: new Date(paymentExpiresAtIso),
-          updated_at: new Date(),
-        });
-
-      return {
-        created: true,
-        data: {
-          bookingId: txCheck.bookingId,
-          paymentUrl: session.paymentUrl,
-          paymentExpiresAt: paymentExpiresAtIso,
-        },
-      };
     },
 
     async expirePendingBookings({

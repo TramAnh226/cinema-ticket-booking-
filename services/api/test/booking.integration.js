@@ -807,3 +807,82 @@ test('POST /bookings/:id/cancel returns 200 immediately while slow or failing no
   assert.equal(failedAttempts, 4);
   assert.equal(failingNotificationClient.getPendingCount(), 0);
 });
+
+test('POST /bookings/:id/payment-sessions serializes concurrent retry requests for the same booking in PostgreSQL', async () => {
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold.id, combos: [], expectedTotalAmount: 80000 });
+  assert.equal(createRes.status, 201);
+  const bookingId = createRes.body.data.bookingId;
+
+  const storedBefore = await db('bookings').where({ id: bookingId }).first();
+  await db.transaction(async (trx) => {
+    await markBookingPaymentSessionFailed(trx, {
+      bookingId,
+      sessionId: storedBefore.payment_session_id,
+    });
+  });
+
+  let slowPaymentCalls = 0;
+  let releaseSlowSession;
+  const serializedPaymentClient = {
+    async createSession({ bookingId: id, amount }) {
+      slowPaymentCalls += 1;
+      const callNum = slowPaymentCalls;
+      return new Promise((resolve) => {
+        releaseSlowSession = () =>
+          resolve({
+            sessionId: randomUUID(),
+            paymentUrl: `https://payment.example.com/pay/pg-serialized-${callNum}-${id}-${amount}`,
+            expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+          });
+      });
+    },
+  };
+
+  const serializedApp = createApp({
+    bookingModel,
+    paymentClient: serializedPaymentClient,
+    notificationClient,
+    guestSessionModel,
+    idempotencyModel,
+  });
+
+  const req1 = request(serializedApp)
+    .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+  const req2 = request(serializedApp)
+    .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+
+  await waitForCondition(() => typeof releaseSlowSession === 'function');
+  assert.equal(slowPaymentCalls, 1);
+  releaseSlowSession();
+
+  const [res1, res2] = await Promise.all([req1, req2]);
+  assert.equal(slowPaymentCalls, 1);
+  assert.deepEqual([res1.status, res2.status].sort(), [200, 201]);
+  assert.equal(res1.body.data.paymentUrl, res2.body.data.paymentUrl);
+
+  const storedAfter = await db('bookings').where({ id: bookingId }).first();
+  assert.equal(storedAfter.payment_attempt_count, 2);
+  assert.equal(storedAfter.payment_url, res1.body.data.paymentUrl);
+});

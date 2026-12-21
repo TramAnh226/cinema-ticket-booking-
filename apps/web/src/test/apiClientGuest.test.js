@@ -156,4 +156,28 @@ describe('apiClient guest token & Idempotency-Key retry behavior', () => {
       requestId: 'req-429-xyz',
     });
   });
+
+  it('omits Authorization and X-Guest-Token headers when omitAuth is true', async () => {
+    setInMemoryAccessToken('staff-jwt-token');
+    setInMemoryGuestToken('guest-ram-token');
+
+    const fetchMock = vi.fn(async (url, init) => {
+      const headers = new Headers(init.headers);
+      expect(headers.get('Authorization')).toBeNull();
+      expect(headers.get('X-Guest-Token')).toBeNull();
+      return new Response(JSON.stringify({ data: { bookingCode: 'GUEST1234' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await apiFetch('/bookings/lookup', {
+      method: 'POST',
+      body: JSON.stringify({ bookingCode: 'GUEST1234', contact: 'guest@example.com' }),
+      omitAuth: true,
+    });
+    expect(res.data.bookingCode).toBe('GUEST1234');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
