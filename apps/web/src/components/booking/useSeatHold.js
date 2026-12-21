@@ -149,5 +149,20 @@ export function useSeatHold(showtimeId, startsAt) {
     });
   }
 
-  return { locked, pending, disabled, submit, message, check, recheckHeld, error: mutation.error };
+  function resetGuestAttempt() {
+    attempt.current = null;
+    mutation.reset();
+  }
+
+  return {
+    locked,
+    pending,
+    disabled,
+    submit,
+    message,
+    check,
+    recheckHeld,
+    error: mutation.error,
+    resetGuestAttempt,
+  };
 }

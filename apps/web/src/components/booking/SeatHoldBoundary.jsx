@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight, Clock3, RotateCcw } from 'lucide-react';
@@ -9,10 +9,20 @@ import { useBooking } from '@/contexts/BookingContext';
 import { activeSeatHoldOptions } from '@/lib/seatHoldApi';
 import { clearInMemoryGuestToken } from '@/lib/apiClient';
 
-function Notice({ title, children, action }) {
+function Notice({ title, children, action, isError = false }) {
+  const notice = useRef(null);
+  useEffect(() => {
+    if (isError) notice.current?.focus();
+  }, [isError, title]);
+
   return (
     <section className="flex flex-col gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center sm:p-6">
-      <div className="flex flex-1 items-start gap-3" role="status">
+      <div
+        ref={notice}
+        className="flex flex-1 items-start gap-3"
+        role={isError ? 'alert' : 'status'}
+        tabIndex={isError ? -1 : undefined}
+      >
         <Clock3 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand" />
         <div className="space-y-1">
           <h2 className="font-semibold">{title}</h2>
@@ -128,11 +138,13 @@ function VerifyHold({ options, showtimeId, checkout, children }) {
   if (expiredGuest) {
     return (
       <Notice
+        isError
         title="Phiên khách đã hết hạn"
         action={
           <Button
             onClick={() => {
               clearInMemoryGuestToken();
+              checkout.resetGuestAttempt();
               setRenewed(true);
             }}
           >
@@ -149,6 +161,7 @@ function VerifyHold({ options, showtimeId, checkout, children }) {
     const limited = delay > 0 && retryAt < errorUpdatedAt + delay;
     return (
       <Notice
+        isError
         title="Chưa thể kiểm tra lượt giữ"
         action={
           <Button disabled={isPaused || limited} onClick={() => refetch()}>

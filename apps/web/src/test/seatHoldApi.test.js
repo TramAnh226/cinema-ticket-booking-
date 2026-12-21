@@ -28,6 +28,7 @@ afterEach(() => {
   setInMemoryAccessToken(null);
   setInMemoryGuestToken(null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -228,6 +229,50 @@ describe('Guest hold handoff', () => {
     const [job] = trackGuestHold.mock.calls[0];
     return { ui, job };
   }
+
+  it('times out a stalled Guest session before POST and allows a new session', async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal);
+    http.mockImplementationOnce(
+      (_, { signal }) =>
+        new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+    );
+    const { ui } = start();
+    await vi.waitFor(() => expect(http).toHaveBeenCalledOnce());
+    expect(timeout).toHaveBeenCalledWith(12000);
+    controller.abort(new DOMException('Timeout', 'TimeoutError'));
+    await expect(ui).rejects.toMatchObject({ code: 'HOLD_NOT_SENT' });
+    expect(http).toHaveBeenCalledOnce();
+    http
+      .mockResolvedValueOnce(reply({ guestToken: 'guest-two' }, 201))
+      .mockResolvedValueOnce(reply(hold, 201));
+    await expect(start().ui).resolves.toEqual(hold);
+  });
+
+  it.each([
+    ['Phiên không hợp lệ.', 'Phiên không hợp lệ.'],
+    [undefined, 'Chưa thể xác minh lượt giữ của khách.'],
+  ])('preserves Guest recovery error details with server message %s', async (message, expected) => {
+    setInMemoryGuestToken('guest-one');
+    http
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: { code: 'RATE_LIMITED', message } },
+          { status: 429, headers: { 'Retry-After': '12' } },
+        ),
+      );
+    const { ui, job } = start();
+    await expect(ui).rejects.toThrow('offline');
+    await expect(job.recover()).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      status: 429,
+      retryAfter: 12,
+      message: expected,
+    });
+  });
 
   it('stops before sending if login wins the race with Guest session creation', async () => {
     http.mockImplementationOnce(async () => {

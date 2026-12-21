@@ -265,6 +265,7 @@ it('blocks selection on an active lookup failure and allows a manual retry', asy
   active.mockRejectedValueOnce({ status: 500 });
   mount();
   const retry = await screen.findByText('Thử lại');
+  expect(screen.getByRole('alert')).toHaveFocus();
   expect(apiFetch).toHaveBeenCalledTimes(1);
   fireEvent.click(retry);
   await screen.findByRole('button', { name: /Ghế A1/ });
@@ -286,6 +287,23 @@ it('lets an expired Guest start over without creating another session until subm
   await screen.findByRole('button', { name: /Ghế A1/ });
   expect(clearInMemoryGuestToken).toHaveBeenCalledOnce();
   expect(prepareSeatHold).not.toHaveBeenCalled();
+});
+
+it('focuses the expired Guest notice and clears the failed POST on restart', async () => {
+  await setup();
+  submit.mockRejectedValueOnce({ status: 401, code: 'GUEST_TOKEN_EXPIRED' });
+  fireEvent.click(seat(1));
+  fireEvent.click(next());
+  const restart = await screen.findByText('Chọn lại ghế');
+  expect(screen.getByRole('alert')).toHaveFocus();
+  fireEvent.click(restart);
+  await screen.findByRole('button', { name: /Ghế A1/ });
+  expect(screen.queryByText(/Phiên khách đã hết hạn/)).not.toBeInTheDocument();
+  expect(next()).toBeEnabled();
+  submit.mockResolvedValueOnce(hold);
+  fireEvent.click(next());
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+  expect(prepareSeatHold).toHaveBeenCalledTimes(2);
 });
 
 it('discards a closed attempt when a replay is no longer active', async () => {
