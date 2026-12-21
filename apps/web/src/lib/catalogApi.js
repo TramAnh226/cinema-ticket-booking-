@@ -1,3 +1,5 @@
+import { catalogPaginationSchema, comboResponseSchema, createComboSchema } from '@cinema/shared';
+import { z } from 'zod';
 import { apiFetch } from './apiClient';
 
 function catalogRequest(path, params, signal) {
@@ -47,6 +49,31 @@ export function movieDetailOptions(slug) {
   return {
     queryKey: ['catalog', 'movie', slug],
     staleTime: 60_000,
-    queryFn: ({ signal }) => catalogRequest(`/movies/by-slug/${encodeURIComponent(slug)}`, {}, signal),
+    queryFn: ({ signal }) =>
+      catalogRequest(`/movies/by-slug/${encodeURIComponent(slug)}`, {}, signal),
+  };
+}
+
+// Accept decimal digits from older responses without coercing null or blank prices to zero.
+const comboPageSchema = z.object({
+  data: z.array(
+    comboResponseSchema.extend({
+      price: z.preprocess(
+        (price) =>
+          typeof price === 'string' && /^\d+$/.test(price.trim()) ? Number(price) : price,
+        createComboSchema.shape.price.catch(null),
+      ),
+    }),
+  ),
+  pagination: catalogPaginationSchema,
+});
+
+export function comboListOptions(page) {
+  const filters = { page, pageSize: 4, isActive: true };
+  return {
+    queryKey: ['catalog', 'combos', filters],
+    queryFn: async ({ signal }) =>
+      comboPageSchema.parse(await catalogRequest('/combos', filters, signal)),
+    retry: false,
   };
 }
