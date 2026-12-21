@@ -396,15 +396,26 @@ test('createKnexAuthModel.completePasswordReset and createKnexAdminUsersModel en
     userId: concurrentStaff.id,
     role: ROLES.ADMIN,
   });
-  const demotedCheck = await request(authCheckApp)
+  const staleAfterRoleChangeCheck = await request(authCheckApp)
     .get('/api/v1/admin/users')
     .set('Authorization', `Bearer ${staleAdminToken}`);
+  assert.equal(staleAfterRoleChangeCheck.status, 401);
+
+  const concurrentAfterDowngrade = await authModel.findUserById(concurrentStaff.id);
+  const currentVersionOutdatedRoleToken = await signAccessToken({
+    userId: concurrentStaff.id,
+    role: ROLES.ADMIN,
+    tokenVersion: Number(concurrentAfterDowngrade.token_version ?? 0),
+  });
+  const demotedCheck = await request(authCheckApp)
+    .get('/api/v1/admin/users')
+    .set('Authorization', `Bearer ${currentVersionOutdatedRoleToken}`);
   assert.equal(demotedCheck.status, 403);
 
   await adminUsersModel.updateUser(concurrentStaff.id, { isActive: false });
   const lockedCheck = await request(authCheckApp)
     .get('/api/v1/auth/me')
-    .set('Authorization', `Bearer ${staleAdminToken}`);
+    .set('Authorization', `Bearer ${currentVersionOutdatedRoleToken}`);
   assert.equal(lockedCheck.status, 401);
 
   // changePasswordAndRevokeAll marks unused password_reset_tokens used, increments token_version, and revokes old access JWTs
