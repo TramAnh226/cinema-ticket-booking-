@@ -15,6 +15,7 @@ import { registerSeatPaths as registerShowtimeSeatPaths } from './seat.js';
 import { registerMasterDataPaths } from './masterdata.js';
 import { registerSeatPaths } from './seats.js';
 import { registerPricingPaths } from './pricing.js';
+import { registerBookingPaths } from './booking.js';
 
 export function buildOpenApiDocument() {
   const registry = new OpenAPIRegistry();
@@ -24,6 +25,7 @@ export function buildOpenApiDocument() {
   registerMasterDataPaths(registry);
   registerSeatPaths(registry);
   registerPricingPaths(registry);
+  registerBookingPaths(registry);
 
   registry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',
@@ -87,6 +89,14 @@ export function buildOpenApiDocument() {
     }),
   );
 
+  const PingResponse = registry.register(
+    'PingResponse',
+    z.object({
+      ok: z.boolean(),
+      version: z.string(),
+    }),
+  );
+
   registry.registerPath({
     method: 'get',
     path: '/health',
@@ -100,6 +110,22 @@ export function buildOpenApiDocument() {
         content: { 'application/json': { schema: HealthResponse } },
       },
       400: { description: 'Tham số truy vấn không hợp lệ' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/ping',
+    operationId: 'pingV1',
+    tags: ['System'],
+    summary: 'Kiểm tra kết nối nhanh tới API v1',
+    security: [],
+    responses: {
+      200: {
+        description: 'API v1 phản hồi thành công',
+        content: { 'application/json': { schema: PingResponse } },
+      },
+      429: { description: 'Vượt giới hạn yêu cầu' },
     },
   });
 
@@ -273,6 +299,7 @@ export function buildOpenApiDocument() {
       description: 'Đặc tả RESTful API sinh tự động từ Zod schema.',
       license: {
         name: 'MIT',
+        identifier: 'MIT',
       },
     },
     servers: [
