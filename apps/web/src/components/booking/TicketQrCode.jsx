@@ -51,13 +51,20 @@ export function TicketQrCode({ payload, bookingCode }) {
   const qrError = isCurrentPayload ? qrState.error : false;
 
   const handleCopy = async () => {
-    if (!bookingCode) return;
+    const textToCopy = bookingCode || payload;
+    if (!textToCopy) return;
+    if (typeof navigator?.clipboard?.writeText !== 'function') {
+      setCopied(false);
+      toast.error('Trình duyệt không hỗ trợ sao chép tự động. Vui lòng sao chép thủ công mã đặt chỗ.');
+      return;
+    }
     try {
-      await navigator.clipboard?.writeText(bookingCode);
+      await navigator.clipboard.writeText(String(textToCopy));
       setCopied(true);
       toast.success('Đã sao chép mã đặt chỗ');
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
+      setCopied(false);
       toast.error('Không thể sao chép mã đặt chỗ');
     }
   };

@@ -4,10 +4,19 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOKING_STATUSES, ROLES } from '@cinema/shared';
+import { toast } from 'sonner';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { validatePaymentUrl } from '@/components/booking/bookingStatus';
+import { TicketQrCode } from '@/components/booking/TicketQrCode';
 import LookupPage from '@/pages/LookupPage';
 import { apiFetch } from '@/lib/apiClient';
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
 
 vi.mock('@/lib/apiClient', () => ({
   apiFetch: vi.fn(),
@@ -349,5 +358,77 @@ describe('LookupPage (/lookup)', () => {
       valid: false,
       reason: 'INVALID_URL',
     });
+  });
+});
+
+describe('TicketQrCode clipboard handling', () => {
+  beforeEach(() => {
+    toast.success.mockReset();
+    toast.error.mockReset();
+  });
+
+  it('shows error and does not mark copied when navigator.clipboard.writeText is unavailable', async () => {
+    const user = userEvent.setup();
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+
+    try {
+      render(<TicketQrCode payload="K7M4Q9XT2P" bookingCode="K7M4Q9XT2P" />);
+      const copyBtn = screen.getByRole('button', { name: 'Sao chép mã đặt chỗ' });
+      await user.click(copyBtn);
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(copyBtn).toHaveTextContent('Sao chép');
+      expect(copyBtn).not.toHaveTextContent('Đã chép');
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        delete navigator.clipboard;
+      }
+    }
+  });
+
+  it('only marks copied after writeText resolves and handles writeText rejection safely', async () => {
+    const user = userEvent.setup();
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Permission denied'))
+      .mockResolvedValueOnce(undefined);
+
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    try {
+      render(<TicketQrCode payload="K7M4Q9XT2P" bookingCode="K7M4Q9XT2P" />);
+      const copyBtn = screen.getByRole('button', { name: 'Sao chép mã đặt chỗ' });
+
+      // Lần 1: writeText reject -> không báo thành công, gọi toast.error
+      await user.click(copyBtn);
+      expect(writeText).toHaveBeenCalledWith('K7M4Q9XT2P');
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('Không thể sao chép mã đặt chỗ');
+      expect(copyBtn).toHaveTextContent('Sao chép');
+
+      // Lần 2: writeText resolve -> cập nhật trạng thái và gọi toast.success
+      await user.click(copyBtn);
+      await waitFor(() => {
+        expect(copyBtn).toHaveTextContent('Đã chép');
+      });
+      expect(toast.success).toHaveBeenCalledWith('Đã sao chép mã đặt chỗ');
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        delete navigator.clipboard;
+      }
+    }
   });
 });
