@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOKING_STATUSES, ROLES } from '@cinema/shared';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { validatePaymentUrl } from '@/components/booking/bookingStatus';
 import LookupPage from '@/pages/LookupPage';
 import { apiFetch } from '@/lib/apiClient';
 
@@ -256,5 +257,97 @@ describe('LookupPage (/lookup)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Bạn thao tác quá nhanh. Vui lòng thử lại sau 45 giây.',
     );
+  });
+
+  it('does not trigger a duplicate auto-lookup or wipe result when a signed-in customer looks up a guest booking', async () => {
+    const user = userEvent.setup();
+    const guestBooking = makeBookingDetail({
+      bookingCode: 'GUEST9999',
+      showtime: {
+        ...makeBookingDetail().showtime,
+        movieTitle: 'Đơn Khách Vãng Lai',
+      },
+    });
+
+    apiFetch.mockImplementation(async (path, options) => {
+      if (path === '/bookings/lookup') {
+        const body = JSON.parse(options.body);
+        if (body.bookingCode === 'GUEST9999' && body.contact === 'guest@example.com') {
+          return { data: guestBooking };
+        }
+        throw Object.assign(new Error('Not found'), {
+          status: 404,
+          code: 'BOOKING_NOT_FOUND',
+        });
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    renderLookup({
+      initialEntry: '/lookup',
+      user: { id: 'cust-1', email: 'an@example.com', role: ROLES.CUSTOMER },
+    });
+
+    await user.type(screen.getByLabelText('Mã đặt chỗ'), 'GUEST9999');
+    await user.type(screen.getByLabelText(/Email hoặc Số điện thoại/), 'guest@example.com');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));
+
+    expect(await screen.findByText('Đơn Khách Vãng Lai')).toBeInTheDocument();
+    // Đợi thêm một tick để chắc chắn effect sau setSearchParams không gọi lookup lần 2.
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText('Đơn Khách Vãng Lai')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('blocks unsafe or malformed paymentUrl schemes and shows a safe error message', async () => {
+    const user = userEvent.setup();
+    const redirectSpy = vi.fn();
+    const pendingBooking = makeBookingDetail({
+      status: BOOKING_STATUSES.PENDING_PAYMENT,
+      canCancel: false,
+      qrPayload: null,
+    });
+
+    apiFetch
+      .mockResolvedValueOnce({ data: pendingBooking })
+      .mockResolvedValueOnce({
+        data: {
+          bookingId: BOOKING_ID,
+          paymentUrl: 'javascript:alert(1)',
+          paymentExpiresAt: '2026-12-20T10:15:00.000Z',
+        },
+      });
+
+    renderLookup({
+      initialEntry: '/lookup?bookingCode=K7M4Q9XT2P',
+      user: { id: 'cust-1', email: 'an@example.com', role: ROLES.CUSTOMER },
+      onRedirectToPayment: redirectSpy,
+    });
+
+    expect(await screen.findByText('Đang chờ xác nhận thanh toán')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục thanh toán' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Đường dẫn thanh toán không hợp lệ hoặc không an toàn. Vui lòng thử lại.',
+    );
+    expect(redirectSpy).not.toHaveBeenCalled();
+
+    // Kiểm tra thêm helper validatePaymentUrl với scheme và origin cấu hình.
+    expect(validatePaymentUrl('https://payment.example.com/pay/1', '').valid).toBe(true);
+    expect(validatePaymentUrl('http://localhost:4001/pay/1', 'http://localhost:4001').valid).toBe(true);
+    expect(validatePaymentUrl('https://evil.example/pay/1', 'http://localhost:4001')).toMatchObject({
+      valid: false,
+      reason: 'ORIGIN_MISMATCH',
+    });
+    expect(validatePaymentUrl('data:text/html,<script>alert(1)</script>', '')).toMatchObject({
+      valid: false,
+      reason: 'INVALID_PROTOCOL',
+    });
+    expect(validatePaymentUrl('not a valid url', '')).toMatchObject({
+      valid: false,
+      reason: 'INVALID_URL',
+    });
   });
 });

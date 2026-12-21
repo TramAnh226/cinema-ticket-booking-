@@ -33,10 +33,15 @@ import {
   formatBookingError,
   isMaskedCustomerInfo,
   SEAT_TYPE_LABELS,
+  validatePaymentUrl,
 } from './bookingStatus';
 
 function defaultRedirectToPayment(url) {
-  window.location.assign(url);
+  const checked = validatePaymentUrl(url);
+  if (!checked.valid) {
+    throw new Error('Đường dẫn thanh toán không hợp lệ hoặc không an toàn. Vui lòng thử lại.');
+  }
+  window.location.assign(checked.url);
 }
 
 export function BookingTicketDetail({
@@ -69,11 +74,16 @@ export function BookingTicketDetail({
         bookingId: booking.bookingId,
         contact,
       });
-      if (!session?.paymentUrl) {
-        setPaymentError('Chưa nhận được đường dẫn thanh toán. Vui lòng thử lại.');
+      const checked = validatePaymentUrl(session?.paymentUrl);
+      if (!checked.valid) {
+        setPaymentError(
+          checked.reason === 'EMPTY_URL'
+            ? 'Chưa nhận được đường dẫn thanh toán. Vui lòng thử lại.'
+            : 'Đường dẫn thanh toán không hợp lệ hoặc không an toàn. Vui lòng thử lại.',
+        );
         return;
       }
-      onRedirectToPayment(session.paymentUrl);
+      onRedirectToPayment(checked.url);
     } catch (err) {
       setPaymentError(formatBookingError(err));
       if (err?.status === 409) {

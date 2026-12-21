@@ -82,3 +82,40 @@ export function isMaskedCustomerInfo(customer) {
     String(customer.fullName || '').includes('*')
   );
 }
+
+const ALLOWED_PAYMENT_PROTOCOLS = new Set(['http:', 'https:']);
+
+export function validatePaymentUrl(
+  rawUrl,
+  allowedOrigin = import.meta.env.VITE_PAYMENT_ORIGIN,
+) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return { valid: false, url: null, reason: 'EMPTY_URL' };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return { valid: false, url: null, reason: 'INVALID_URL' };
+  }
+
+  if (!ALLOWED_PAYMENT_PROTOCOLS.has(parsed.protocol)) {
+    return { valid: false, url: null, reason: 'INVALID_PROTOCOL' };
+  }
+
+  const configuredOrigin = typeof allowedOrigin === 'string' ? allowedOrigin.trim() : '';
+  if (configuredOrigin) {
+    let expectedOrigin;
+    try {
+      expectedOrigin = new URL(configuredOrigin).origin;
+    } catch {
+      return { valid: false, url: null, reason: 'INVALID_ALLOWED_ORIGIN' };
+    }
+    if (parsed.origin !== expectedOrigin) {
+      return { valid: false, url: null, reason: 'ORIGIN_MISMATCH' };
+    }
+  }
+
+  return { valid: true, url: parsed.toString(), reason: null };
+}

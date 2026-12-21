@@ -41,6 +41,7 @@ export default function LookupPage({ onRedirectToPayment }) {
 
   const [booking, setBooking] = useState(null);
   const [activeQuery, setActiveQuery] = useState(null);
+  const [handledQueryCode, setHandledQueryCode] = useState('');
   const [serverError, setServerError] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -92,6 +93,7 @@ export default function LookupPage({ onRedirectToPayment }) {
         });
         setServerError('');
 
+        setHandledQueryCode(normalizedCode);
         if (searchParams.get('bookingCode') !== normalizedCode) {
           setSearchParams({ bookingCode: normalizedCode }, { replace: true });
         }
@@ -124,12 +126,16 @@ export default function LookupPage({ onRedirectToPayment }) {
     ) {
       return;
     }
-    if (autoLookedUpCodeRef.current === initialBookingCode) {
+    if (
+      autoLookedUpCodeRef.current === initialBookingCode ||
+      handledQueryCode === initialBookingCode
+    ) {
+      autoLookedUpCodeRef.current = initialBookingCode;
       return;
     }
     autoLookedUpCodeRef.current = initialBookingCode;
     executeLookup({ bookingCode: initialBookingCode });
-  }, [initialBookingCode, isAuthInitializing, isCustomerSignedIn, executeLookup]);
+  }, [initialBookingCode, handledQueryCode, isAuthInitializing, isCustomerSignedIn, executeLookup]);
 
   const onSubmit = async (values) => {
     await executeLookup({
