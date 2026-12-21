@@ -371,19 +371,54 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     expect(mismatchCurrencyRes.body.error.code).toBe('CURRENCY_MISMATCH');
     expect(webhookModel.processedEvents.has('evt_cur_mismatch')).toBe(false);
 
-    // Session ID mismatch -> 422 SESSION_MISMATCH
-    const mismatchSessionRes = await sendSigned({
-      eventId: 'evt_bad_session',
-      type: 'payment.succeeded',
-      sessionId: 'ps_wrong_session',
-      bookingRef: bookingId1,
-      amount: 280000,
-      currency: 'VND',
-      occurredAt: '2026-12-17T12:05:00Z',
-    });
-    expect(mismatchSessionRes.status).toBe(422);
-    expect(mismatchSessionRes.body.error.code).toBe('SESSION_MISMATCH');
-    expect(webhookModel.processedEvents.has('evt_bad_session')).toBe(false);
+    // Session ID mismatch -> logs LATE_PAYMENT when payment.succeeded arrives late for an older session, then returns 422 SESSION_MISMATCH
+    const pendingLateWarnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    try {
+      const mismatchSessionRes = await sendSigned({
+        eventId: 'evt_bad_session',
+        type: 'payment.succeeded',
+        sessionId: 'ps_wrong_session',
+        bookingRef: bookingId1,
+        amount: 280000,
+        currency: 'VND',
+        occurredAt: '2026-12-17T12:05:00Z',
+      });
+      expect(mismatchSessionRes.status).toBe(422);
+      expect(mismatchSessionRes.body.error.code).toBe('SESSION_MISMATCH');
+      expect(webhookModel.processedEvents.has('evt_bad_session')).toBe(false);
+
+      const stalePendingLogs = pendingLateWarnSpy.mock.calls.filter(
+        ([meta]) => meta?.code === 'LATE_PAYMENT',
+      );
+      expect(stalePendingLogs).toHaveLength(1);
+      expect(stalePendingLogs[0][0]).toMatchObject({
+        code: 'LATE_PAYMENT',
+        reason: 'STALE_PAYMENT_SESSION',
+        eventId: 'evt_bad_session',
+        bookingId: bookingId1,
+        sessionId: 'ps_wrong_session',
+        expectedSessionId: 'ps_1',
+        amount: 280000,
+        bookingStatus: BOOKING_STATUSES.PENDING_PAYMENT,
+      });
+
+      const mismatchExpiredSessionRes = await sendSigned({
+        eventId: 'evt_bad_session_expired',
+        type: 'payment.expired',
+        sessionId: 'ps_wrong_session',
+        bookingRef: bookingId1,
+        amount: 280000,
+        currency: 'VND',
+        occurredAt: '2026-12-17T12:05:30Z',
+      });
+      expect(mismatchExpiredSessionRes.status).toBe(422);
+      expect(mismatchExpiredSessionRes.body.error.code).toBe('SESSION_MISMATCH');
+      expect(
+        pendingLateWarnSpy.mock.calls.filter(([meta]) => meta?.code === 'LATE_PAYMENT'),
+      ).toHaveLength(1);
+    } finally {
+      pendingLateWarnSpy.mockRestore();
+    }
 
     // Unknown booking -> 404
     const notFoundRes = await sendSigned({

@@ -109,6 +109,22 @@ export function createWebhookController({
             booking.paymentSessionId &&
             booking.paymentSessionId !== payload.sessionId
           ) {
+            if (payload.type === 'payment.succeeded') {
+              logger.warn(
+                {
+                  code: 'LATE_PAYMENT',
+                  reason: 'STALE_PAYMENT_SESSION',
+                  requestId: req.id,
+                  eventId: payload.eventId,
+                  bookingId: booking.id,
+                  sessionId: payload.sessionId,
+                  expectedSessionId: booking.paymentSessionId,
+                  amount: payload.amount,
+                  bookingStatus: booking.status,
+                },
+                'LATE_PAYMENT: nhận payment.succeeded từ phiên thanh toán cũ khi đơn đang chờ phiên mới',
+              );
+            }
             throw new AppError(422, 'SESSION_MISMATCH', 'sessionId không khớp đơn đặt vé', {
               formErrors: [],
               fieldErrors: { sessionId: ['Phiên thanh toán không khớp đơn đặt vé'] },
