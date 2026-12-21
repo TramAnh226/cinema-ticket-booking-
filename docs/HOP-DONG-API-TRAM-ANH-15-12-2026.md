@@ -181,8 +181,8 @@ Trong **một transaction**: ghi `processed_webhook_events` (khóa chính `event
 | Sự kiện | Kết quả trên booking |
 | :-- | :-- |
 | `payment.succeeded` | `pending_payment` thành `confirmed`; ghế chuyển thành ghế đã bán; gửi email vé sau commit |
-| `payment.failed` | Không đổi trạng thái (khách thử lại được trong hạn) |
-| `payment.expired` | `pending_payment` thành `expired`; nhả ghế |
+| `payment.failed` | Giữ `pending_payment`; đánh dấu `payment_session_status = 'failed'` và xóa `payment_url` / `payment_expires_at` để khách tạo phiên mới nếu còn hạn |
+| `payment.expired` | Giữ `pending_payment` (không nhả ghế sớm); đánh dấu `payment_session_status = 'expired'` và xóa `payment_url` / `payment_expires_at` để khách tạo phiên mới nếu đơn còn hạn; việc chuyển booking sang `expired` và nhả ghế do job hết hạn booking xử lý sau grace period |
 | Booking đã `expired` hoặc `cancelled` (sự kiện đến muộn) | Không khôi phục; ghi log `LATE_PAYMENT` kèm `sessionId`, `bookingId`, `amount`, `eventId` để hoàn tiền thủ công; trả 200 để Payment ngừng retry |
 
 Email gửi **sau khi commit**; lỗi gửi chỉ ghi log, không rollback đơn đã `confirmed` và không làm webhook trả 5xx.
@@ -252,7 +252,7 @@ Theo code trên `main`; các route nằm dưới `/api/v1/auth`.
 | `Idempotency-Key` cho notification | Nguyên | Đã thống nhất UUID v5 từ `${bookingId}:${template}` với namespace cố định `d94b7d20-5e1c-4a47-9c9f-7b2b5f8e1a01`. |
 | Phản hồi `202 { accepted, emailLogId }` | Nguyên | Đã thống nhất. |
 | Template `reset-password` | Nguyên | Đã có ở `notification.client.js` và nhánh Notification Tuần 2 (`services/notification`). |
-| `markBookingPaymentSessionFailed` cho `payment.failed` | Hiếu, Thư | Webhook gọi `markBookingPaymentSessionFailed` trong cùng transaction khi nhận `payment.failed` ở trạng thái `pending_payment`. |
+| `markBookingPaymentSessionFailed` / xử lý `payment.failed` & `payment.expired` | Hiếu, Thư, Nguyên | Webhook gọi `markPaymentSessionFailed` (`payment.failed`) và `markPaymentSessionExpired` (`payment.expired`) trong cùng transaction khi đơn ở `pending_payment`, giữ nguyên trạng thái đơn để luồng hết hạn booking xử lý riêng sau grace period. |
 | Tên trường giờ chiếu `startsAt` và bộ `data` của `booking-cancelled` | Hiếu | Đã thống nhất dùng `startsAt` (ISO 8601 UTC). |
 | Cách gọi `req.idempotency.record` trong Booking | Hiếu | Đã xác nhận cho giữ ghế và Booking. |
 | Rate limit mặc định của `POST /guest-sessions` (10 lần mỗi phút mỗi IP) | Cả nhóm | Đã áp dụng mặc định cấu hình qua env. |

@@ -212,6 +212,7 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
   assert.deepEqual(dupRes.body, { received: true, duplicate: true });
   assert.equal(sentTickets.length, 1);
 
+  // payment.expired only marks the payment session expired; booking stays pending_payment and seats stay active until grace-period expiry
   const expRes = await sendSigned({
     eventId: 'evt_pg_exp_1',
     type: 'payment.expired',
@@ -222,6 +223,24 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
     occurredAt: new Date().toISOString(),
   });
   assert.equal(expRes.status, 200);
+  assert.deepEqual(expRes.body, { received: true, duplicate: false });
+  const expEventRow = await db('processed_webhook_events')
+    .where({ event_id: 'evt_pg_exp_1' })
+    .first();
+  assert.ok(expEventRow);
+  const stillPendingRow = await db('bookings').where({ id: bookingExpire.id }).first();
+  assert.equal(stillPendingRow.status, BOOKING_STATUSES.PENDING_PAYMENT);
+  const stillActiveSeat = await db('booking_seats').where({ booking_id: bookingExpire.id }).first();
+  assert.equal(stillActiveSeat.active, true);
+
+  // Separate booking-expiry transition expires the booking and releases seats
+  await webhookModel.withTransaction((trx) =>
+    webhookModel.transitionBooking(trx, {
+      bookingId: bookingExpire.id,
+      to: BOOKING_STATUSES.EXPIRED,
+      actor: 'expiry_job',
+    }),
+  );
   const expiredRow = await db('bookings').where({ id: bookingExpire.id }).first();
   assert.equal(expiredRow.status, BOOKING_STATUSES.EXPIRED);
   const expiredSeat = await db('booking_seats').where({ booking_id: bookingExpire.id }).first();

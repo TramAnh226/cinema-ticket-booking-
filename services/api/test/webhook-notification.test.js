@@ -20,12 +20,14 @@ function createInMemoryWebhookModel(initialBookings = []) {
   const processedEvents = new Set();
   const transitions = [];
   const failedSessions = [];
+  const expiredSessions = [];
 
   return {
     bookings,
     processedEvents,
     transitions,
     failedSessions,
+    expiredSessions,
     async withTransaction(fn) {
       return fn({});
     },
@@ -51,7 +53,18 @@ function createInMemoryWebhookModel(initialBookings = []) {
       const b = bookings.get(bookingId);
       if (!b || b.status !== BOOKING_STATUSES.PENDING_PAYMENT) return null;
       b.paymentSessionStatus = 'failed';
+      b.paymentUrl = null;
+      b.paymentExpiresAt = null;
       failedSessions.push({ bookingId, sessionId, occurredAt });
+      return b;
+    },
+    async markPaymentSessionExpired(_trx, { bookingId, sessionId, occurredAt }) {
+      const b = bookings.get(bookingId);
+      if (!b || b.status !== BOOKING_STATUSES.PENDING_PAYMENT) return null;
+      b.paymentSessionStatus = 'expired';
+      b.paymentUrl = null;
+      b.paymentExpiresAt = null;
+      expiredSessions.push({ bookingId, sessionId, occurredAt });
       return b;
     },
     async getTicketNotificationData(_trx, bookingId) {
@@ -476,7 +489,7 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     expect(webhookModel.bookings.get(bookingIdCheckedIn).status).toBe(BOOKING_STATUSES.CHECKED_IN);
     expect(ticketCalls).toHaveLength(1);
 
-    // payment.expired -> transitions pending_payment to expired
+    // payment.expired -> marks payment session expired while keeping pending_payment (booking expiry job handles grace period)
     const expRes = await sendSigned({
       eventId: 'evt_exp_1',
       type: 'payment.expired',
@@ -486,7 +499,17 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
       occurredAt: '2026-12-17T12:25:00Z',
     });
     expect(expRes.status).toBe(200);
-    expect(webhookModel.bookings.get(bookingIdExpireTarget).status).toBe(BOOKING_STATUSES.EXPIRED);
+    expect(expRes.body).toEqual({ received: true, duplicate: false });
+    expect(webhookModel.bookings.get(bookingIdExpireTarget).status).toBe(
+      BOOKING_STATUSES.PENDING_PAYMENT,
+    );
+    expect(webhookModel.bookings.get(bookingIdExpireTarget).paymentSessionStatus).toBe('expired');
+    expect(webhookModel.bookings.get(bookingIdExpireTarget).paymentUrl).toBeNull();
+    expect(webhookModel.expiredSessions).toHaveLength(1);
+    expect(webhookModel.expiredSessions[0]).toMatchObject({
+      bookingId: bookingIdExpireTarget,
+      sessionId: 'ps_exp',
+    });
   });
 
   it('returns 200 immediately after DB commit without waiting for slow Notification retries', async () => {
@@ -580,8 +603,9 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
         }),
         update: vi.fn((fields) => {
           updateCalls.push(fields);
-          return Promise.resolve(1);
+          return query;
         }),
+        returning: vi.fn(() => Promise.resolve([{ id: 'booking-1', payment_session_status: 'expired' }])),
       };
       return query;
     });
@@ -625,6 +649,19 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
       bookingId: 'booking-1',
       sessionId: 'ps_123',
       now: new Date(occurredAt),
+    });
+
+    await model.markPaymentSessionExpired(trx, {
+      bookingId: 'booking-1',
+      sessionId: 'ps_123',
+      occurredAt,
+    });
+
+    expect(updateCalls[1]).toEqual({
+      payment_session_status: 'expired',
+      payment_url: null,
+      payment_expires_at: null,
+      updated_at: new Date(occurredAt),
     });
   });
 });

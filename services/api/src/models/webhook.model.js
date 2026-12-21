@@ -10,9 +10,47 @@ async function loadBookingHelpers() {
   return bookingHelpersPromise;
 }
 
+async function markPendingPaymentSessionStatus(
+  trx,
+  { bookingId, sessionId = null, sessionStatus, now },
+) {
+  if (!bookingId) return null;
+
+  const hasSessionStatusCol = await trx.schema.hasColumn('bookings', 'payment_session_status');
+  if (!hasSessionStatusCol) {
+    return null;
+  }
+
+  const query = trx('bookings').where({
+    id: bookingId,
+    status: BOOKING_STATUSES.PENDING_PAYMENT,
+  });
+
+  if (sessionId) {
+    query.where((builder) => {
+      builder.where('payment_session_id', sessionId).orWhereNull('payment_session_id');
+    });
+  }
+
+  const [updated] = await query
+    .update({
+      payment_session_status: sessionStatus,
+      payment_url: null,
+      payment_expires_at: null,
+      updated_at: now,
+    })
+    .returning('*');
+
+  return updated || null;
+}
+
 export function createKnexWebhookModel(
   knex = db,
-  { applyBookingTransition, markBookingPaymentSessionFailed } = {},
+  {
+    applyBookingTransition,
+    markBookingPaymentSessionFailed,
+    markBookingPaymentSessionExpired,
+  } = {},
 ) {
   return {
     async withTransaction(fn) {
@@ -130,32 +168,31 @@ export function createKnexWebhookModel(
         return markFailedFn(trx, { bookingId, sessionId, now });
       }
 
-      const hasSessionStatusCol = await trx.schema.hasColumn('bookings', 'payment_session_status');
-      if (!hasSessionStatusCol) {
-        return null;
-      }
-
-      const query = trx('bookings').where({
-        id: bookingId,
-        status: BOOKING_STATUSES.PENDING_PAYMENT,
+      return markPendingPaymentSessionStatus(trx, {
+        bookingId,
+        sessionId,
+        sessionStatus: 'failed',
+        now,
       });
+    },
 
-      if (sessionId) {
-        query.where((builder) => {
-          builder.where('payment_session_id', sessionId).orWhereNull('payment_session_id');
-        });
+    async markPaymentSessionExpired(trx, { bookingId, sessionId = null, occurredAt } = {}) {
+      const now = occurredAt ? new Date(occurredAt) : new Date();
+      const markExpiredFn =
+        typeof markBookingPaymentSessionExpired === 'function'
+          ? markBookingPaymentSessionExpired
+          : (await loadBookingHelpers())?.markBookingPaymentSessionExpired;
+
+      if (typeof markExpiredFn === 'function') {
+        return markExpiredFn(trx, { bookingId, sessionId, now });
       }
 
-      const [updated] = await query
-        .update({
-          payment_session_status: 'failed',
-          payment_url: null,
-          payment_expires_at: null,
-          updated_at: now,
-        })
-        .returning('*');
-
-      return updated || null;
+      return markPendingPaymentSessionStatus(trx, {
+        bookingId,
+        sessionId,
+        sessionStatus: 'expired',
+        now,
+      });
     },
 
     async getTicketNotificationData(trx, bookingId) {

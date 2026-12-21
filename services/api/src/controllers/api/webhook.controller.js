@@ -172,11 +172,12 @@ export function createWebhookController({
           }
 
           if (payload.type === 'payment.expired') {
-            if (booking.status === BOOKING_STATUSES.PENDING_PAYMENT) {
-              await webhookModel.transitionBooking(trx, {
+            if (
+              booking.status === BOOKING_STATUSES.PENDING_PAYMENT &&
+              typeof webhookModel.markPaymentSessionExpired === 'function'
+            ) {
+              await webhookModel.markPaymentSessionExpired(trx, {
                 bookingId: booking.id,
-                to: BOOKING_STATUSES.EXPIRED,
-                actor: 'webhook',
                 sessionId: payload.sessionId,
                 occurredAt: payload.occurredAt,
               });
