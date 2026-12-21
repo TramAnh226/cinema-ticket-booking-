@@ -39,7 +39,7 @@ function errorMessage(error) {
 
 export function useSeatHold(showtimeId, startsAt) {
   const auth = useOptionalAuth();
-  const { state, dispatch } = useBooking();
+  const { state, dispatch, trackGuestHold } = useBooking();
   const client = useQueryClient();
   const navigate = useNavigate();
   const online = useSyncExternalStore(subscribe, isOnline);
@@ -60,11 +60,14 @@ export function useSeatHold(showtimeId, startsAt) {
     },
     [selectedSeats],
   );
+  const cancelPoll = () =>
+    client.cancelQueries({ queryKey: ['showtimes', showtimeId, 'seats'], exact: true });
   const mutation = useMutation({
     networkMode: 'always',
     retry: false,
-    mutationFn: async ({ submit }) => {
-      await client.cancelQueries({ queryKey: ['showtimes', showtimeId, 'seats'], exact: true });
+    mutationFn: async ({ submit, tracked }) => {
+      if (tracked) return tracked;
+      await cancelPoll();
       return submit(auth);
     },
   });
@@ -97,17 +100,31 @@ export function useSeatHold(showtimeId, startsAt) {
         submit: prepareSeatHold({ showtimeId, seatIds: selectedSeats.map((seat) => seat.id) }),
       };
     }
+    const current = attempt.current;
+    let variables = current;
+    if (!auth.user && trackGuestHold) {
+      const tracked = current.submit(auth, {
+        trackGuestHold,
+        selectedSeats,
+        beforePost: cancelPoll,
+      });
+      if (!tracked) return;
+      variables = { ...current, tracked };
+    }
     busy.current = true;
-    mutation.mutate(attempt.current, {
+    mutation.mutate(variables, {
       onSuccess: (data) => dispatch({ type: 'SET_HOLD', payload: data }),
       onError(error) {
         // A fast conflict can settle before React renders the pending state.
         if (['SEAT_TAKEN', 'SEAT_NOT_FOUND', 'LONE_SEAT_VIOLATION'].includes(error.code)) {
           client.invalidateQueries({ queryKey: ['showtimes', showtimeId, 'seats'], exact: true });
         }
-        const closed = ['HOLD_NOT_CURRENT', 'HOLD_REQUEST_CLOSED', 'HOLD_SESSION_CHANGED'].includes(
-          error.code,
-        );
+        const closed = [
+          'HOLD_NOT_CURRENT',
+          'HOLD_REQUEST_CLOSED',
+          'HOLD_SESSION_CHANGED',
+          'HOLD_NOT_SENT',
+        ].includes(error.code);
         const uncertain =
           !closed &&
           (!error.status ||

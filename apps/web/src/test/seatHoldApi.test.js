@@ -140,7 +140,9 @@ describe('seat hold requests', () => {
       expect(http).toHaveBeenCalledTimes(1);
       await expect(submit(guest)).resolves.toEqual(hold);
       const [first, second, active] = http.mock.calls;
-      expect(second[1].headers.get('Idempotency-Key')).toBe(first[1].headers.get('Idempotency-Key'));
+      expect(second[1].headers.get('Idempotency-Key')).toBe(
+        first[1].headers.get('Idempotency-Key'),
+      );
       expect(second[1].body).toBe(first[1].body);
       expect(active[0]).toMatch(/\/seat-holds\/active$/);
     } finally {
@@ -212,6 +214,137 @@ describe('seat hold requests', () => {
     setInMemoryGuestToken('guest-two');
     await expect(submit(guest)).rejects.toMatchObject({ code: 'HOLD_SESSION_CHANGED' });
     expect(http).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Guest hold handoff', () => {
+  function start() {
+    const trackGuestHold = vi.fn();
+    const ui = prepareSeatHold(selection)(guest, {
+      beforePost: async () => {},
+      selectedSeats: selection.seatIds.map((id) => ({ id })),
+      trackGuestHold,
+    });
+    const [job] = trackGuestHold.mock.calls[0];
+    return { ui, job };
+  }
+
+  it('stops before sending if login wins the race with Guest session creation', async () => {
+    http.mockImplementationOnce(async () => {
+      setInMemoryAccessToken(customer.accessToken);
+      return reply({ guestToken: 'guest-one' }, 201);
+    });
+    const { ui, job } = start();
+    await expect(ui).rejects.toMatchObject({ code: 'HOLD_NOT_SENT' });
+    await expect(job.recover({ retry: true })).rejects.toMatchObject({ code: 'HOLD_NOT_SENT' });
+    expect(http).toHaveBeenCalledTimes(1);
+    expect(http.mock.calls[0][0]).toMatch(/guest-sessions$/);
+  });
+
+  it('preserves Retry-After when Guest session creation is rate limited', async () => {
+    vi.useFakeTimers();
+    http.mockResolvedValueOnce(fail(429, 'RATE_LIMITED', { 'Retry-After': '12' }));
+    const submit = prepareSeatHold(selection);
+    const handoff = {
+      beforePost: async () => {},
+      selectedSeats: selection.seatIds.map((id) => ({ id })),
+      trackGuestHold: vi.fn(),
+    };
+    await expect(submit(guest, handoff)).rejects.toMatchObject({ status: 429, retryAfter: 12 });
+    vi.advanceTimersByTime(11000);
+    await expect(submit(guest, handoff)).rejects.toMatchObject({ status: 429, retryAfter: 1 });
+    expect(http).toHaveBeenCalledTimes(1);
+    expect(http.mock.calls[0][0]).toMatch(/guest-sessions$/);
+  });
+
+  it('gives only the provider a validated 201 after login', async () => {
+    setInMemoryGuestToken('guest-one');
+    http.mockImplementationOnce(async () => {
+      setInMemoryAccessToken(customer.accessToken);
+      return reply(hold, 201);
+    });
+    const { ui, job } = start();
+    await expect(ui).rejects.toMatchObject({ code: 'HOLD_SESSION_CHANGED' });
+    await expect(job.promise).resolves.toEqual(hold);
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers a lost 201 with the original Guest alone, without POST or refresh', async () => {
+    setInMemoryGuestToken('guest-one');
+    http.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(reply(hold));
+    const { ui, job } = start();
+    await expect(ui).rejects.toThrow('offline');
+    setInMemoryAccessToken(customer.accessToken);
+    await expect(job.recover()).resolves.toEqual(hold);
+    const [url, init] = http.mock.calls[1];
+    expect(url).toMatch(/seat-holds\/active$/);
+    expect(init.headers.get('X-Guest-Token')).toBe('guest-one');
+    expect(init.headers.has('Authorization')).toBe(false);
+    expect(init.credentials).toBe('omit');
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+
+  it('only replays an uncertain POST on explicit retry and verifies the replay', async () => {
+    setInMemoryGuestToken('guest-one');
+    http
+      .mockResolvedValueOnce(fail(408, 'TIMEOUT'))
+      .mockResolvedValueOnce(reply(null))
+      .mockResolvedValueOnce(reply(null))
+      .mockResolvedValueOnce(reply(hold, 201))
+      .mockResolvedValueOnce(reply(hold));
+    const { ui, job } = start();
+    await expect(ui).rejects.toMatchObject({ status: 408 });
+    setInMemoryAccessToken(customer.accessToken);
+    await expect(job.recover()).resolves.toBeNull();
+    expect(http).toHaveBeenCalledTimes(2);
+    await expect(
+      Promise.all([job.recover({ retry: true }), job.recover({ retry: true })]),
+    ).resolves.toEqual([hold, hold]);
+    expect(http).toHaveBeenCalledTimes(5);
+    const [[, first], , , [, retry], [url]] = http.mock.calls;
+    expect(retry.method).toBe('POST');
+    expect(retry.headers.get('X-Guest-Token')).toBe('guest-one');
+    expect(retry.headers.has('Authorization')).toBe(false);
+    expect(retry.headers.get('Idempotency-Key')).toBe(first.headers.get('Idempotency-Key'));
+    expect(retry.body).toBe(first.body);
+    expect(url).toMatch(/seat-holds\/active$/);
+  });
+
+  it('rejects a late Guest read after the token changes', async () => {
+    setInMemoryGuestToken('guest-one');
+    http.mockRejectedValueOnce(new TypeError('offline')).mockImplementationOnce(async () => {
+      setInMemoryGuestToken('guest-two');
+      return reply(hold);
+    });
+    const { ui, job } = start();
+    await expect(ui).rejects.toThrow('offline');
+    setInMemoryAccessToken(customer.accessToken);
+    await expect(job.recover({ retry: true })).rejects.toMatchObject({
+      code: 'HOLD_SESSION_CHANGED',
+    });
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+
+  it('never hands another selection to Checkout after a lost response', async () => {
+    setInMemoryGuestToken('guest-one');
+    http
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(reply({ ...hold, seatIds: [selection.seatIds[0]] }));
+    const { ui, job } = start();
+    await expect(ui).rejects.toThrow('offline');
+    setInMemoryAccessToken(customer.accessToken);
+    await expect(job.recover({ retry: true })).rejects.toMatchObject({ code: 'HOLD_NOT_CURRENT' });
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not replay a definitive Guest conflict even when retry is requested', async () => {
+    setInMemoryGuestToken('guest-one');
+    http.mockResolvedValueOnce(fail(409, 'SEAT_TAKEN')).mockResolvedValueOnce(reply(null));
+    const { ui, job } = start();
+    await expect(ui).rejects.toMatchObject({ code: 'SEAT_TAKEN' });
+    setInMemoryAccessToken(customer.accessToken);
+    await expect(job.recover({ retry: true })).resolves.toBeNull();
+    expect(http.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'GET']);
   });
 });
 
