@@ -6,7 +6,7 @@
 
 - **Trâm Anh (Leader):** điều phối tiến độ, kiến trúc tổng thể, bảo mật lõi, tích hợp liên dịch vụ, tổng hợp báo cáo.
 - **Hoàng Nhi (PR Maintainer chính):** review cuối, kiểm tra CI (`lint`, `test`, `openapi:lint`, `build`) xanh, xử lý conflict và merge PR vào `main`.
-- **Trọng Hiếu (PR Co-Reviewer):** kiểm chéo logic nghiệp vụ, test case, quy ước code trước khi Hoàng Nhi duyệt cuối (PR của Trọng Hiếu do Hoàng Nhi hoặc Trâm Anh kiểm chéo).
+- **Reviewer:** là người có phần mã hoặc hợp đồng bị PR ảnh hưởng, không mặc định một người cố định; mỗi PR cần ít nhất một reviewer khác tác giả. Quy tắc này thay cho việc kiểm chéo cố định ghi trong các bảng phân công.
 - **Phân hệ dọc (Vertical Slice):** cả 5 thành viên tự làm cả Backend (migration, Express API, OpenAPI, Supertest) lẫn Frontend (React UI, state, RTL/E2E test) cho phân hệ của mình.
 - **Quy ước nhánh:** `<feat|fix|test|docs|chore>/<prefix>-<ten-task>`.
 - **Quy ước PR mới:** mở PR sớm và chia nhỏ (BE một PR, FE một PR nếu cần). **PR đầu tiên của mỗi người mở chậm nhất 17/12.** Review diễn ra liên tục, không dồn đến cuối.
@@ -191,7 +191,7 @@ PR: `feat/thaonguyen-checkin-qr-ssr`, `feat/thaonguyen-analytics-explain`, `feat
 
 ## 5. Lưu ý quan trọng khi triển khai
 
-1. **Review liên tục:** Hoàng Nhi review PR từ 17/12, không đợi đến cuối. Trọng Hiếu kiểm chéo trước khi Hoàng Nhi duyệt cuối và merge. Việc merge PR tính năng hoàn tất trong 22/12.
+1. **Review liên tục:** Hoàng Nhi review PR từ 17/12, không đợi đến cuối. Người liên quan tới phần bị ảnh hưởng review trước khi Hoàng Nhi duyệt cuối và merge. Việc merge PR tính năng hoàn tất trong 22/12.
 2. **Tích hợp sớm, chốt hợp đồng API đến 16/12:**
    - Trâm Anh phối hợp Thảo Nguyên về Webhook, HMAC và Ed25519.
    - Anh Thư phối hợp Trọng Hiếu về Seat Hold và Booking.

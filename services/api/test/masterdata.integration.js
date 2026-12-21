@@ -571,7 +571,7 @@ test('GET /pricing-rules returns ordered rules publicly with numeric fields and 
   }
 });
 
-test('POST /pricing-rules creates rule (201 + Location + defaults), rejects duplicate (409) and invalid body (422)', async () => {
+test('POST /pricing-rules creates rule (201 + Location + defaults), rejects duplicate (409) and invalid (422)', async () => {
   const res = await authRequest('post', '/api/v1/pricing-rules', adminToken).send({
     format: '2D',
     dayType: 'weekday',
@@ -606,7 +606,7 @@ test('POST /pricing-rules creates rule (201 + Location + defaults), rejects dupl
   }
 });
 
-test('PATCH /pricing-rules/:id updates numeric fields, rejects empty/immutable/invalid body (422) and handles 404', async () => {
+test('PATCH /pricing-rules/:id updates numeric fields, rejects empty/immutable/invalid (422/400) and handles 404', async () => {
   const [rule] = await db('pricing_rules')
     .insert({ format: '2D', day_type: 'weekday', base_price: 75000 })
     .returning('*');
@@ -722,7 +722,7 @@ test('POST /combos creates combo (201 + Location), rejects duplicate slug (409) 
   }
 });
 
-test('PATCH and DELETE /combos/:id handle updates, duplicate slug (409), invalid body (422), 404 and 204', async () => {
+test('PATCH and DELETE /combos/:id handle updates, duplicate slug (409), 422, 404 and 204', async () => {
   const [c1, c2] = await db('combos')
     .insert([
       { name: 'Combo 1', slug: 'combo-1', price: 65000, is_active: true },

@@ -1,22 +1,34 @@
 import '../src/openapi/extendZod.js';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import createKnex from 'knex';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import {
-  createAuthenticateOrGuest,
-  createInMemoryIdempotencyStore,
-  hashOpaqueToken,
-} from '../src/middlewares/bookingAuth.js';
-import {
   createBookingModel,
   markBookingPaymentSessionFailed,
 } from '../src/models/booking.model.js';
+import { createKnexGuestSessionModel } from '../src/models/guestSession.model.js';
+import { createKnexIdempotencyModel } from '../src/models/idempotency.model.js';
+import {
+  createNotificationClient,
+  createNotificationIdempotencyKey,
+} from '../src/services/notification.client.js';
 import { createPaymentIdempotencyKey } from '../src/services/payment.client.js';
-import { signAccessToken } from '../src/services/token.service.js';
+import { hashToken, signAccessToken } from '../src/services/token.service.js';
+
+async function waitForCondition(predicate, timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(predicate(), 'Timed out waiting for background notification condition');
+}
 
 const connection = process.env.BOOKING_TEST_DATABASE_URL || process.env.CORE_TEST_DATABASE_URL;
 
@@ -63,13 +75,17 @@ const requiredMigrations = [
   '202612090010_create_booking_seats.js',
   '202612090011_create_booking_combos.js',
   '202612090012_create_processed_webhook_events.js',
+  '202612100001_alter_money_columns_to_bigint.js',
+  '202612150001_create_guest_sessions.js',
+  '202612150002_create_idempotency_keys.js',
   '202612160001_align_hold_booking_schema_v22.js',
   '202612160002_align_bookings_v22.js',
   '202612160003_add_booking_payment_and_lifecycle_columns.js',
 ];
 
 const bookingModel = createBookingModel(db);
-const guestTokens = new Map();
+const guestSessionModel = createKnexGuestSessionModel(db);
+const idempotencyModel = createKnexIdempotencyModel(db);
 const paymentCalls = [];
 const cancelledEmails = [];
 let paymentCounter = 0;
@@ -97,10 +113,8 @@ const app = createApp({
   bookingModel,
   paymentClient,
   notificationClient,
-  authenticateOrGuest: createAuthenticateOrGuest({
-    resolveGuestSession: async (hash) => guestTokens.get(hash) ?? null,
-  }),
-  idempotencyStore: createInMemoryIdempotencyStore(),
+  guestSessionModel,
+  idempotencyModel,
 });
 
 let customerUser;
@@ -126,11 +140,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  guestTokens.clear();
   paymentCalls.length = 0;
   cancelledEmails.length = 0;
   paymentCounter = 0;
 
+  await db('idempotency_keys').delete();
+  await db('guest_sessions').delete();
   await db('booking_combos').delete();
   await db('booking_seats').delete();
   await db('seat_hold_items').delete();
@@ -275,7 +290,7 @@ test('POST /bookings creates customer booking from hold, calculates E3 pricing, 
   assert.equal(bookedSeats.length, 2);
   assert.equal(bookedSeats.every((s) => s.active === true), true);
 
-  // Replay with same key returns same booking
+  // Replay with same key returns same booking (backed by PostgreSQL idempotency_keys)
   const replay = await request(app)
     .post('/api/v1/bookings')
     .set('Authorization', `Bearer ${customerToken}`)
@@ -286,7 +301,17 @@ test('POST /bookings creates customer booking from hold, calculates E3 pricing, 
       expectedTotalAmount: 310000,
     });
   assert.equal(replay.status, 201);
+  assert.equal(replay.headers.location, `/api/v1/bookings/${res.body.data.bookingId}`);
+  assert.equal(replay.headers['cache-control'], 'no-store');
   assert.equal(replay.body.data.bookingId, res.body.data.bookingId);
+  assert.equal(replay.body.data.paymentUrl, res.body.data.paymentUrl);
+
+  const idemRow = await db('idempotency_keys')
+    .where({ idempotency_key: idemKey.toLowerCase() })
+    .first();
+  assert.ok(idemRow);
+  assert.equal(idemRow.status, 'completed');
+  assert.equal(idemRow.response_status, 201);
 
   // New key on consumed hold -> 404 HOLD_NOT_FOUND
   const reuseConsumed = await request(app)
@@ -304,10 +329,11 @@ test('POST /bookings creates customer booking from hold, calculates E3 pricing, 
 
 test('POST /bookings/lookup returns guest booking with masked PII and no-store', async () => {
   const guestRawToken = 'guest-lookup-secret-token';
-  const guestHash = hashOpaqueToken(guestRawToken);
+  const guestHash = hashToken(guestRawToken);
 
-  guestTokens.set(guestHash, {
-    id: 'gs-lookup-1',
+  await guestSessionModel.createGuestSession({
+    id: randomUUID(),
+    tokenHash: guestHash,
     expiresAt: new Date(Date.now() + 20 * 60 * 1000),
   });
 
@@ -369,9 +395,10 @@ test('POST /bookings/lookup returns guest booking with masked PII and no-store',
 
 test('expirePendingBookings marks expired pending_payment bookings and releases booking_seats.active', async () => {
   const guestRawToken = 'guest-secret-token';
-  const guestHash = hashOpaqueToken(guestRawToken);
-  guestTokens.set(guestHash, {
-    id: 'gs-1',
+  const guestHash = hashToken(guestRawToken);
+  await guestSessionModel.createGuestSession({
+    id: randomUUID(),
+    tokenHash: guestHash,
     expiresAt: new Date(Date.now() + 20 * 60 * 1000),
   });
 
@@ -432,9 +459,10 @@ test('expirePendingBookings marks expired pending_payment bookings and releases 
 
 test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logged-in Customer can lookup Guest booking with masked PII, and cancel sends string seat labels', async () => {
   const guestRawToken = 'guest-full-flow-token';
-  const guestHash = hashOpaqueToken(guestRawToken);
-  guestTokens.set(guestHash, {
-    id: 'gs-flow-1',
+  const guestHash = hashToken(guestRawToken);
+  await guestSessionModel.createGuestSession({
+    id: randomUUID(),
+    tokenHash: guestHash,
     expiresAt: new Date(Date.now() + 20 * 60 * 1000),
   });
 
@@ -496,7 +524,7 @@ test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logg
   assert.equal(customerLookupGuest.status, 200);
   assert.equal(customerLookupGuest.body.data.customer.email, 'gu***@example.com');
 
-  // Confirm then cancel -> releases seats and sends string seat labels ["A1"]
+  // Confirm then cancel -> releases seats and sends string seat labels ["A1"] asynchronously
   await db('bookings').where({ id: bookingId }).update({ status: 'confirmed' });
   const cancelRes = await request(app)
     .post(`/api/v1/bookings/${bookingId}/cancel`)
@@ -504,6 +532,278 @@ test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logg
   assert.equal(cancelRes.status, 200);
   assert.equal(cancelRes.body.data.status, 'cancelled');
   assert.equal((await db('booking_seats').where({ booking_id: bookingId }))[0].active, false);
+  await waitForCondition(() => cancelledEmails.length === 1);
   assert.equal(cancelledEmails.length, 1);
   assert.deepEqual(cancelledEmails[0].data.seats, ['A1']);
+});
+
+test('retries booking_code collision inside PostgreSQL transaction via SAVEPOINT without 25P02', async () => {
+  const [hold1] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold1.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const existingCode = 'DUPCODE001';
+  const freshCode = 'FRESHCODE2';
+  const firstModel = createBookingModel(db, {
+    bookingCodeGenerator: () => existingCode,
+  });
+  const firstBooking = await firstModel.createBookingFromHold({
+    actor: { type: 'customer', userId: customerUser.id },
+    input: { holdId: hold1.id, combos: [], expectedTotalAmount: 80000 },
+    paymentClient: null,
+  });
+  assert.equal(firstBooking.bookingCode, existingCode);
+
+  const [hold2] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold2.id,
+    showtime_id: showtime.id,
+    seat_id: seats[1].id,
+  });
+
+  const codes = [existingCode, freshCode];
+  let idx = 0;
+  const retryModel = createBookingModel(db, {
+    bookingCodeGenerator: () => codes[Math.min(idx++, codes.length - 1)],
+  });
+
+  const secondBooking = await retryModel.createBookingFromHold({
+    actor: { type: 'customer', userId: customerUser.id },
+    input: { holdId: hold2.id, combos: [], expectedTotalAmount: 100000 },
+    paymentClient: null,
+  });
+  assert.equal(secondBooking.bookingCode, freshCode);
+  assert.equal(idx, 2);
+
+  const stored = await db('bookings').where({ id: secondBooking.bookingId }).first();
+  assert.equal(stored.booking_code, freshCode);
+});
+
+test('rolls back PostgreSQL idempotency_keys 201 and releases processing lock when booking transaction fails on commit', async () => {
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  let shouldFailCommit = true;
+  const wrappedDb = new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop === 'transaction') {
+        return (callback) =>
+          target.transaction(async (trx) => {
+            const result = await callback(trx);
+            if (shouldFailCommit) {
+              shouldFailCommit = false;
+              throw new Error('Simulated commit failure');
+            }
+            return result;
+          });
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
+  const commitFailApp = createApp({
+    bookingModel: createBookingModel(wrappedDb),
+    paymentClient,
+    notificationClient,
+    guestSessionModel,
+    idempotencyModel,
+  });
+
+  const idemKey = randomUUID();
+  const body = { holdId: hold.id, combos: [], expectedTotalAmount: 80000 };
+
+  const failedRes = await request(commitFailApp)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', idemKey)
+    .send(body);
+  assert.equal(failedRes.status, 500);
+
+  // Booking chưa hề tồn tại trong DB sau khi rollback.
+  const bookingsAfterFail = await db('bookings').where({ hold_id: hold.id });
+  assert.equal(bookingsAfterFail.length, 0);
+
+  // Retry cùng Idempotency-Key phải chạy lại và tạo booking thật sự, không replay 201 ảo.
+  const retryRes = await request(commitFailApp)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', idemKey)
+    .send(body);
+  assert.equal(retryRes.status, 201);
+
+  const stored = await db('bookings').where({ id: retryRes.body.data.bookingId }).first();
+  assert.ok(stored);
+  assert.equal(stored.hold_id, hold.id);
+});
+
+test('POST /bookings/:id/cancel returns 200 immediately while slow or failing notification runs in background', async () => {
+  const { privateKey } = generateKeyPairSync('ed25519', {
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+
+  // Case 1: Notification Service chậm + trả 503 ở lần đầu rồi 202 ở lần retry.
+  const [hold1] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold1.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes1 = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold1.id, combos: [], expectedTotalAmount: 80000 });
+  assert.equal(createRes1.status, 201);
+  const bookingId1 = createRes1.body.data.bookingId;
+  await db('bookings').where({ id: bookingId1 }).update({ status: 'confirmed' });
+
+  let fetchCalls = 0;
+  let releaseFirstSlowFetch;
+  let firstAttemptFinished = false;
+  const sentHeaders = [];
+  const slowNotificationClient = createNotificationClient({
+    baseUrl: 'http://notification:4002',
+    getPrivateKeyPem: () => privateKey,
+    retryDelaysMs: [0, 0, 0],
+    fetchImpl: (_url, init) => {
+      fetchCalls += 1;
+      sentHeaders.push(init.headers);
+      if (fetchCalls === 1) {
+        return new Promise((resolve) => {
+          releaseFirstSlowFetch = () => {
+            firstAttemptFinished = true;
+            resolve({ ok: false, status: 503 });
+          };
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 202,
+        json: async () => ({ accepted: true, emailLogId: 'pg-queued-mail-1' }),
+      });
+    },
+  });
+
+  const slowNotifyApp = createApp({
+    bookingModel,
+    paymentClient,
+    notificationClient: slowNotificationClient,
+    guestSessionModel,
+    idempotencyModel,
+  });
+
+  const cancelRes1 = await request(slowNotifyApp)
+    .post(`/api/v1/bookings/${bookingId1}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+
+  // Request hủy phải trả 200 ngay cả khi Notification Service chưa trả lời.
+  assert.equal(cancelRes1.status, 200);
+  assert.equal(cancelRes1.body.data.status, 'cancelled');
+  assert.equal(firstAttemptFinished, false);
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId1 }))[0].active, false);
+
+  await waitForCondition(() => typeof releaseFirstSlowFetch === 'function');
+  releaseFirstSlowFetch();
+  await slowNotificationClient.flushPendingNotifications();
+
+  assert.equal(fetchCalls, 2);
+  assert.equal(slowNotificationClient.getPendingCount(), 0);
+  const expectedKey = createNotificationIdempotencyKey(bookingId1, 'booking-cancelled');
+  assert.equal(sentHeaders[0]['Idempotency-Key'], expectedKey);
+  assert.equal(sentHeaders[1]['Idempotency-Key'], expectedKey);
+
+  // Case 2: Notification Service lỗi mạng toàn bộ các lần retry -> hủy vé vẫn trả 200 và nhả ghế.
+  const [hold2] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold2.id,
+    showtime_id: showtime.id,
+    seat_id: seats[1].id,
+  });
+
+  const createRes2 = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold2.id, combos: [], expectedTotalAmount: 100000 });
+  assert.equal(createRes2.status, 201);
+  const bookingId2 = createRes2.body.data.bookingId;
+  await db('bookings').where({ id: bookingId2 }).update({ status: 'confirmed' });
+
+  let failedAttempts = 0;
+  const failingNotificationClient = createNotificationClient({
+    baseUrl: 'http://notification:4002',
+    getPrivateKeyPem: () => privateKey,
+    retryDelaysMs: [0, 0, 0],
+    fetchImpl: async () => {
+      failedAttempts += 1;
+      throw new Error('ECONNREFUSED');
+    },
+  });
+
+  const failingNotifyApp = createApp({
+    bookingModel,
+    paymentClient,
+    notificationClient: failingNotificationClient,
+    guestSessionModel,
+    idempotencyModel,
+  });
+
+  const cancelRes2 = await request(failingNotifyApp)
+    .post(`/api/v1/bookings/${bookingId2}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+
+  assert.equal(cancelRes2.status, 200);
+  assert.equal(cancelRes2.body.data.status, 'cancelled');
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId2 }))[0].active, false);
+
+  await failingNotificationClient.flushPendingNotifications();
+  assert.equal(failedAttempts, 4);
+  assert.equal(failingNotificationClient.getPendingCount(), 0);
 });

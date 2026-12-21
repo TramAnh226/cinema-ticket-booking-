@@ -45,16 +45,31 @@ export function createNotificationClient({
   fetchImpl = fetch,
   retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
   timeoutMs = 5000,
+  maxConcurrency = 5,
 } = {}) {
   const normalizedBaseUrl = baseUrl.replace(/\/$/, '');
+  const pendingQueue = [];
+  const activeTasks = new Set();
+  const concurrency = Math.max(1, Number(maxConcurrency) || 5);
+  let drainScheduled = false;
+
   async function sendTemplate({ template, to, data, idempotencyKey, requestId, maxRetries = 0 }) {
     const attempts = 1 + Math.max(0, maxRetries);
 
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-      const serviceToken = await signNotificationServiceToken({
-        privateKeyPem: getPrivateKeyPem(),
-        scope: 'mail:send',
-      });
+      let serviceToken;
+      try {
+        serviceToken = await signNotificationServiceToken({
+          privateKeyPem: getPrivateKeyPem(),
+          scope: 'mail:send',
+        });
+      } catch (err) {
+        logger.error(
+          { requestId, template, err: err?.message },
+          'Không thể ký Service Token để gửi email thông báo',
+        );
+        return { sent: false };
+      }
 
       if (!serviceToken) {
         logger.warn(
@@ -118,28 +133,99 @@ export function createNotificationClient({
     return { sent: false };
   }
 
+  function scheduleDrain() {
+    if (drainScheduled) {
+      return;
+    }
+    drainScheduled = true;
+    setImmediate(() => {
+      drainScheduled = false;
+      drainQueue();
+    });
+  }
+
+  function drainQueue() {
+    while (activeTasks.size < concurrency && pendingQueue.length > 0) {
+      const item = pendingQueue.shift();
+      const taskPromise = Promise.resolve()
+        .then(() => item.run())
+        .then(
+          (result) => item.resolve(result),
+          (err) => {
+            logger.error(
+              { ...item.meta, err: err?.message },
+              'Gửi email thông báo nền thất bại',
+            );
+            item.resolve({ sent: false });
+          },
+        )
+        .finally(() => {
+          activeTasks.delete(taskPromise);
+          if (pendingQueue.length > 0) {
+            scheduleDrain();
+          }
+        });
+      activeTasks.add(taskPromise);
+    }
+  }
+
+  function enqueueTask(run, meta = {}) {
+    let resolvePromise;
+    const promise = new Promise((resolve) => {
+      resolvePromise = resolve;
+    });
+
+    pendingQueue.push({ run, resolve: resolvePromise, meta });
+    scheduleDrain();
+
+    return {
+      queued: true,
+      promise,
+    };
+  }
+
+  async function sendBookingCancelled({ bookingId, to, data, requestId }) {
+    return sendTemplate({
+      template: 'booking-cancelled',
+      to,
+      data,
+      idempotencyKey: createNotificationIdempotencyKey(bookingId, 'booking-cancelled'),
+      requestId,
+      maxRetries: 3,
+    });
+  }
+
+  async function sendPasswordResetEmail({ to, fullName, resetUrl, requestId }) {
+    return sendTemplate({
+      template: 'reset-password',
+      to,
+      data: { fullName, resetUrl },
+      requestId,
+      maxRetries: 0,
+    });
+  }
+
   return {
     async sendVerificationEmail({ to, fullName, verifyUrl, requestId }) {
       return sendTemplate({
         template: 'verify-email',
         to,
-        data: {
-          fullName,
-          verifyUrl,
-        },
+        data: { fullName, verifyUrl },
         requestId,
         maxRetries: 0,
       });
     },
 
-    async sendPasswordResetEmail({ to, fullName, resetUrl, requestId }) {
-      return sendTemplate({
-        template: 'reset-password',
-        to,
-        data: { fullName, resetUrl },
-        requestId,
-        maxRetries: 0,
-      });
+    sendPasswordResetEmail,
+
+    /**
+     * Đưa tác vụ gửi email đặt lại mật khẩu vào hàng đợi chạy nền để giữ latency phản hồi đồng nhất.
+     */
+    enqueuePasswordResetEmail({ to, fullName, resetUrl, requestId }) {
+      return enqueueTask(
+        () => sendPasswordResetEmail({ to, fullName, resetUrl, requestId }),
+        { requestId, template: 'reset-password' },
+      );
     },
 
     async sendTicketIssued({ bookingId, to, data, requestId }) {
@@ -153,15 +239,33 @@ export function createNotificationClient({
       });
     },
 
-    async sendBookingCancelled({ bookingId, to, data, requestId }) {
-      return sendTemplate({
-        template: 'booking-cancelled',
-        to,
-        data,
-        idempotencyKey: createNotificationIdempotencyKey(bookingId, 'booking-cancelled'),
-        requestId,
-        maxRetries: 3,
-      });
+    sendBookingCancelled,
+
+    /**
+     * Đưa tác vụ gửi email hủy vé vào hàng đợi chạy nền để không chặn HTTP response của cancelBooking.
+     */
+    enqueueBookingCancelled({ bookingId, to, data, requestId }) {
+      return enqueueTask(
+        () => sendBookingCancelled({ bookingId, to, data, requestId }),
+        { requestId, bookingId, template: 'booking-cancelled' },
+      );
+    },
+
+    getPendingCount() {
+      return pendingQueue.length + activeTasks.size;
+    },
+
+    async flushPendingNotifications() {
+      while (pendingQueue.length > 0 || activeTasks.size > 0) {
+        if (pendingQueue.length > 0 && activeTasks.size < concurrency) {
+          drainQueue();
+        }
+        if (activeTasks.size > 0) {
+          await Promise.allSettled([...activeTasks]);
+        } else {
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+      }
     },
   };
 }

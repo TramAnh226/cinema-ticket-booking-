@@ -1,6 +1,44 @@
+import { BOOKING_STATUSES } from '@cinema/shared';
 import { db } from '../db/knex.js';
+import {
+  applyBookingTransition as defaultApplyBookingTransition,
+  markBookingPaymentSessionFailed as defaultMarkBookingPaymentSessionFailed,
+} from './booking.model.js';
 
-export function createKnexWebhookModel(knex = db, { applyBookingTransition } = {}) {
+async function markPendingPaymentSessionExpired(trx, { bookingId, sessionId = null, now }) {
+  if (!bookingId) return null;
+
+  const query = trx('bookings').where({
+    id: bookingId,
+    status: BOOKING_STATUSES.PENDING_PAYMENT,
+  });
+
+  if (sessionId) {
+    query.where((builder) => {
+      builder.where('payment_session_id', sessionId).orWhereNull('payment_session_id');
+    });
+  }
+
+  const [updated] = await query
+    .update({
+      payment_session_status: 'expired',
+      payment_url: null,
+      payment_expires_at: null,
+      updated_at: now,
+    })
+    .returning('*');
+
+  return updated || null;
+}
+
+export function createKnexWebhookModel(
+  knex = db,
+  {
+    applyBookingTransition = defaultApplyBookingTransition,
+    markBookingPaymentSessionFailed = defaultMarkBookingPaymentSessionFailed,
+    markBookingPaymentSessionExpired,
+  } = {},
+) {
   return {
     async withTransaction(fn) {
       return knex.transaction(fn);
@@ -30,6 +68,7 @@ export function createKnexWebhookModel(knex = db, { applyBookingTransition } = {
         totalAmount: Number(row.total_amount),
         currency: row.currency || 'VND',
         paymentSessionId: row.payment_session_id ?? null,
+        paymentSessionStatus: row.payment_session_status ?? null,
         userId: row.user_id ?? null,
         showtimeId: row.showtime_id,
         guestName: row.guest_name ?? null,
@@ -38,26 +77,53 @@ export function createKnexWebhookModel(knex = db, { applyBookingTransition } = {
     },
 
     async transitionBooking(trx, { bookingId, to, actor, sessionId, occurredAt }) {
-      if (typeof applyBookingTransition === 'function') {
-        return applyBookingTransition(trx, { bookingId, to, actor, sessionId, occurredAt });
-      }
+      const now = occurredAt ? new Date(occurredAt) : new Date();
+      const updated = await applyBookingTransition(trx, { bookingId, to, actor, now });
 
-      const [updated] = await trx('bookings')
-        .where({ id: bookingId, status: 'pending_payment' })
-        .update({
-          status: to,
-          updated_at: trx.fn.now(),
-        })
-        .returning('*');
+      if (updated) {
+        const nextSessionStatus =
+          to === BOOKING_STATUSES.CONFIRMED
+            ? 'succeeded'
+            : to === BOOKING_STATUSES.EXPIRED
+              ? 'expired'
+              : null;
 
-      if (updated && (to === 'expired' || to === 'cancelled')) {
-        const hasActiveCol = await trx.schema.hasColumn('booking_seats', 'active');
-        if (hasActiveCol) {
-          await trx('booking_seats').where({ booking_id: bookingId }).update({ active: false });
+        if (nextSessionStatus) {
+          const sessionUpdate = trx('bookings').where({ id: bookingId });
+          if (sessionId) {
+            sessionUpdate.where((builder) => {
+              builder.where('payment_session_id', sessionId).orWhereNull('payment_session_id');
+            });
+          }
+          await sessionUpdate.update({
+            payment_session_status: nextSessionStatus,
+            ...(sessionId && !updated.payment_session_id
+              ? { payment_session_id: sessionId }
+              : {}),
+            updated_at: now,
+          });
         }
       }
 
-      return updated || null;
+      return updated;
+    },
+
+    async markPaymentSessionFailed(trx, { bookingId, sessionId = null, occurredAt } = {}) {
+      const now = occurredAt ? new Date(occurredAt) : new Date();
+      return markBookingPaymentSessionFailed(trx, { bookingId, sessionId, now });
+    },
+
+    async markPaymentSessionExpired(trx, { bookingId, sessionId = null, occurredAt } = {}) {
+      const now = occurredAt ? new Date(occurredAt) : new Date();
+      if (typeof markBookingPaymentSessionExpired === 'function') {
+        return markBookingPaymentSessionExpired(trx, { bookingId, sessionId, now });
+      }
+
+      return markPendingPaymentSessionExpired(trx, {
+        bookingId,
+        sessionId,
+        now,
+      });
     },
 
     async getTicketNotificationData(trx, bookingId) {

@@ -90,32 +90,9 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
     },
   });
 
-  const loadUsers = useCallback(async () => {
-    if (activeUser?.role !== ROLES.ADMIN) return;
-    setLoading(true);
-    setErrorMsg('');
-    try {
-      const res = await listUsersFn({
-        page,
-        pageSize: 10,
-        q: queryText,
-        role: roleFilter,
-        isActive: statusFilter,
-      });
-      setUsers(res?.data || []);
-      setPagination(res?.pagination || { page: 1, pageSize: 10, total: 0, totalPages: 1 });
-    } catch (err) {
-      setErrorMsg(err.message || 'Không thể tải danh sách người dùng');
-    } finally {
-      setLoading(false);
-    }
-  }, [activeUser?.role, listUsersFn, page, queryText, roleFilter, statusFilter]);
-
-  useEffect(() => {
-    if (activeUser?.role !== ROLES.ADMIN) return undefined;
-    let active = true;
-    const timer = Promise.resolve().then(async () => {
-      if (!active) return;
+  const loadUsers = useCallback(
+    async (isCancelled = () => false) => {
+      if (activeUser?.role !== ROLES.ADMIN) return;
       setLoading(true);
       setErrorMsg('');
       try {
@@ -126,21 +103,27 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
           role: roleFilter,
           isActive: statusFilter,
         });
-        if (!active) return;
+        if (isCancelled()) return;
         setUsers(res?.data || []);
         setPagination(res?.pagination || { page: 1, pageSize: 10, total: 0, totalPages: 1 });
       } catch (err) {
-        if (!active) return;
+        if (isCancelled()) return;
         setErrorMsg(err.message || 'Không thể tải danh sách người dùng');
       } finally {
-        if (active) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       }
-    });
-    void timer;
+    },
+    [activeUser?.role, listUsersFn, page, queryText, roleFilter, statusFilter],
+  );
+
+  useEffect(() => {
+    if (activeUser?.role !== ROLES.ADMIN) return undefined;
+    let cancelled = false;
+    Promise.resolve().then(() => loadUsers(() => cancelled));
     return () => {
-      active = false;
+      cancelled = true;
     };
-  }, [activeUser?.role, listUsersFn, page, queryText, roleFilter, statusFilter]);
+  }, [activeUser?.role, loadUsers]);
 
   useEffect(() => {
     if (activeUser?.role === ROLES.ADMIN) {
@@ -513,7 +496,14 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
 
             <div className="grid gap-1">
               <Label htmlFor={createPhoneId}>Số điện thoại</Label>
-              <Input id={createPhoneId} type="tel" {...createForm.register('phone')} />
+              <Input
+                id={createPhoneId}
+                type="tel"
+                {...createForm.register('phone', {
+                  setValueAs: (value) =>
+                    typeof value === 'string' && value.trim() === '' ? null : value,
+                })}
+              />
               {createForm.formState.errors.phone && (
                 <p className="text-xs text-destructive">
                   {createForm.formState.errors.phone.message}

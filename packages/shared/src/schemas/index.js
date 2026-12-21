@@ -2,13 +2,13 @@ import { z } from 'zod';
 import { MAX_PAGE_SIZE, ROLES } from '../constants.js';
 
 export * from './catalog.js';
+export * from './seat-hold.js';
 export * from './showtime.js';
 export * from './seat.js';
 export * from './masterdata.js';
 export * from './seats.js';
 export * from './booking.js';
 export * from './pricing-combos.js';
-
 
 export const vietnamPhoneSchema = z
   .string()
@@ -68,7 +68,10 @@ export const changePasswordSchema = z
 
 export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
-  phone: vietnamPhoneSchema,
+  phone: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    vietnamPhoneSchema.nullable().optional(),
+  ),
 });
 
 const assignableRoleSchema = z.enum([ROLES.CUSTOMER, ROLES.STAFF, ROLES.MANAGER, ROLES.ADMIN]);

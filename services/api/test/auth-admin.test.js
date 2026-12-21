@@ -2,9 +2,10 @@ import '../src/openapi/extendZod.js';
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@cinema/shared';
 import { createApp } from '../src/app.js';
+import { logger } from '../src/config/logger.js';
 import { toSafeUserDto } from '../src/models/auth.model.js';
 import { signAccessToken } from '../src/services/token.service.js';
 
@@ -55,7 +56,7 @@ function createInMemoryStore() {
       const u = users.get(userId);
       if (!u) return null;
       u.full_name = fullName;
-      u.phone = phone;
+      if (phone !== undefined) u.phone = phone;
       return u;
     },
     async createPasswordResetToken({ id, userId, tokenHash, expiresAt }) {
@@ -71,8 +72,14 @@ function createInMemoryStore() {
       const tok = resetTokens.get(tokenId);
       if (!tok || tok.used_at || tok.expires_at.getTime() <= Date.now()) return false;
       tok.used_at = new Date();
+      for (const rt of resetTokens.values()) {
+        if (rt.user_id === userId && !rt.used_at) rt.used_at = new Date();
+      }
       const u = users.get(userId);
-      if (u) u.password_hash = passwordHash;
+      if (u) {
+        u.password_hash = passwordHash;
+        u.token_version = (u.token_version ?? 0) + 1;
+      }
       for (const rt of refreshTokens.values()) {
         if (rt.user_id === userId && !rt.revoked_at) rt.revoked_at = new Date();
       }
@@ -82,6 +89,10 @@ function createInMemoryStore() {
       const u = users.get(userId);
       if (!u) return false;
       u.password_hash = passwordHash;
+      u.token_version = (u.token_version ?? 0) + 1;
+      for (const rt of resetTokens.values()) {
+        if (rt.user_id === userId && !rt.used_at) rt.used_at = new Date();
+      }
       for (const rt of refreshTokens.values()) {
         if (rt.user_id === userId && !rt.revoked_at) rt.revoked_at = new Date();
       }
@@ -194,11 +205,12 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       notificationClient,
     });
 
-    // Login first to create a refresh token family
+    // Login first to create a refresh token family + access token
     const loginRes = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'an@example.com', password: 'OldPass1' });
     expect(loginRes.status).toBe(200);
+    const initialAccessToken = loginRes.body.accessToken;
     const cookie1 = loginRes.headers['set-cookie'][0].split(';')[0];
 
     // Forgot password for unknown email -> still 200 (no enumeration)
@@ -213,7 +225,8 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       .post('/api/v1/auth/forgot-password')
       .send({ email: 'an@example.com' });
     expect(forgotRes.status).toBe(200);
-    expect(sentResetEmails).toHaveLength(1);
+    expect(forgotRes.body).toEqual(unknownForgot.body);
+    await vi.waitFor(() => expect(sentResetEmails).toHaveLength(1));
 
     const resetToken = new URL(sentResetEmails[0].resetUrl).searchParams.get('token');
     expect(resetToken).toBeTruthy();
@@ -231,11 +244,16 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
     expect(reuseReset.status).toBe(400);
     expect(reuseReset.body.error.code).toBe('INVALID_RESET_TOKEN');
 
-    // Old refresh cookie is now revoked
+    // Old refresh cookie AND old access token are now revoked after reset-password
     const refreshAfterReset = await request(app)
       .post('/api/v1/auth/refresh')
       .set('Cookie', cookie1);
     expect(refreshAfterReset.status).toBe(401);
+
+    const staleAccessAfterReset = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${initialAccessToken}`);
+    expect(staleAccessAfterReset.status).toBe(401);
 
     // Login with new password
     const login2 = await request(app)
@@ -245,13 +263,19 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
     const accessToken = login2.body.accessToken;
     const cookie2 = login2.headers['set-cookie'][0].split(';')[0];
 
-    // Update profile
+    // Update profile (including clearing phone / empty phone)
     const patchMe = await request(app)
       .patch('/api/v1/auth/me')
       .set('Authorization', `Bearer ${accessToken}`)
-      .send({ fullName: 'Nguyễn An Đã Đổi', phone: '0912345678' });
+      .send({ fullName: 'Nguyễn An Đã Đổi', phone: '' });
     expect(patchMe.status).toBe(200);
     expect(patchMe.body.user.fullName).toBe('Nguyễn An Đã Đổi');
+    expect(patchMe.body.user.phone).toBeNull();
+
+    // Request a password-reset token BEFORE changing password
+    await request(app).post('/api/v1/auth/forgot-password').send({ email: 'an@example.com' });
+    await vi.waitFor(() => expect(sentResetEmails).toHaveLength(2));
+    const preChangeResetToken = new URL(sentResetEmails[1].resetUrl).searchParams.get('token');
 
     // Change password with wrong current -> 401
     const wrongChange = await request(app)
@@ -260,7 +284,7 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       .send({ currentPassword: 'WrongPass1', newPassword: 'NewPass3' });
     expect(wrongChange.status).toBe(401);
 
-    // Valid change password -> 200 & revokes refresh family
+    // Valid change password -> 200 & revokes refresh family, old access token, AND unused reset tokens
     const validChange = await request(app)
       .post('/api/v1/auth/change-password')
       .set('Authorization', `Bearer ${accessToken}`)
@@ -271,6 +295,17 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       .post('/api/v1/auth/refresh')
       .set('Cookie', cookie2);
     expect(refreshAfterChange.status).toBe(401);
+
+    const staleAccessAfterChange = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(staleAccessAfterChange.status).toBe(401);
+
+    const resetWithStaleToken = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: preChangeResetToken, newPassword: 'NewPass4' });
+    expect(resetWithStaleToken.status).toBe(400);
+    expect(resetWithStaleToken.body.error.code).toBe('INVALID_RESET_TOKEN');
   });
 
   it('enforces admin-only user management, pagination, self-protection, and cinema assignments', async () => {
@@ -292,7 +327,18 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       adminUsersModel: store.adminUsersModel,
     });
 
-    const customerToken = await signAccessToken({ userId: crypto.randomUUID(), role: ROLES.CUSTOMER });
+    const customerId = crypto.randomUUID();
+    store.users.set(customerId, {
+      id: customerId,
+      full_name: 'Khách Hàng',
+      email: 'customer@cinema.vn',
+      phone: '0900000002',
+      password_hash: 'hash',
+      role: ROLES.CUSTOMER,
+      is_active: true,
+      email_verified_at: new Date(),
+    });
+    const customerToken = await signAccessToken({ userId: customerId, role: ROLES.CUSTOMER });
     const adminToken = await signAccessToken({ userId: adminId, role: ROLES.ADMIN });
 
     // Customer forbidden -> 403
@@ -350,12 +396,174 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
     expect(selfLock.status).toBe(409);
     expect(selfLock.body.error.code).toBe('SELF_ADMIN_MODIFICATION_FORBIDDEN');
 
-    // Lock staff -> 200
+    // Lock staff -> 200 and existing un-expired access token is immediately rejected (401)
+    const staffToken = await signAccessToken({
+      userId: createRes.body.data.id,
+      role: ROLES.STAFF,
+      cinemaIds: [cinema1, cinema2],
+    });
+    const beforeLockMe = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(beforeLockMe.status).toBe(200);
+
     const lockStaff = await request(app)
       .patch(`/api/v1/admin/users/${createRes.body.data.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ isActive: false });
     expect(lockStaff.status).toBe(200);
     expect(lockStaff.body.data.isActive).toBe(false);
+
+    const afterLockMe = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(afterLockMe.status).toBe(401);
+
+    // Demoting an admin -> existing un-expired admin token immediately loses admin access (403)
+    const secondAdminId = crypto.randomUUID();
+    store.users.set(secondAdminId, {
+      id: secondAdminId,
+      full_name: 'Admin Phụ',
+      email: 'admin2@cinema.vn',
+      phone: '0900000009',
+      password_hash: 'hash',
+      role: ROLES.ADMIN,
+      is_active: true,
+      email_verified_at: new Date(),
+    });
+    const secondAdminToken = await signAccessToken({ userId: secondAdminId, role: ROLES.ADMIN });
+    const demoteRes = await request(app)
+      .patch(`/api/v1/admin/users/${secondAdminId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ role: ROLES.CUSTOMER });
+    expect(demoteRes.status).toBe(200);
+
+    const staleAdminCall = await request(app)
+      .get('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${secondAdminToken}`);
+    expect(staleAdminCall.status).toBe(403);
+  });
+
+  it('forgot-password returns identical 200 immediately without waiting for DB lookup, token write, or email send, and retries transient token write errors', async () => {
+    const store = createInMemoryStore();
+    const userId = crypto.randomUUID();
+    store.users.set(userId, {
+      id: userId,
+      full_name: 'Trần Bình',
+      email: 'binh@example.com',
+      phone: '0901234567',
+      password_hash: 'hash',
+      role: ROLES.CUSTOMER,
+      is_active: true,
+      email_verified_at: new Date(),
+    });
+
+    let releaseLookup;
+    let releaseTokenWrite;
+    let tokenWriteAttempts = 0;
+    const tokenPayloads = [];
+    const sentResetEmails = [];
+
+    const wrappedAuthModel = {
+      ...store.authModel,
+      async findUserByEmail(email) {
+        if (email === 'binh@example.com') {
+          await new Promise((resolve) => {
+            releaseLookup = resolve;
+          });
+        }
+        return store.authModel.findUserByEmail(email);
+      },
+      async createPasswordResetToken(payload) {
+        tokenWriteAttempts += 1;
+        tokenPayloads.push(payload);
+        if (tokenWriteAttempts === 1) {
+          await new Promise((resolve) => {
+            releaseTokenWrite = resolve;
+          });
+          throw new Error('Transient DB blip');
+        }
+        return store.authModel.createPasswordResetToken(payload);
+      },
+    };
+
+    const enqueuedResetEmails = [];
+    const app = createApp({
+      authModel: wrappedAuthModel,
+      adminUsersModel: store.adminUsersModel,
+      notificationClient: {
+        enqueuePasswordResetEmail(payload) {
+          enqueuedResetEmails.push(payload);
+          return {
+            queued: true,
+            promise: Promise.resolve({ sent: true }),
+          };
+        },
+        async sendPasswordResetEmail(payload) {
+          sentResetEmails.push(payload);
+          return { sent: true };
+        },
+      },
+    });
+
+    const existingRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'binh@example.com' });
+    const missingRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'nobody@example.com' });
+
+    // Both responses settle immediately with identical status, headers, and body while lookup/write are still pending
+    expect(existingRes.status).toBe(200);
+    expect(missingRes.status).toBe(200);
+    expect(existingRes.body).toEqual(missingRes.body);
+    expect(existingRes.headers['cache-control']).toBe('no-store');
+    expect(missingRes.headers['cache-control']).toBe('no-store');
+    expect(enqueuedResetEmails).toHaveLength(0);
+    expect(sentResetEmails).toHaveLength(0);
+
+    await vi.waitFor(() => expect(typeof releaseLookup).toBe('function'));
+    releaseLookup();
+    await vi.waitFor(() => expect(typeof releaseTokenWrite).toBe('function'));
+    releaseTokenWrite();
+
+    await vi.waitFor(() => {
+      expect(tokenWriteAttempts).toBe(2);
+      expect(enqueuedResetEmails).toHaveLength(1);
+    });
+    expect(sentResetEmails).toHaveLength(0);
+    expect(tokenPayloads[0].id).not.toBe(tokenPayloads[1].id);
+    expect(tokenPayloads[0].tokenHash).not.toBe(tokenPayloads[1].tokenHash);
+
+    // If token persistence fails on all retries, error is logged and email is NOT sent
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      const failingApp = createApp({
+        authModel: {
+          ...store.authModel,
+          async createPasswordResetToken() {
+            throw new Error('DB down');
+          },
+        },
+        adminUsersModel: store.adminUsersModel,
+        notificationClient: {
+          async sendPasswordResetEmail(payload) {
+            sentResetEmails.push(payload);
+            return { sent: true };
+          },
+        },
+      });
+
+      const res = await request(failingApp)
+        .post('/api/v1/auth/forgot-password')
+        .send({ email: 'binh@example.com' });
+      expect(res.status).toBe(200);
+
+      await vi.waitFor(() => expect(errorSpy).toHaveBeenCalled());
+      expect(enqueuedResetEmails).toHaveLength(1);
+      expect(sentResetEmails).toHaveLength(0);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

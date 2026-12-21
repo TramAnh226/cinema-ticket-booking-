@@ -1,12 +1,22 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@cinema/shared';
 import AdminUsersPage from '../pages/AdminUsersPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
 import ProfilePage from '../pages/ProfilePage';
 import ResetPasswordPage from '../pages/ResetPasswordPage';
+
+function ResetPasswordHarness({ onSubmitReset }) {
+  const location = useLocation();
+  return (
+    <>
+      <span data-testid="reset-search">{location.search}</span>
+      <ResetPasswordPage onSubmitReset={onSubmitReset} />
+    </>
+  );
+}
 
 describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
   it('submits ForgotPasswordPage and ResetPasswordPage cleanly', async () => {
@@ -31,10 +41,12 @@ describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
     render(
       <MemoryRouter initialEntries={['/reset-password?token=token1234567890abcdef']}>
         <Routes>
-          <Route path="/reset-password" element={<ResetPasswordPage onSubmitReset={resetFn} />} />
+          <Route path="/reset-password" element={<ResetPasswordHarness onSubmitReset={resetFn} />} />
         </Routes>
       </MemoryRouter>,
     );
+
+    await waitFor(() => expect(screen.getByTestId('reset-search')).toHaveTextContent(''));
 
     await user.type(screen.getByLabelText('Mật khẩu mới'), 'NewPass123');
     await user.type(screen.getByLabelText('Xác nhận mật khẩu mới'), 'NewPass123');
@@ -104,6 +116,41 @@ describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
     );
   });
 
+  it('ProfilePage allows saving name when account has no phone number', async () => {
+    const user = userEvent.setup();
+    const updateFn = vi.fn().mockResolvedValue({ user: { id: 'u2' } });
+
+    render(
+      <MemoryRouter>
+        <ProfilePage
+          initialUser={{
+            id: 'u2',
+            fullName: 'Trần Nhân Viên',
+            email: 'staff@example.com',
+            phone: null,
+            role: ROLES.STAFF,
+            emailVerifiedAt: null,
+            cinemaIds: [],
+          }}
+          onUpdateProfile={updateFn}
+          onChangePassword={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const nameInput = screen.getByLabelText('Họ và tên');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Trần Nhân Viên Mới');
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await waitFor(() =>
+      expect(updateFn).toHaveBeenCalledWith({
+        fullName: 'Trần Nhân Viên Mới',
+        phone: null,
+      }),
+    );
+  });
+
   it('AdminUsersPage lists users, prevents non-admin access, and assigns cinemas to Staff', async () => {
     const user = userEvent.setup();
 
@@ -161,6 +208,23 @@ describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
       expect(apiOverride.assignAdminUserCinemas).toHaveBeenCalledWith('u-staff', [
         '11111111-1111-4111-8111-111111111111',
       ]),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Tạo người dùng' }));
+    await user.type(screen.getByLabelText('Họ và tên'), 'Lê Quản Lý');
+    await user.type(screen.getByLabelText('Email'), 'manager@cinema.vn');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'Manager123');
+    await user.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    await waitFor(() =>
+      expect(apiOverride.createAdminUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fullName: 'Lê Quản Lý',
+          email: 'manager@cinema.vn',
+          phone: null,
+          role: ROLES.STAFF,
+        }),
+      ),
     );
   });
 });

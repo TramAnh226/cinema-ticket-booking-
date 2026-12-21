@@ -158,13 +158,17 @@ export function createKnexAuthModel(knex = db) {
     },
 
     async updateProfile(userId, { fullName, phone }) {
+      const updates = {
+        full_name: fullName,
+        updated_at: knex.fn.now(),
+      };
+      if (phone !== undefined) {
+        updates.phone = phone;
+      }
+
       const [updated] = await knex('users')
         .where({ id: userId })
-        .update({
-          full_name: fullName,
-          phone,
-          updated_at: knex.fn.now(),
-        })
+        .update(updates)
         .returning('*');
       return updated || null;
     },
@@ -207,6 +211,7 @@ export function createKnexAuthModel(knex = db) {
           .where({ id: userId })
           .update({
             password_hash: passwordHash,
+            token_version: trx.raw('token_version + 1'),
             updated_at: trx.fn.now(),
           });
 
@@ -225,6 +230,7 @@ export function createKnexAuthModel(knex = db) {
           .where({ id: userId })
           .update({
             password_hash: passwordHash,
+            token_version: trx.raw('token_version + 1'),
             updated_at: trx.fn.now(),
           })
           .returning('*');
@@ -232,6 +238,11 @@ export function createKnexAuthModel(knex = db) {
         if (!updated) {
           return false;
         }
+
+        await trx('password_reset_tokens')
+          .where({ user_id: userId })
+          .whereNull('used_at')
+          .update({ used_at: trx.fn.now() });
 
         await trx('refresh_tokens')
           .where({ user_id: userId })

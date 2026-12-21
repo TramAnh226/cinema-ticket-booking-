@@ -6,12 +6,15 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_password_change_me}
+      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:-core_dev_pass}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_pass}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_dev_pass}
       TZ: Asia/Ho_Chi_Minh
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+      - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 5s
@@ -47,7 +50,7 @@ services:
       GLOBAL_RATE_LIMIT_MAX: ${GLOBAL_RATE_LIMIT_MAX:-120}
       GLOBAL_RATE_LIMIT_WINDOW_MS: ${GLOBAL_RATE_LIMIT_WINDOW_MS:-60000}
       TRUST_PROXY: ${TRUST_PROXY:-false}
-      CORE_DATABASE_URL: postgresql://core_user:core_dev_pass@postgres:5432/cinema_core
+      CORE_DATABASE_URL: postgresql://core_user:${CORE_DB_PASSWORD:-core_dev_pass}@postgres:5432/cinema_core
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev_jwt_access_secret_must_be_at_least_32_bytes_long_12345}
@@ -82,6 +85,25 @@ services:
       timeout: 5s
       retries: 5
 
+  payment-migrate:
+    build:
+      context: .
+      dockerfile: services/payment/Dockerfile
+    restart: "no"
+    command: ["./node_modules/.bin/knex", "migrate:latest", "--knexfile", "services/payment/src/db/knexfile.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &payment-environment
+      NODE_ENV: ${NODE_ENV:-development}
+      TZ: Asia/Ho_Chi_Minh
+      PAYMENT_PORT: 4001
+      PAYMENT_DATABASE_URL: postgresql://payment_user:${PAYMENT_DB_PASSWORD:-payment_dev_pass}@postgres:5432/cinema_payment
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
+      PAYMENT_API_KEY: ${PAYMENT_API_KEY:-dev_payment_api_key_at_least_32_chars_long_abcdef}
+      CORE_API_INTERNAL_URL: http://api:4000
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev_webhook_hmac_secret_at_least_32_chars_long_xyz}
+
   payment:
     build:
       context: .
@@ -89,17 +111,11 @@ services:
     container_name: cinema-payment
     restart: unless-stopped
     depends_on:
+      payment-migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
-    environment:
-      NODE_ENV: ${NODE_ENV:-development}
-      TZ: Asia/Ho_Chi_Minh
-      PAYMENT_PORT: 4001
-      PAYMENT_DATABASE_URL: postgresql://payment_user:payment_dev_pass@postgres:5432/cinema_payment
-      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
-      PAYMENT_API_KEY: ${PAYMENT_API_KEY:-dev_payment_api_key_at_least_32_chars_long_abcdef}
-      CORE_API_INTERNAL_URL: http://api:4000
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev_webhook_hmac_secret_at_least_32_chars_long_xyz}
+    environment: *payment-environment
     ports:
       - "${PAYMENT_PORT:-4001}:4001"
     healthcheck:
@@ -108,6 +124,26 @@ services:
       timeout: 5s
       retries: 5
 
+  notification-migrate:
+    build:
+      context: .
+      dockerfile: services/notification/Dockerfile
+    restart: "no"
+    command: ["./node_modules/.bin/knex", "migrate:latest", "--knexfile", "services/notification/src/db/knexfile.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &notification-environment
+      NODE_ENV: ${NODE_ENV:-development}
+      TZ: Asia/Ho_Chi_Minh
+      NOTIFICATION_PORT: 4002
+      NOTIFICATION_DATABASE_URL: postgresql://notification_user:${NOTIFICATION_DB_PASSWORD:-notification_dev_pass}@postgres:5432/cinema_notification
+      SERVICE_TOKEN_PUBLIC_KEY_PEM: ${SERVICE_TOKEN_PUBLIC_KEY_PEM:-}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_SECURE: "false"
+      SMTP_FROM: "${SMTP_FROM:-Cinema Booking <no-reply@cinema.local>}"
+
   notification:
     build:
       context: .
@@ -115,20 +151,13 @@ services:
     container_name: cinema-notification
     restart: unless-stopped
     depends_on:
+      notification-migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       mailpit:
         condition: service_healthy
-    environment:
-      NODE_ENV: ${NODE_ENV:-development}
-      TZ: Asia/Ho_Chi_Minh
-      NOTIFICATION_PORT: 4002
-      NOTIFICATION_DATABASE_URL: postgresql://notification_user:notification_dev_pass@postgres:5432/cinema_notification
-      SERVICE_TOKEN_PUBLIC_KEY_PEM: ${SERVICE_TOKEN_PUBLIC_KEY_PEM:-}
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      SMTP_SECURE: "false"
-      SMTP_FROM: ${SMTP_FROM:-"Cinema Booking <no-reply@cinema.local>"}
+    environment: *notification-environment
     ports:
       - "${NOTIFICATION_PORT:-4002}:4002"
     healthcheck:

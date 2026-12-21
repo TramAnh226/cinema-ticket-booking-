@@ -104,7 +104,27 @@ export function createWebhookController({
             throw new AppError(422, 'CURRENCY_MISMATCH', 'Loại tiền tệ không khớp đơn đặt vé');
           }
 
-          if (booking.paymentSessionId && booking.paymentSessionId !== payload.sessionId) {
+          if (
+            booking.status === BOOKING_STATUSES.PENDING_PAYMENT &&
+            booking.paymentSessionId &&
+            booking.paymentSessionId !== payload.sessionId
+          ) {
+            if (payload.type === 'payment.succeeded') {
+              logger.warn(
+                {
+                  code: 'LATE_PAYMENT',
+                  reason: 'STALE_PAYMENT_SESSION',
+                  requestId: req.id,
+                  eventId: payload.eventId,
+                  bookingId: booking.id,
+                  sessionId: payload.sessionId,
+                  expectedSessionId: booking.paymentSessionId,
+                  amount: payload.amount,
+                  bookingStatus: booking.status,
+                },
+                'LATE_PAYMENT: nhận payment.succeeded từ phiên thanh toán cũ khi đơn đang chờ phiên mới',
+              );
+            }
             throw new AppError(422, 'SESSION_MISMATCH', 'sessionId không khớp đơn đặt vé', {
               formErrors: [],
               fieldErrors: { sessionId: ['Phiên thanh toán không khớp đơn đặt vé'] },
@@ -128,6 +148,7 @@ export function createWebhookController({
                   eventId: payload.eventId,
                   bookingId: booking.id,
                   sessionId: payload.sessionId,
+                  expectedSessionId: booking.paymentSessionId,
                   amount: payload.amount,
                   bookingStatus: booking.status,
                 },
@@ -140,6 +161,22 @@ export function createWebhookController({
               booking.status === BOOKING_STATUSES.CONFIRMED ||
               booking.status === BOOKING_STATUSES.CHECKED_IN
             ) {
+              if (booking.paymentSessionId && booking.paymentSessionId !== payload.sessionId) {
+                logger.warn(
+                  {
+                    code: 'LATE_PAYMENT',
+                    reason: 'ALREADY_CONFIRMED_OTHER_SESSION',
+                    requestId: req.id,
+                    eventId: payload.eventId,
+                    bookingId: booking.id,
+                    sessionId: payload.sessionId,
+                    expectedSessionId: booking.paymentSessionId,
+                    amount: payload.amount,
+                    bookingStatus: booking.status,
+                  },
+                  'LATE_PAYMENT: nhận payment.succeeded từ phiên khác cho đơn đã xác nhận',
+                );
+              }
               return { duplicate: false, notifyTicket: false, ticketData: null };
             }
 
@@ -158,15 +195,26 @@ export function createWebhookController({
           }
 
           if (payload.type === 'payment.failed') {
+            if (
+              booking.status === BOOKING_STATUSES.PENDING_PAYMENT &&
+              typeof webhookModel.markPaymentSessionFailed === 'function'
+            ) {
+              await webhookModel.markPaymentSessionFailed(trx, {
+                bookingId: booking.id,
+                sessionId: payload.sessionId,
+                occurredAt: payload.occurredAt,
+              });
+            }
             return { duplicate: false, notifyTicket: false, ticketData: null };
           }
 
           if (payload.type === 'payment.expired') {
-            if (booking.status === BOOKING_STATUSES.PENDING_PAYMENT) {
-              await webhookModel.transitionBooking(trx, {
+            if (
+              booking.status === BOOKING_STATUSES.PENDING_PAYMENT &&
+              typeof webhookModel.markPaymentSessionExpired === 'function'
+            ) {
+              await webhookModel.markPaymentSessionExpired(trx, {
                 bookingId: booking.id,
-                to: BOOKING_STATUSES.EXPIRED,
-                actor: 'webhook',
                 sessionId: payload.sessionId,
                 occurredAt: payload.occurredAt,
               });

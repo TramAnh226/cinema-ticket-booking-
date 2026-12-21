@@ -1,5 +1,6 @@
 
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, MapPin } from 'lucide-react';
 import { formatTimeVN } from '@cinema/shared';
@@ -187,9 +188,12 @@ export function MovieShowtimes({ movie }) {
 
             <div className="mt-4 flex flex-wrap gap-3">
               {cinema.sessions.map((session) => (
-                <div
+                <Link
                   key={session.id}
-                  className="min-w-28 rounded-lg border border-border p-3 text-center"
+                  to={`/showtimes/${session.id}/seats`}
+                  state={{ movieSlug: movie.slug }}
+                  aria-label={`Chọn ghế lúc ${formatTimeVN(session.startsAt)}, ${session.format}, ${session.screenName}, ${cinema.name}`}
+                  className="min-w-28 rounded-lg border border-border p-3 text-center hover:border-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <p className="text-lg font-bold text-brand">
                     {formatTimeVN(session.startsAt)}
@@ -197,7 +201,7 @@ export function MovieShowtimes({ movie }) {
                   <p className="mt-1 text-xs text-muted-foreground">
                     {session.format} · {session.screenName}
                   </p>
-                </div>
+                </Link>
               ))}
             </div>
           </article>

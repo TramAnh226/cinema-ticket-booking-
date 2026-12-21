@@ -12,13 +12,19 @@ async function writeCatalog(action) {
         'Dữ liệu đang được tham chiếu, không thể thực hiện thao tác',
       );
     if (error.code === 'INVALID_GENRES')
-      throw new AppError(400, 'INVALID_GENRES', 'Có thể loại không tồn tại');
+      throw new AppError(422, 'INVALID_GENRES', 'Có thể loại không tồn tại', {
+        formErrors: [],
+        fieldErrors: { genreIds: ['Có thể loại không tồn tại'] },
+      });
     if (error.code === 'INVALID_MOVIE_STATE')
-      throw new AppError(400, 'INVALID_MOVIE_STATE', 'Phim đang chiếu cần phân loại tuổi');
+      throw new AppError(422, 'INVALID_MOVIE_STATE', 'Phim đang chiếu cần phân loại tuổi', {
+        formErrors: [],
+        fieldErrors: { ageRating: ['Phim đang chiếu cần phân loại tuổi'] },
+      });
     if (error.code === 'INVALID_POSTER_URL')
       throw new AppError(422, 'INVALID_POSTER_URL', 'Poster phải thuộc host ảnh được cho phép');
     if (['23514', '22001', '22003', '22007', '22008', '22021'].includes(error.code)) {
-      throw new AppError(400, 'INVALID_CATALOG_DATA', 'Dữ liệu danh mục không hợp lệ');
+      throw new AppError(422, 'INVALID_CATALOG_DATA', 'Dữ liệu danh mục không hợp lệ');
     }
     throw error;
   }

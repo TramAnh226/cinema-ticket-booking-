@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { ROLES } from '@cinema/shared';
 import { env } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { createKnexAuthModel, toSafeUserDto } from '../../models/auth.model.js';
 import { defaultNotificationClient } from '../../services/notification.client.js';
@@ -46,10 +47,62 @@ function buildResetUrl(rawToken) {
   return `${clientBase}/reset-password?token=${encodeURIComponent(rawToken)}`;
 }
 
+async function issuePasswordResetTokenWithRetry(authModel, userId, maxAttempts = 2) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const rawToken = generateHexToken(32);
+    const tokenHash = hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
+    try {
+      await authModel.createPasswordResetToken({
+        id: crypto.randomUUID(),
+        userId,
+        tokenHash,
+        expiresAt,
+      });
+      return rawToken;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
+}
+
 export function createAuthController({
   authModel = createKnexAuthModel(),
   notificationClient = defaultNotificationClient,
 } = {}) {
+  async function processForgotPasswordAsync({ email, requestId }) {
+    try {
+      const user = await authModel.findUserByEmail(email);
+      if (!user || !user.is_active) {
+        return;
+      }
+
+      const rawToken = await issuePasswordResetTokenWithRetry(authModel, user.id);
+      const resetPayload = {
+        to: user.email,
+        fullName: user.full_name,
+        resetUrl: buildResetUrl(rawToken),
+        requestId,
+      };
+
+      if (typeof notificationClient?.enqueuePasswordResetEmail === 'function') {
+        const queued = notificationClient.enqueuePasswordResetEmail(resetPayload);
+        await Promise.resolve(queued?.promise);
+      } else if (typeof notificationClient?.sendPasswordResetEmail === 'function') {
+        await notificationClient.sendPasswordResetEmail(resetPayload);
+      }
+    } catch (err) {
+      logger.error(
+        {
+          requestId,
+          err: err?.message,
+        },
+        'Lỗi xử lý yêu cầu đặt lại mật khẩu bất đồng bộ',
+      );
+    }
+  }
   return {
     async register(req, res, next) {
       try {
@@ -177,6 +230,7 @@ export function createAuthController({
           userId: user.id,
           role: user.role,
           cinemaIds,
+          tokenVersion: Number(user.token_version ?? 0),
         });
 
         const rawRefreshToken = generateOpaqueToken(48);
@@ -272,6 +326,7 @@ export function createAuthController({
           userId: user.id,
           role: user.role,
           cinemaIds,
+          tokenVersion: Number(user.token_version ?? 0),
         });
 
         res.cookie(REFRESH_COOKIE_NAME, newRawRefreshToken, getRefreshCookieOptions());
@@ -331,33 +386,19 @@ export function createAuthController({
     async forgotPassword(req, res, next) {
       try {
         const { email } = req.validatedBody;
-        const user = await authModel.findUserByEmail(email);
+        const requestId = req.id;
 
-        if (user && user.is_active) {
-          const rawToken = generateHexToken(32);
-          const tokenHash = hashToken(rawToken);
-          const expiresAt = new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
-
-          await authModel.createPasswordResetToken({
-            id: crypto.randomUUID(),
-            userId: user.id,
-            tokenHash,
-            expiresAt,
-          });
-
-          if (typeof notificationClient?.sendPasswordResetEmail === 'function') {
-            await notificationClient.sendPasswordResetEmail({
-              to: user.email,
-              fullName: user.full_name,
-              resetUrl: buildResetUrl(rawToken),
-              requestId: req.id,
-            });
-          }
-        }
-
-        return res.status(200).json({
+        res.status(200).json({
           message: 'Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi.',
         });
+
+        // Đẩy toàn bộ DB lookup, tạo token và enqueue email sang lượt event loop kế tiếp
+        // để phản hồi cho email tồn tại và không tồn tại có latency đồng nhất.
+        setImmediate(() => {
+          void processForgotPasswordAsync({ email, requestId });
+        });
+
+        return undefined;
       } catch (err) {
         return next(err);
       }

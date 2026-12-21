@@ -17,6 +17,43 @@ import { logger } from '../config/logger.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { createPaymentIdempotencyKey } from '../services/payment.client.js';
 
+function dispatchBookingCancelledNotification(notificationClient, payload) {
+  if (!notificationClient) {
+    return;
+  }
+
+  if (typeof notificationClient.enqueueBookingCancelled === 'function') {
+    try {
+      const queued = notificationClient.enqueueBookingCancelled(payload);
+      Promise.resolve(queued?.promise).catch((err) => {
+        logger.error(
+          { requestId: payload.requestId, bookingId: payload.bookingId, err: err?.message },
+          'Gửi email thông báo hủy vé thất bại sau khi đã commit hủy đơn',
+        );
+      });
+    } catch (err) {
+      logger.error(
+        { requestId: payload.requestId, bookingId: payload.bookingId, err: err?.message },
+        'Không thể đưa email thông báo hủy vé vào hàng đợi sau khi đã commit hủy đơn',
+      );
+    }
+    return;
+  }
+
+  if (typeof notificationClient.sendBookingCancelled === 'function') {
+    setImmediate(() => {
+      Promise.resolve()
+        .then(() => notificationClient.sendBookingCancelled(payload))
+        .catch((err) => {
+          logger.error(
+            { requestId: payload.requestId, bookingId: payload.bookingId, err: err?.message },
+            'Gửi email thông báo hủy vé thất bại sau khi đã commit hủy đơn',
+          );
+        });
+    });
+  }
+}
+
 export function generateBookingCode() {
   let code = '';
   for (let i = 0; i < BOOKING_CODE_LENGTH; i += 1) {
@@ -211,6 +248,7 @@ export function createBookingModel(
     paymentTtlSeconds = BOOKING_PAYMENT_TTL_SECONDS,
     expiryBufferSeconds = BOOKING_EXPIRY_BUFFER_SECONDS,
     cancelMinMinutes = BOOKING_CANCEL_MIN_MINUTES,
+    bookingCodeGenerator = generateBookingCode,
   } = {},
 ) {
   function evaluateCancelEligibility(booking, showtimeStartsAt, now = new Date()) {
@@ -760,25 +798,33 @@ export function createBookingModel(
 
         let createdBooking = null;
         for (let attempt = 0; attempt < 5; attempt += 1) {
-          const bookingCode = generateBookingCode();
+          const bookingCode = bookingCodeGenerator();
           try {
-            const [inserted] = await trx('bookings')
-              .insert({
-                booking_code: bookingCode,
-                user_id: actor.type === 'customer' ? actor.userId : null,
-                showtime_id: showtime.id,
-                hold_id: hold.id,
-                guest_name: actor.type === 'guest' ? input.guest.fullName : null,
-                guest_email: actor.type === 'guest' ? input.guest.email : null,
-                guest_phone: actor.type === 'guest' ? input.guest.phone : null,
-                status: BOOKING_STATUSES.PENDING_PAYMENT,
-                seat_subtotal: seatSubtotal,
-                combo_subtotal: comboSubtotal,
-                total_amount: totalAmount,
-                payment_attempt_count: 1,
-                expires_at: paymentDeadline,
-              })
-              .returning('*');
+            const insertBooking = (targetTrx) =>
+              targetTrx('bookings')
+                .insert({
+                  booking_code: bookingCode,
+                  user_id: actor.type === 'customer' ? actor.userId : null,
+                  showtime_id: showtime.id,
+                  hold_id: hold.id,
+                  guest_name: actor.type === 'guest' ? input.guest.fullName : null,
+                  guest_email: actor.type === 'guest' ? input.guest.email : null,
+                  guest_phone: actor.type === 'guest' ? input.guest.phone : null,
+                  status: BOOKING_STATUSES.PENDING_PAYMENT,
+                  seat_subtotal: seatSubtotal,
+                  combo_subtotal: comboSubtotal,
+                  total_amount: totalAmount,
+                  payment_attempt_count: 1,
+                  expires_at: paymentDeadline,
+                })
+                .returning('*');
+
+            // Bọc trong SAVEPOINT (nested transaction) để lỗi 23505 trùng booking_code
+            // không làm hủy cả transaction PostgreSQL (lỗi 25P02 ở lần thử kế tiếp).
+            const [inserted] =
+              typeof trx.transaction === 'function'
+                ? await trx.transaction(insertBooking)
+                : await insertBooking(trx);
             createdBooking = inserted;
             break;
           } catch (err) {
@@ -846,13 +892,23 @@ export function createBookingModel(
           paymentExpiresAt: null,
         };
 
-        await idempotency?.record(trx, {
-          status: 201,
-          body: { data: initialData },
-        });
+        const initialHeaders = {
+          Location: `/api/v1/bookings/${createdBooking.id}`,
+          'Cache-Control': 'no-store',
+        };
+
+        // Ghi kết quả 201 ban đầu vào bảng idempotency_keys trong cùng transaction tạo đơn.
+        if (idempotency?.record) {
+          await idempotency.record(trx, {
+            status: 201,
+            body: { data: initialData },
+            headers: initialHeaders,
+          });
+        }
 
         return {
           initialData,
+          initialHeaders,
           bookingExpiresAt: paymentDeadline,
         };
       });
@@ -890,11 +946,6 @@ export function createBookingModel(
         paymentUrl: session.paymentUrl,
         paymentExpiresAt: paymentExpiresAtIso,
       };
-
-      await idempotency?.updateAfterCommit?.({
-        status: 201,
-        body: { data: finalData },
-      });
 
       return finalData;
     },
@@ -1231,27 +1282,20 @@ export function createBookingModel(
       });
 
 
-      if (txResult.emailRecipient && notificationClient?.sendBookingCancelled) {
-        try {
-          await notificationClient.sendBookingCancelled({
-            bookingId: txResult.detail.bookingId,
-            to: txResult.emailRecipient.to,
-            data: {
-              fullName: txResult.emailRecipient.fullName,
-              bookingCode: txResult.detail.bookingCode,
-              movieTitle: txResult.detail.showtime.movieTitle,
-              startsAt: txResult.detail.showtime.startsAt,
-              seats: txResult.detail.seats.map((seat) => `${seat.rowLabel}${seat.colNumber}`),
-              cancelledAt: txResult.detail.cancelledAt,
-            },
-            requestId,
-          });
-        } catch (err) {
-          logger.error(
-            { requestId, bookingId: txResult.detail.bookingId, err: err?.message },
-            'Gửi email thông báo hủy vé thất bại sau khi đã commit hủy đơn',
-          );
-        }
+      if (txResult.emailRecipient) {
+        dispatchBookingCancelledNotification(notificationClient, {
+          bookingId: txResult.detail.bookingId,
+          to: txResult.emailRecipient.to,
+          data: {
+            fullName: txResult.emailRecipient.fullName,
+            bookingCode: txResult.detail.bookingCode,
+            movieTitle: txResult.detail.showtime.movieTitle,
+            startsAt: txResult.detail.showtime.startsAt,
+            seats: txResult.detail.seats.map((seat) => `${seat.rowLabel}${seat.colNumber}`),
+            cancelledAt: txResult.detail.cancelledAt,
+          },
+          requestId,
+        });
       }
 
       return txResult.detail;

@@ -1,5 +1,12 @@
 import { Router } from 'express';
+import { env } from '../../config/env.js';
 import * as systemController from '../../controllers/system.controller.js';
+import {
+  createAuthenticate,
+  createOwnerAuthMiddlewares,
+} from '../../middlewares/auth.js';
+import { createOptionalCustomerActor } from '../../middlewares/bookingAuth.js';
+import { createKnexAuthModel } from '../../models/auth.model.js';
 import { createAdminUsersRouter } from './adminUsers.routes.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createCatalogRouter } from './catalog.routes.js';
@@ -12,24 +19,38 @@ import { createWebhookRouter } from './webhook.routes.js';
 
 export function createV1Router(options = {}) {
   const router = Router();
+  const authModel =
+    options.authModel ??
+    options.authRepo ??
+    (env.NODE_ENV !== 'test' ? createKnexAuthModel() : null);
+  const authenticate = options.authenticate ?? createAuthenticate({ authModel });
+  const ownerAuth = createOwnerAuthMiddlewares({
+    guestSessionModel: options.guestSessionModel,
+    authModel,
+  });
+  const authenticateOrGuest = options.authenticateOrGuest ?? ownerAuth.authenticateOrGuest;
+  const optionalCustomerActor =
+    options.optionalCustomerActor ?? createOptionalCustomerActor({ authModel });
 
   router.get('/ping', systemController.ping);
-  router.use(createCatalogRouter(options.catalogModel));
-  router.use(createShowtimeRouter(options.showtimeModel));
+  router.use(createCatalogRouter(options.catalogModel, { authenticate }));
+  router.use(createShowtimeRouter(options.showtimeModel, { authenticate }));
   router.use(
     createSeatRouter(options.seatModel, {
       seatPollingRateLimitMax: options.seatPollingRateLimitMax,
     }),
   );
-  router.use(createMasterDataRouter(options.masterDataModel));
+  router.use(createMasterDataRouter(options.masterDataModel, { authenticate }));
   router.use(
     createBookingRouter({
       bookingModel: options.bookingModel,
       paymentClient: options.paymentClient,
       notificationClient: options.notificationClient,
-      authenticateOrGuest: options.authenticateOrGuest,
-      optionalCustomerActor: options.optionalCustomerActor,
-      idempotencyStore: options.idempotencyStore,
+      guestSessionModel: options.guestSessionModel,
+      authenticate,
+      authenticateOrGuest,
+      optionalCustomerActor,
+      idempotencyModel: options.idempotencyModel,
       lookupRateLimitMax: options.lookupRateLimitMax,
     }),
   );
@@ -39,12 +60,14 @@ export function createV1Router(options = {}) {
       authModel: options.authModel ?? options.authRepo,
       notificationClient: options.notificationClient,
       authRateLimitMax: options.authRateLimitMax,
+      authenticate,
     }),
   );
   router.use(
     '/admin/users',
     createAdminUsersRouter({
       adminUsersModel: options.adminUsersModel,
+      authenticate,
     }),
   );
   router.use(

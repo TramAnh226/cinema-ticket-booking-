@@ -127,7 +127,7 @@ export function createKnexAdminUsersModel(knex = db) {
 
     async updateUser(id, { fullName, phone, role, isActive }) {
       return knex.transaction(async (trx) => {
-        const existing = await trx('users').where({ id }).first();
+        const existing = await trx('users').where({ id }).forUpdate().first();
         if (!existing) return null;
 
         const updates = { updated_at: trx.fn.now() };
@@ -136,10 +136,14 @@ export function createKnexAdminUsersModel(knex = db) {
         if (role !== undefined) updates.role = role;
         if (isActive !== undefined) updates.is_active = isActive;
 
-        const [updated] = await trx('users').where({ id }).update(updates).returning('*');
-
         const roleChanged = role !== undefined && role !== existing.role;
         const deactivated = isActive === false && existing.is_active !== false;
+
+        if (roleChanged || deactivated) {
+          updates.token_version = trx.raw('token_version + 1');
+        }
+
+        const [updated] = await trx('users').where({ id }).update(updates).returning('*');
 
         if (roleChanged || deactivated) {
           await trx('refresh_tokens')
@@ -159,7 +163,7 @@ export function createKnexAdminUsersModel(knex = db) {
 
     async assignCinemas(id, cinemaIds) {
       return knex.transaction(async (trx) => {
-        const user = await trx('users').where({ id }).first();
+        const user = await trx('users').where({ id }).forUpdate().first();
         if (!user) return { status: 'not_found' };
 
         if (user.role !== ROLES.STAFF && user.role !== ROLES.MANAGER) {

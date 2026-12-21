@@ -5,7 +5,8 @@
     "version": "1.0.0",
     "description": "Đặc tả RESTful API sinh tự động từ Zod schema.",
     "license": {
-      "name": "MIT"
+      "name": "MIT",
+      "identifier": "MIT"
     }
   },
   "servers": [
@@ -281,7 +282,13 @@
             "type": "string"
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "on_sale",
+              "started",
+              "completed"
+            ]
           },
           "movieId": {
             "type": "string",
@@ -303,7 +310,10 @@
             "type": "number"
           },
           "ageRating": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "cinemaId": {
             "type": "string",
@@ -446,6 +456,71 @@
           "format",
           "status",
           "pricing"
+        ]
+      },
+      "ShowtimeOpsItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "movieId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "movieTitle": {
+            "type": "string"
+          },
+          "cinemaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cinemaName": {
+            "type": "string"
+          },
+          "screenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "screenName": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "2D",
+              "3D",
+              "IMAX"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "on_sale",
+              "started",
+              "completed"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "movieId",
+          "cinemaId",
+          "screenId",
+          "format",
+          "startsAt",
+          "endsAt",
+          "status"
         ]
       },
       "SeatStatus": {
@@ -1378,13 +1453,15 @@
             "maxLength": 100
           },
           "phone": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^(0|\\+84)[0-9]{9,10}$"
           }
         },
         "required": [
-          "fullName",
-          "phone"
+          "fullName"
         ]
       },
       "AdminCreateUserRequest": {
@@ -1683,6 +1760,21 @@
         "required": [
           "message"
         ]
+      },
+      "PingResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "version"
+        ]
       }
     },
     "parameters": {}
@@ -1834,7 +1926,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -1977,7 +2069,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -2345,7 +2437,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -2688,7 +2780,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -2985,6 +3077,370 @@
             }
           }
         }
+      },
+      "post": {
+        "operationId": "createShowtime",
+        "summary": "Tạo suất chiếu mới ở trạng thái scheduled — Admin/Manager",
+        "tags": [
+          "Showtime"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "movieId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "screenId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "2D",
+                      "3D",
+                      "IMAX"
+                    ]
+                  },
+                  "startsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "endsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "movieId",
+                  "screenId",
+                  "format",
+                  "startsAt",
+                  "endsAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tạo suất chiếu thành công",
+            "headers": {
+              "Location": {
+                "description": "Đường dẫn suất chiếu vừa tạo",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ShowtimeOpsItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON không đúng cú pháp hoặc thời lượng suất chiếu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ Admin hoặc Manager được tạo suất chiếu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy phim, phòng chiếu hoặc ngoài phạm vi quản lý",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Khung giờ bị trùng với suất chiếu khác cùng phòng hoặc phim đã ngừng chiếu (MOVIE_ENDED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/showtimes/{id}": {
@@ -3062,6 +3518,1028 @@
           },
           "404": {
             "description": "Không tìm thấy suất chiếu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateShowtime",
+        "summary": "Cập nhật suất chiếu ở trạng thái scheduled — Admin/Manager",
+        "tags": [
+          "Showtime"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "movieId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "screenId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "2D",
+                      "3D",
+                      "IMAX"
+                    ]
+                  },
+                  "startsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "endsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cập nhật suất chiếu thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ShowtimeOpsItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số, JSON hoặc thời lượng suất chiếu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ Admin hoặc Manager được cập nhật suất chiếu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy suất chiếu hoặc ngoài phạm vi quản lý",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Suất chiếu không còn scheduled, trùng khung giờ hoặc đổi sang phim đã ngừng chiếu (MOVIE_ENDED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/showtimes": {
+      "get": {
+        "operationId": "listAdminShowtimes",
+        "summary": "Danh sách suất chiếu cho Admin và Manager (đủ 4 trạng thái)",
+        "tags": [
+          "Showtime"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "cinemaId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "screenId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "movieId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "date",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "scheduled",
+                "on_sale",
+                "started",
+                "completed"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2D",
+                "3D",
+                "IMAX"
+              ]
+            },
+            "required": false,
+            "name": "format",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lấy danh sách suất chiếu vận hành thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ShowtimeOpsItem"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số truy vấn không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ Admin hoặc Manager được truy cập",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cụm rạp ngoài phạm vi quản lý",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi hệ thống; không trả chi tiết SQL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/showtimes/{id}/status": {
+      "patch": {
+        "operationId": "updateShowtimeStatus",
+        "summary": "Chuyển trạng thái suất chiếu theo chuỗi scheduled -> on_sale -> started -> completed",
+        "tags": [
+          "Showtime"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "scheduled",
+                      "on_sale",
+                      "started",
+                      "completed"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cập nhật trạng thái suất chiếu thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ShowtimeOpsItem"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số hoặc JSON không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực hoặc token không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ Admin hoặc Manager được chuyển trạng thái suất chiếu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy suất chiếu hoặc ngoài phạm vi quản lý",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Chuyển trạng thái không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dữ liệu đầu vào sai schema",
             "content": {
               "application/json": {
                 "schema": {
@@ -3399,7 +4877,7 @@
             }
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -3560,7 +5038,7 @@
             }
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "Tham số đường dẫn, JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -3612,7 +5090,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "Tham số đường dẫn, JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -3788,7 +5266,7 @@
             }
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_CINEMA, INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -3926,7 +5404,7 @@
             }
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "Tham số đường dẫn, JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -3978,7 +5456,7 @@
             "description": "Thành công"
           },
           "400": {
-            "description": "Tham số hoặc dữ liệu không hợp lệ"
+            "description": "Tham số đường dẫn, JSON sai cú pháp hoặc dữ liệu không hợp lệ (INVALID_MASTER_DATA)"
           },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
@@ -4310,6 +5788,9 @@
           },
           "404": {
             "description": "Không tìm thấy ghế"
+          },
+          "409": {
+            "description": "Ghế đang được tham chiếu, không thể xóa (RESOURCE_IN_USE)"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5390,6 +6871,9 @@
               }
             }
           },
+          "400": {
+            "description": "JSON không đúng cú pháp"
+          },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
           },
@@ -5400,7 +6884,7 @@
             "description": "Quy tắc giá cho định dạng và loại ngày này đã tồn tại"
           },
           "422": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5486,6 +6970,9 @@
               }
             }
           },
+          "400": {
+            "description": "Tham số hoặc JSON không hợp lệ"
+          },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
           },
@@ -5496,7 +6983,7 @@
             "description": "Không tìm thấy quy tắc giá"
           },
           "422": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5718,6 +7205,9 @@
               }
             }
           },
+          "400": {
+            "description": "JSON không đúng cú pháp"
+          },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
           },
@@ -5728,7 +7218,7 @@
             "description": "Slug đã tồn tại"
           },
           "422": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5878,6 +7368,9 @@
               }
             }
           },
+          "400": {
+            "description": "Tham số hoặc JSON không hợp lệ"
+          },
           "401": {
             "description": "Chưa xác thực hoặc token không hợp lệ"
           },
@@ -5891,7 +7384,7 @@
             "description": "Slug đã tồn tại"
           },
           "422": {
-            "description": "Dữ liệu không hợp lệ"
+            "description": "Dữ liệu đầu vào sai schema"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -5939,6 +7432,9 @@
           "404": {
             "description": "Không tìm thấy combo"
           },
+          "409": {
+            "description": "Combo đang được tham chiếu, không thể xóa (RESOURCE_IN_USE)"
+          },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
           },
@@ -5969,6 +7465,31 @@
           },
           "400": {
             "description": "Tham số truy vấn không hợp lệ"
+          }
+        }
+      }
+    },
+    "/api/v1/ping": {
+      "get": {
+        "operationId": "pingV1",
+        "tags": [
+          "System"
+        ],
+        "summary": "Kiểm tra kết nối nhanh tới API v1",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "API v1 phản hồi thành công",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PingResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu"
           }
         }
       }
@@ -6544,6 +8065,9 @@
           },
           "403": {
             "description": "Chỉ Admin được truy cập"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn yêu cầu"
           }
         }
       },
@@ -6594,6 +8118,9 @@
               }
             }
           },
+          "400": {
+            "description": "JSON không đúng cú pháp"
+          },
           "401": {
             "description": "Chưa xác thực"
           },
@@ -6603,8 +8130,14 @@
           "409": {
             "description": "Email đã tồn tại"
           },
+          "413": {
+            "description": "Payload vượt giới hạn 100 KB"
+          },
           "422": {
             "description": "Dữ liệu hoặc cụm rạp không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn yêu cầu"
           }
         }
       }
@@ -6662,6 +8195,9 @@
           },
           "404": {
             "description": "Không tìm thấy người dùng"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn yêu cầu"
           }
         }
       },
@@ -6716,7 +8252,7 @@
             }
           },
           "400": {
-            "description": "ID không hợp lệ"
+            "description": "JSON hoặc ID không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực"
@@ -6730,8 +8266,14 @@
           "409": {
             "description": "Không thể tự khóa hoặc tự hạ quyền Admin hiện tại"
           },
+          "413": {
+            "description": "Payload vượt giới hạn 100 KB"
+          },
           "422": {
             "description": "Dữ liệu đầu vào không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn yêu cầu"
           }
         }
       }
@@ -6788,7 +8330,7 @@
             }
           },
           "400": {
-            "description": "ID không hợp lệ"
+            "description": "JSON hoặc ID không hợp lệ"
           },
           "401": {
             "description": "Chưa xác thực"
@@ -6799,8 +8341,14 @@
           "404": {
             "description": "Không tìm thấy người dùng"
           },
+          "413": {
+            "description": "Payload vượt giới hạn 100 KB"
+          },
           "422": {
             "description": "Vai trò không hợp lệ hoặc cụm rạp không tồn tại"
+          },
+          "429": {
+            "description": "Vượt quá giới hạn yêu cầu"
           }
         }
       }
@@ -6868,6 +8416,9 @@
           },
           "404": {
             "description": "Không tìm thấy đơn đặt vé"
+          },
+          "413": {
+            "description": "Payload vượt giới hạn 100 KB"
           },
           "422": {
             "description": "Sai schema, lệch eventId, lệch số tiền/tiền tệ hoặc lệch sessionId"
