@@ -1,11 +1,10 @@
 import { useEffect } from 'react';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useRoutes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from '@/components/admin/RequireAdmin';
 import AdminLayout from '@/layouts/AdminLayout';
-import AdminDashboardPage from '@/pages/AdminDashboardPage';
 import { router } from '@/router';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 
@@ -37,6 +36,12 @@ function renderWithAuth(ui, { user = null, initialEntries = ['/admin'] } = {}) {
       </AuthProvider>
     </MemoryRouter>,
   );
+}
+
+const adminRoute = router.routes.find((r) => r.path === '/').children.find((r) => r.path === 'admin');
+
+function AdminRoutes() {
+  return useRoutes([adminRoute]);
 }
 
 describe('RequireAdmin and AdminLayout', () => {
@@ -100,101 +105,57 @@ describe('RequireAdmin and AdminLayout', () => {
     expect(await screen.findByText('Nội dung quản trị')).toBeInTheDocument();
   });
 
-  it('renders AdminLayout navigation with links to Cinemas and Screens and Outlet', () => {
-    render(
-      <MemoryRouter initialEntries={['/admin/cinemas']}>
-        <Routes>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route path="cinemas" element={<div>Trang cụm rạp</div>} />
-            <Route path="screens" element={<div>Trang phòng chiếu</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
+  it('links admins to cinema and catalog pages and keeps Movies active on edit', () => {
+    renderWithAuth(
+      <Routes>
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route path="movies/:id/edit" element={<div>Sửa phim</div>} />
+        </Route>
+      </Routes>,
+      { user: { id: 'u-admin', role: ROLES.ADMIN }, initialEntries: ['/admin/movies/123/edit'] },
     );
 
-    const nav = screen.getByRole('navigation', { name: 'Điều hướng quản trị' });
-    expect(nav).toBeInTheDocument();
-
-    const cinemasLink = screen.getByRole('link', { name: 'Cụm rạp' });
-    const screensLink = screen.getByRole('link', { name: 'Phòng chiếu' });
-    expect(cinemasLink).toHaveAttribute('href', '/admin/cinemas');
-    expect(screensLink).toHaveAttribute('href', '/admin/screens');
-    expect(screen.getByText('Trang cụm rạp')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Điều hướng quản trị' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Cụm rạp' })).toHaveAttribute('href', '/admin/cinemas');
+    expect(screen.getByRole('link', { name: 'Phòng chiếu' })).toHaveAttribute('href', '/admin/screens');
+    expect(screen.getByRole('link', { name: 'Thể loại' })).toHaveAttribute('href', '/admin/genres');
+    expect(screen.getByRole('link', { name: 'Combo' })).toHaveAttribute('href', '/admin/combos');
+    expect(screen.getByRole('link', { name: 'Bảng giá' })).toHaveAttribute('href', '/admin/pricing');
+    const movies = screen.getByRole('link', { name: 'Phim' });
+    expect(movies).toHaveAttribute('href', '/admin/movies');
+    expect(movies).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('Sửa phim')).toBeInTheDocument();
   });
 
   it.each([ROLES.MANAGER, ROLES.STAFF])(
-    'allows %s on /admin dashboard via allowedRoles but blocks /admin/cinemas and /admin/screens',
+    'allows %s on the dashboard but blocks direct access to admin-only pages',
     async (role) => {
       const user = { id: `u-${role}`, email: `${role}@cinevn.local`, role };
-      const adminRoutes = (
-        <Routes>
-          <Route
-            path="/admin"
-            element={
-              <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER, ROLES.STAFF]}>
-                <AdminLayout />
-              </RequireAdmin>
-            }
-          >
-            <Route index element={<AdminDashboardPage />} />
-            <Route
-              path="cinemas"
-              element={
-                <RequireAdmin>
-                  <div>Trang cụm rạp</div>
-                </RequireAdmin>
-              }
-            />
-            <Route
-              path="screens"
-              element={
-                <RequireAdmin>
-                  <div>Trang phòng chiếu</div>
-                </RequireAdmin>
-              }
-            />
-          </Route>
-        </Routes>
-      );
-
-      const { unmount } = renderWithAuth(adminRoutes, { user, initialEntries: ['/admin'] });
+      const { unmount } = renderWithAuth(<AdminRoutes />, { user });
       expect(await screen.findByText('Bảng điều khiển Vận hành & Quản trị')).toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Phim' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Thể loại' })).not.toBeInTheDocument();
       unmount();
 
-      for (const blockedPath of ['/admin/cinemas', '/admin/screens']) {
-        const view = renderWithAuth(adminRoutes, { user, initialEntries: [blockedPath] });
-        const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent('Bạn không có quyền truy cập khu vực quản trị');
-        expect(screen.queryByText('Trang cụm rạp')).not.toBeInTheDocument();
-        expect(screen.queryByText('Trang phòng chiếu')).not.toBeInTheDocument();
+      for (const path of ['cinemas', 'screens', 'genres', 'movies', 'movies/new', 'movies/123/edit']) {
+        const view = renderWithAuth(<AdminRoutes />, { user, initialEntries: ['/admin/' + path] });
+        expect(await screen.findByRole('alert')).toHaveTextContent('Bạn không có quyền truy cập');
         view.unmount();
       }
     },
   );
 
   it('blocks customer on /admin even when allowedRoles includes manager and staff', async () => {
-    renderWithAuth(
-      <Routes>
-        <Route
-          path="/admin"
-          element={
-            <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER, ROLES.STAFF]}>
-              <AdminDashboardPage />
-            </RequireAdmin>
-          }
-        />
-      </Routes>,
-      { user: { id: 'u-cust', email: 'customer@cinevn.local', role: ROLES.CUSTOMER } },
-    );
+    renderWithAuth(<AdminRoutes />, {
+      user: { id: 'u-cust', email: 'customer@cinevn.local', role: ROLES.CUSTOMER },
+    });
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Bạn không có quyền truy cập khu vực quản trị');
   });
 
   it('configures /admin index route in router.jsx to render dashboard instead of redirecting to cinemas', () => {
-    const rootRoute = router.routes.find((r) => r.path === '/');
-    const adminRoute = rootRoute?.children?.find((r) => r.path === 'admin');
     const indexRoute = adminRoute?.children?.find((r) => r.index);
 
     expect(adminRoute).toBeDefined();
