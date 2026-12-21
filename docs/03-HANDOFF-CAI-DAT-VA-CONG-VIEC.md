@@ -92,7 +92,7 @@ npm run build
 > **Quy tắc vàng:**
 > * **KHÔNG push trực tiếp lên `main`**. Mọi thay đổi đều phải đi qua nhánh riêng + Pull Request.
 > * **Trâm Anh (Leader)** điều phối tiến độ, kiến trúc và giải đáp kỹ thuật chung.
-> * **Reviewer:** Reviewer là người có phần mã hoặc hợp đồng bị PR ảnh hưởng, không mặc định một người cố định; mỗi PR cần ít nhất một reviewer khác tác giả.
+> * **Reviewer:** là người có phần mã hoặc hợp đồng bị PR ảnh hưởng, không mặc định một người cố định; mỗi PR cần ít nhất một reviewer khác tác giả.
 > * **Hoàng Nhi (PR Maintainer chính)** review cuối cùng, kiểm tra GitHub Actions CI xanh và bấm **Squash and merge** (hoặc Merge) vào `main`.
 
 ### Quy định tên nhánh cố định của 5 thành viên:
