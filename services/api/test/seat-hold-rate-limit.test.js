@@ -24,6 +24,33 @@ function setup() {
   return { app, put, transferHold };
 }
 
+describe('Seat Hold read and release rate limits', () => {
+  it.each(['GET', 'DELETE'])(
+    'limits %s by IP across customers and returns Retry-After',
+    async (method) => {
+      const getActiveHold = vi.fn().mockResolvedValue({ status: 200, body: { data: null } });
+      const releaseHold = vi.fn().mockResolvedValue(undefined);
+      const app = createApp({
+        seatHoldService: { getActiveHold, releaseHold },
+        seatPollingRateLimitMax: 1,
+        seatHoldReleaseRateLimitMax: 1,
+      });
+      const send = (token) => {
+        const req =
+          method === 'GET'
+            ? request(app).get(path + '/active')
+            : request(app).delete(path + '/' + randomUUID());
+        return req.auth(token, { type: 'bearer' });
+      };
+      await send(await customerToken()).expect(method === 'GET' ? 200 : 204);
+      const denied = await send(await customerToken()).expect(429);
+      expect(denied.body.error.code).toBe('RATE_LIMITED');
+      expect(Number(denied.headers['retry-after'])).toBeGreaterThan(0);
+      expect(method === 'GET' ? getActiveHold : releaseHold).toHaveBeenCalledOnce();
+    },
+  );
+});
+
 describe('PUT /seat-holds/:id/owner rate limit', () => {
   it('counts authenticated transfers per customer across holds and guest sessions', async () => {
     const { put, transferHold } = setup();

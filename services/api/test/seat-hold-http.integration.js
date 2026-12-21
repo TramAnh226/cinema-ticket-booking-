@@ -4,6 +4,7 @@ import { MAX_SEATS_PER_BOOKING, ROLES } from '@cinema/shared';
 import request from 'supertest';
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createApp } from '../src/app.js';
+import { createKnexAuthModel } from '../src/models/auth.model.js';
 import { createKnexGuestSessionModel } from '../src/models/guestSession.model.js';
 import { createKnexIdempotencyModel } from '../src/models/idempotency.model.js';
 import { createSeatHoldService } from '../src/services/seat-hold.service.js';
@@ -13,17 +14,32 @@ import { seedSeatHoldDatabase, useSeatHoldDatabase } from './seat-hold.fixture.j
 const db = useSeatHoldDatabase();
 const duplicateId = 'a1254d8e-4433-45f8-aaa8-d52a91ff1001';
 const path = '/api/v1/seat-holds';
-let api, customer, staff, seats, payload;
+const authModel = createKnexAuthModel(db);
+let api, customer, staff, seats, payload, secondShowtimeId;
+
+async function bearer(userId, role, tokenVersion = 0) {
+  return { Authorization: 'Bearer ' + (await signAccessToken({ userId, role, tokenVersion })) };
+}
+
+async function createUser(role) {
+  const [user] = await db('users')
+    .insert({
+      full_name: 'Test',
+      email: randomUUID() + '@example.com',
+      password_hash: 'test',
+      role,
+    })
+    .returning('id');
+  return { id: user.id, headers: await bearer(user.id, role) };
+}
 
 beforeAll(async () => {
   const fixture = await seedSeatHoldDatabase(db);
   seats = fixture.seats;
   payload = { showtimeId: fixture.first, seatIds: [seats[2], seats[0], seats[1]] };
-  const auth = async (role) => ({
-    Authorization: `Bearer ${await signAccessToken({ userId: fixture.customer.userId, role })}`,
-  });
-  customer = await auth(ROLES.CUSTOMER);
-  staff = await auth(ROLES.STAFF);
+  secondShowtimeId = fixture.second;
+  customer = await bearer(fixture.customer.userId, ROLES.CUSTOMER);
+  staff = (await createUser(ROLES.STAFF)).headers;
 });
 
 beforeEach(async () => {
@@ -32,6 +48,7 @@ beforeEach(async () => {
   // Isolate route limiters while keeping authentication and idempotency on the same test schema.
   api = request(
     createApp({
+      authModel,
       seatHoldService: createSeatHoldService(db),
       guestSessionModel: createKnexGuestSessionModel(db),
       idempotencyModel: createKnexIdempotencyModel(db),
@@ -58,6 +75,69 @@ const active = (owner) => api.get(`${path}/active`).set(owner);
 const transfer = (holdId, headers) => api.put(`${path}/${holdId}/owner`).set(headers);
 const record = (key) => db('idempotency_keys').where({ idempotency_key: key }).first();
 
+describe('Seat Hold authorization', () => {
+  test.each(['deactivation', 'password change'])(
+    'rejects a previously valid JWT after %s',
+    async (reason) => {
+      const { id, headers } = await createUser(ROLES.CUSTOMER);
+      const key = randomUUID();
+      const held = await post(headers, key).expect(201);
+      const guest = await guestSession();
+      const guestHold = await post(guest, randomUUID(), {
+        ...payload,
+        showtimeId: secondShowtimeId,
+      }).expect(201);
+
+      if (reason === 'deactivation') {
+        await db('users').where({ id }).update({ is_active: false });
+      } else {
+        await authModel.changePasswordAndRevokeAll({ userId: id, passwordHash: 'updated' });
+      }
+
+      const newKey = randomUUID();
+      for (const send of [
+        () => post(headers, key),
+        () => post(headers, newKey),
+        () => active(headers),
+        () => api.delete(held.headers.location).set(headers),
+        () => transfer(guestHold.body.data.holdId, { ...guest, ...headers }),
+      ]) {
+        const denied = await send().expect(401);
+        expect(denied.body.error.code).toBe('UNAUTHORIZED');
+      }
+
+      expect(await record(newKey)).toBeUndefined();
+      expect((await record(key)).response_body).toEqual(held.body);
+      expect((await active(guest).expect(200)).body).toEqual(guestHold.body);
+      if (reason === 'deactivation') {
+        await db('users').where({ id }).update({ is_active: true });
+      }
+      const version = reason === 'password change' ? 1 : 0;
+      const current = await bearer(id, ROLES.CUSTOMER, version);
+      expect((await active(current).expect(200)).body).toEqual(held.body);
+    },
+  );
+
+  test.each([ROLES.MANAGER, ROLES.ADMIN])(
+    'rejects %s on create, read and release',
+    async (role) => {
+      const { headers } = await createUser(role);
+      const held = await post(customer).expect(201);
+      const key = randomUUID();
+      for (const send of [
+        () => post(headers, key),
+        () => active(headers),
+        () => api.delete(held.headers.location).set(headers),
+      ]) {
+        const denied = await send().expect(403);
+        expect(denied.body.error.code).toBe('FORBIDDEN');
+      }
+      expect(await record(key)).toBeUndefined();
+      expect((await active(customer).expect(200)).body).toEqual(held.body);
+    },
+  );
+});
+
 describe('POST /seat-holds', () => {
   test('records the ordered seats, status and headers under the customer key', async () => {
     const key = randomUUID();
@@ -68,6 +148,7 @@ describe('POST /seat-holds', () => {
     expect(body.data).toMatchObject({ showtimeId: payload.showtimeId, seatIds: seats.slice(0, 3) });
     expect(await record(key)).toMatchObject({
       status: 'completed',
+      operation: 'POST /api/v1/seat-holds',
       response_status: 201,
       response_body: body,
       response_headers: { Location: location, 'Cache-Control': 'no-store' },
@@ -122,6 +203,7 @@ describe('POST /seat-holds', () => {
     expect(await record(key)).toMatchObject({
       owner_key: 'guest:' + hashToken(guest['X-Guest-Token']),
       status: 'completed',
+      operation: 'POST /api/v1/seat-holds',
       response_status: 409,
       response_body: conflict.body,
     });
@@ -137,6 +219,7 @@ describe('POST /seat-holds', () => {
     expect(rejected.body.error.code).toBe('LONE_SEAT_VIOLATION');
     expect(await record(key)).toMatchObject({
       status: 'completed',
+      operation: 'POST /api/v1/seat-holds',
       response_status: 422,
       response_body: rejected.body,
     });
