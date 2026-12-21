@@ -65,6 +65,7 @@ export function CheckoutSummary({
   combos,
   totals,
   holdTimer,
+  changeSeats,
   priceUpdate,
   onDecrementCombo,
   children,
@@ -112,6 +113,7 @@ export function CheckoutSummary({
               </li>
             ))}
           </ul>
+          {changeSeats}
         </div>
       </Card>
       <Card className="order-last gap-3 px-5 py-5 sm:px-6 lg:rounded-t-none lg:border-t lg:border-dashed">

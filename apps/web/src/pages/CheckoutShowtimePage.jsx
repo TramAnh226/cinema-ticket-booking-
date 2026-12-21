@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { showtimeDetailParamsSchema, updatePricingRuleSchema } from '@cinema/shared';
 import { CalendarX2 } from 'lucide-react';
 import { useBooking } from '@/contexts/BookingContext';
-import { comboListOptions } from '@/lib/catalogApi';
+import { CheckoutHoldBoundary } from '@/components/booking/CheckoutHoldBoundary';
+import { comboListOptions, readSelectedCombo } from '@/lib/catalogApi';
 import { apiFetch } from '@/lib/apiClient';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -41,11 +42,27 @@ function CheckoutNotice({ children, retryQuery, seatsFor }) {
 
 function CheckoutWithCombos({ showtime, stopNotice, retryNotice, onConfirm }) {
   const { state } = useBooking();
+  const navigate = useNavigate();
   const [page, setPage] = useState(1);
+  const [savedIds] = useState(() => Object.keys(state.combos));
   const blocked = Boolean(stopNotice || retryNotice);
   const combos = useQuery({ ...comboListOptions(page), enabled: !blocked && !!state.hold });
+  const checks = useQueries({
+    queries: savedIds
+      .filter((id) => state.combos[id])
+      .map((id) => ({
+        queryKey: ['catalog', 'combo', id],
+        queryFn: ({ signal }) => readSelectedCombo(id, signal),
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
+        enabled: !blocked && !!state.hold,
+      })),
+  });
   return (
     <CheckoutPage
+      onReleased={() => navigate('/showtimes/' + showtime.id + '/seats', { replace: true })}
+      comboChecks={checks}
       onConfirm={onConfirm}
       stopNotice={stopNotice}
       retryNotice={retryNotice}
@@ -117,27 +134,36 @@ function ShowtimeCheckout({ showtime, stopNotice, retryNotice, onConfirm }) {
 export default function CheckoutShowtimePage({ onConfirm }) {
   const showtimeId = useParams().showtimeId?.toLowerCase();
   const valid = showtimeDetailParamsSchema.safeParse({ id: showtimeId }).success;
+  if (!valid) return <CheckoutNotice>Không tìm thấy suất chiếu.</CheckoutNotice>;
+  return (
+    <CheckoutHoldBoundary showtimeId={showtimeId}>
+      <ShowtimeData showtimeId={showtimeId} onConfirm={onConfirm} />
+    </CheckoutHoldBoundary>
+  );
+}
+
+function ShowtimeData({ showtimeId, onConfirm }) {
+  const { state } = useBooking();
+  const [resuming] = useState(() => Boolean(state.acceptedPricing));
   const detail = useQuery({
     queryKey: ['showtimes', showtimeId],
     queryFn: ({ signal }) => apiFetch(`/showtimes/${showtimeId}`, { signal }),
-    enabled: valid,
+    refetchOnMount: resuming ? 'always' : true,
     retry: false,
   });
 
-  if (!valid) {
-    return <CheckoutNotice>Không tìm thấy suất chiếu.</CheckoutNotice>;
-  }
   return (
     <CheckoutDetail
       onConfirm={onConfirm}
       key={showtimeId}
       showtimeId={showtimeId}
       detail={detail}
+      checkingPrice={resuming && !detail.isFetchedAfterMount && detail.isFetching}
     />
   );
 }
 
-function CheckoutDetail({ showtimeId, detail, onConfirm }) {
+function CheckoutDetail({ showtimeId, detail, onConfirm, checkingPrice }) {
   const [lastValid, setLastValid] = useState(null);
   const current = detail.data?.data;
   const matches = current?.id?.toLowerCase() === showtimeId;
@@ -158,11 +184,12 @@ function CheckoutDetail({ showtimeId, detail, onConfirm }) {
   }
 
   // Keep the same checkout across refetches so a submitted booking can settle.
-  const retryNotice = detail.isPending ? (
-    <p role="status">Đang tải thông tin suất chiếu…</p>
-  ) : notice ? (
-    <CheckoutNotice retryQuery={detail}>{notice}</CheckoutNotice>
-  ) : null;
+  const retryNotice =
+    detail.isPending || checkingPrice ? (
+      <p role="status">Đang tải thông tin suất chiếu…</p>
+    ) : notice ? (
+      <CheckoutNotice retryQuery={detail}>{notice}</CheckoutNotice>
+    ) : null;
   if (!stopNotice && !retryNotice && current !== lastValid) setLastValid(current);
   const showtime = stopNotice || retryNotice ? lastValid : current;
   if (!showtime)

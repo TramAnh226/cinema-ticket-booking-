@@ -1,3 +1,5 @@
+import { useReleaseHold } from '@/components/booking/useReleaseHold';
+import { ReleaseDialog } from '@/components/booking/ReleaseDialog';
 import { Link } from 'react-router';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -144,10 +146,15 @@ function checkoutTotals(selectedSeats, combos, pricing) {
 
 // Keep only price and availability for this checkout. A cached page can still
 // list an item that has since moved to a newer page, even after removal/reselection.
-function useComboQuotes(options, updatedAt) {
+function useComboQuotes(options, updatedAt, checks) {
   const [previous, setPrevious] = useState(() => new Map());
   let quotes = previous;
-  for (const { id, price, isActive } of options) {
+  const entries = new Map(options.map((item) => [item.id, [item, updatedAt]]));
+  for (const { data, dataUpdatedAt } of checks) {
+    if (data && (!entries.has(data.id) || dataUpdatedAt >= updatedAt || !data.isActive))
+      entries.set(data.id, [data, dataUpdatedAt]);
+  }
+  for (const [{ id, price, isActive }, updatedAt] of entries.values()) {
     const known = previous.get(id);
     if (known && updatedAt < known.updatedAt) continue;
     if (
@@ -168,6 +175,8 @@ function HoldCheckout({
   showtime,
   pricing,
   comboOptions = [],
+  comboChecks = [],
+  onReleased,
   comboList,
   customer,
   hold,
@@ -181,9 +190,10 @@ function HoldCheckout({
   const { state, dispatch } = useBooking();
   const { selectedSeats } = state;
   const { holdId } = hold;
+  const change = useReleaseHold(holdId, onReleased);
   const deadline = Date.parse(hold.expiresAt);
   function canProceed() {
-    if (stopNotice || retryNotice) return false;
+    if (stopNotice || retryNotice || change.busy) return false;
     if (Date.now() >= deadline) {
       onExpire();
       return false;
@@ -191,7 +201,9 @@ function HoldCheckout({
     return Date.now() < Date.parse(showtime.startsAt);
   }
   const selected = Object.values(state.combos);
-  const quotes = useComboQuotes(comboOptions, comboList?.updatedAt);
+  const quotes = useComboQuotes(comboOptions, comboList?.updatedAt, comboChecks);
+  const checkError = comboChecks.some((check) => check.isError);
+  const checking = comboChecks.some((check) => check.isPending || check.isFetching);
   const [rejectedIds, setRejectedIds] = useState(() => new Set());
   // Remember explicit rejections for this hold even after leaving the catalog page.
   const unavailableIds = new Set(rejectedIds);
@@ -201,8 +213,12 @@ function HoldCheckout({
   if (unavailableIds.size > rejectedIds.size) setRejectedIds(unavailableIds);
   const unavailable = selected.filter((item) => unavailableIds.has(item.id));
   const combos = selected.filter((item) => !unavailableIds.has(item.id));
-  const blocked = unavailable.length > 0;
-  const [acceptedPricing, setAcceptedPricing] = useState(pricing);
+  const blocked = unavailable.length > 0 || checkError;
+  const acceptedPricing = state.acceptedPricing ?? pricing;
+  useEffect(() => {
+    if (!state.acceptedPricing && pricing)
+      dispatch({ type: 'ACCEPT_PRICING', payload: { holdId, pricing } });
+  }, [state.acceptedPricing, dispatch, holdId, pricing]);
   const changes = new Map();
   for (const { id, unitPrice } of combos) {
     const price = quotes.get(id)?.price;
@@ -222,7 +238,7 @@ function HoldCheckout({
 
   function acceptPrices() {
     if (!newQuote) return;
-    setAcceptedPricing(pricing);
+    dispatch({ type: 'ACCEPT_PRICING', payload: { holdId, pricing } });
     for (const combo of updatedCombos) {
       if (changes.has(combo.id)) dispatch({ type: 'SET_COMBO_QTY', payload: combo });
     }
@@ -251,6 +267,10 @@ function HoldCheckout({
     previousStep.current = step;
   }, [step]);
 
+  function changeSeats() {
+    if (!submitting.current && canProceed()) change.release();
+  }
+
   function goTo(next) {
     setMessage('');
     dispatch({ type: 'SET_STEP', payload: next });
@@ -267,7 +287,7 @@ function HoldCheckout({
   }
 
   function continueToContact() {
-    if (blocked || missingPrice || !latest || !canProceed()) return;
+    if (change.blocked() || checking || blocked || missingPrice || !latest || !canProceed()) return;
     acceptPrices();
     goTo('checkout');
   }
@@ -281,6 +301,8 @@ function HoldCheckout({
 
   async function confirm(guest) {
     if (
+      change.blocked() ||
+      checking ||
       submitting.current ||
       missingPrice ||
       blocked ||
@@ -385,17 +407,51 @@ function HoldCheckout({
               formId={formId}
               title={contactTitle}
               pending={pending}
+              onDraft={(values) => dispatch({ type: 'SET_CUSTOMER_INFO', payload: { ...values } })}
               onSubmit={payGuest}
               onBack={() => goTo('combos')}
             />
           )}
         </div>
         <CheckoutSummary
+          changeSeats={
+            change.available && (
+              <ReleaseDialog
+                compact
+                label={change.busy ? 'Đang nhả ghế…' : 'Đổi ghế'}
+                disabled={pending || change.disabled}
+                title="Đổi ghế đã chọn?"
+                onConfirm={changeSeats}
+              >
+                Bạn sẽ nhả ghế {selectedSeats.map((seat) => seat.label).join(', ')}. Người khác có
+                thể chọn các ghế này ngay sau đó.
+              </ReleaseDialog>
+            )
+          }
           holdTimer={<HoldTimer deadline={deadline} pending={pending} onExpire={onExpire} />}
           {...(submitted ?? { showtime, seats: selectedSeats, combos, totals })}
           priceUpdate={!pending && priceChanged ? { latest, changes, missingPrice } : null}
           onDecrementCombo={step === 'combos' ? decrementCombo : undefined}
         >
+          {!pending && checking && <p role="status">Đang kiểm tra bắp nước…</p>}
+          {!pending && checkError && !checking && (
+            <div role="alert">
+              <p>Chưa kiểm tra được bắp nước đã chọn. Hãy thử lại hoặc bỏ món để tiếp tục.</p>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  comboChecks.filter((check) => check.isError).forEach((check) => check.refetch())
+                }
+              >
+                Kiểm tra lại
+              </Button>
+            </div>
+          )}
+          {change.error && (
+            <p role="alert" className="text-destructive">
+              {change.error}
+            </p>
+          )}
           {message && (
             <p role="alert" className="text-destructive">
               {message}
@@ -406,7 +462,7 @@ function HoldCheckout({
               key={step + ':' + actionKey}
               type="button"
               className="mt-2 h-auto min-h-11 w-full whitespace-normal"
-              disabled={blocked || missingPrice}
+              disabled={change.uncertain || checking || blocked || missingPrice}
               onClick={continueToContact}
             >
               {newQuote
@@ -423,7 +479,9 @@ function HoldCheckout({
               type={customer ? 'button' : 'submit'}
               form={customer ? undefined : formId}
               onClick={customer ? () => confirm() : undefined}
-              disabled={pending || missingPrice || !holdId || !onConfirm}
+              disabled={
+                change.uncertain || checking || pending || missingPrice || !holdId || !onConfirm
+              }
               className="mt-2 h-auto min-h-11 w-full whitespace-normal"
             >
               {pending ? 'Đang xử lý…' : 'Thanh toán ' + formatVND(latest.totalAmount)}{' '}
@@ -438,7 +496,7 @@ function HoldCheckout({
   return (
     <>
       {notice}
-      <fieldset hidden={!!notice} disabled={!!notice} className="min-w-0">
+      <fieldset hidden={!!notice} disabled={!!notice || change.busy} className="min-w-0">
         {content}
       </fieldset>
     </>
