@@ -92,7 +92,7 @@ npm run build
 > **Quy tắc vàng:**
 > * **KHÔNG push trực tiếp lên `main`**. Mọi thay đổi đều phải đi qua nhánh riêng + Pull Request.
 > * **Trâm Anh (Leader)** điều phối tiến độ, kiến trúc và giải đáp kỹ thuật chung.
-> * **Trọng Hiếu (PR Co-Reviewer)** kiểm tra chéo logic, test case và tiêu chuẩn code trên PR trước khi merge (riêng PR của Trọng Hiếu do Hoàng Nhi trực tiếp review).
+> * **Reviewer:** là người có phần mã hoặc hợp đồng bị PR ảnh hưởng, không mặc định một người cố định; mỗi PR cần ít nhất một reviewer khác tác giả.
 > * **Hoàng Nhi (PR Maintainer chính)** review cuối cùng, kiểm tra GitHub Actions CI xanh và bấm **Squash and merge** (hoặc Merge) vào `main`.
 
 ### Quy định tên nhánh cố định của 5 thành viên:
@@ -129,7 +129,15 @@ git rebase origin/main   # hoặc git merge origin/main
 # 5. Chạy kiểm tra ở mục 4 (lint, test, openapi, build) rồi push nhánh
 git push -u origin feat/tenban-ten-task
 ```
-6. Mở **Pull Request** trên GitHub nhắm vào `main`, điền đầy đủ checklist trong template và tag **Trọng Hiếu** (kiểm chéo) cùng **Hoàng Nhi** (review & merge).
+6. Mở **Pull Request** trên GitHub nhắm vào `main`, điền đầy đủ checklist trong template, tag người liên quan tới phần bị ảnh hưởng và **Hoàng Nhi** (review & merge).
+
+### Quy tắc kích thước và phạm vi PR
+- Mỗi PR một mục tiêu có thể merge độc lập. Khi một chức năng gồm nhiều phần (BE, FE, test PG, OpenAPI), ưu tiên tách thành các PR nhỏ theo từng phần có thể kiểm riêng; nhánh phụ dùng đúng prefix của mình theo quy ước ở trên.
+- Không thêm chức năng mới vào PR đã mở; việc mới đi vào nhánh và PR mới, tách từ `origin/main`.
+- PR phụ thuộc PR khác: đặt base vào nhánh của PR trước, ghi `Phụ thuộc #<số>` trong mô tả và đổi base về `main` khi PR trước đã merge.
+- Thay đổi dùng chung giữa các dịch vụ (tên trường, mã lỗi, tên template, định dạng ID) chốt trên hợp đồng API hoặc issue trước khi mở PR.
+- Gộp `origin/main` vào nhánh thường xuyên để tránh xung đột lớn cuối kỳ.
+- Nếu PR không thể tách, ghi lý do trong mô tả để người review biết trước.
 
 ---
 
