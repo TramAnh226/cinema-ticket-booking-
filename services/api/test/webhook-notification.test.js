@@ -170,6 +170,20 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
     });
     expect(badCalls).toBe(1);
     expect(badRes.sent).toBe(false);
+
+    // Invalid PEM signing error is caught inside retry/try-catch and returns { sent: false }
+    const brokenClient = createNotificationClient({
+      baseUrl: 'http://notification.local',
+      getPrivateKeyPem: () => 'INVALID_PEM_KEY',
+      fetchImpl: vi.fn(),
+      retryDelaysMs: [0],
+    });
+    const brokenRes = await brokenClient.sendVerificationEmail({
+      to: 'an@example.com',
+      fullName: 'Nguyễn An',
+      verifyUrl: 'https://cinevn.example/verify?t=1',
+    });
+    expect(brokenRes).toEqual({ sent: false });
   });
 
   it('POST /api/v1/webhooks/payment verifies HMAC/timestamp, handles idempotency, transitions, late payments, and notification failures safely', async () => {
@@ -455,8 +469,29 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
       expect(lateCancelledRes.status).toBe(200);
       expect(webhookModel.bookings.get(bookingIdCancelled).status).toBe(BOOKING_STATUSES.CANCELLED);
 
+      // Late payment from an OLD session (ps_old) when booking has ps_new and is expired/cancelled must still log LATE_PAYMENT (200) instead of 422
+      const lateOldSessionExpiredRes = await sendSigned({
+        eventId: 'evt_late_old_session_exp',
+        type: 'payment.succeeded',
+        sessionId: 'ps_old_session',
+        bookingRef: bookingIdExpired,
+        amount: 150000,
+        occurredAt: '2026-12-17T12:22:30Z',
+      });
+      expect(lateOldSessionExpiredRes.status).toBe(200);
+
+      const lateOldSessionConfirmedRes = await sendSigned({
+        eventId: 'evt_late_old_session_confirmed',
+        type: 'payment.succeeded',
+        sessionId: 'ps_old_session_dup',
+        bookingRef: bookingId1,
+        amount: 280000,
+        occurredAt: '2026-12-17T12:22:45Z',
+      });
+      expect(lateOldSessionConfirmedRes.status).toBe(200);
+
       const lateLogs = warnSpy.mock.calls.filter(([meta]) => meta?.code === 'LATE_PAYMENT');
-      expect(lateLogs).toHaveLength(2);
+      expect(lateLogs).toHaveLength(4);
       expect(lateLogs[0][0]).toMatchObject({
         code: 'LATE_PAYMENT',
         bookingId: bookingIdExpired,
@@ -470,6 +505,19 @@ describe('@cinema/api Notification Client (Ed25519 + UUID v5 + Retry) & Payment 
         sessionId: 'ps_can',
         amount: 120000,
         eventId: 'evt_late_cancelled',
+      });
+      expect(lateLogs[2][0]).toMatchObject({
+        code: 'LATE_PAYMENT',
+        bookingId: bookingIdExpired,
+        sessionId: 'ps_old_session',
+        expectedSessionId: 'ps_late',
+      });
+      expect(lateLogs[3][0]).toMatchObject({
+        code: 'LATE_PAYMENT',
+        reason: 'ALREADY_CONFIRMED_OTHER_SESSION',
+        bookingId: bookingId1,
+        sessionId: 'ps_old_session_dup',
+        expectedSessionId: 'ps_1',
       });
     } finally {
       warnSpy.mockRestore();

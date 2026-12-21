@@ -47,12 +47,20 @@ function buildResetUrl(rawToken) {
   return `${clientBase}/reset-password?token=${encodeURIComponent(rawToken)}`;
 }
 
-async function issuePasswordResetTokenWithRetry(authModel, payload, maxAttempts = 2) {
+async function issuePasswordResetTokenWithRetry(authModel, userId, maxAttempts = 2) {
   let lastErr = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const rawToken = generateHexToken(32);
+    const tokenHash = hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
     try {
-      await authModel.createPasswordResetToken(payload);
-      return true;
+      await authModel.createPasswordResetToken({
+        id: crypto.randomUUID(),
+        userId,
+        tokenHash,
+        expiresAt,
+      });
+      return rawToken;
     } catch (err) {
       lastErr = err;
     }
@@ -71,16 +79,7 @@ export function createAuthController({
         return;
       }
 
-      const rawToken = generateHexToken(32);
-      const tokenHash = hashToken(rawToken);
-      const expiresAt = new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
-
-      await issuePasswordResetTokenWithRetry(authModel, {
-        id: crypto.randomUUID(),
-        userId: user.id,
-        tokenHash,
-        expiresAt,
-      });
+      const rawToken = await issuePasswordResetTokenWithRetry(authModel, user.id);
 
       if (typeof notificationClient?.sendPasswordResetEmail === 'function') {
         await notificationClient.sendPasswordResetEmail({

@@ -50,20 +50,20 @@ export function createNotificationClient({
     const attempts = 1 + Math.max(0, maxRetries);
 
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-      const serviceToken = await signNotificationServiceToken({
-        privateKeyPem: getPrivateKeyPem(),
-        scope: 'mail:send',
-      });
-
-      if (!serviceToken) {
-        logger.warn(
-          { requestId, template },
-          'SERVICE_TOKEN_PRIVATE_KEY_PEM chưa cấu hình, bỏ qua gửi email thông báo',
-        );
-        return { sent: false, skipped: true };
-      }
-
       try {
+        const serviceToken = await signNotificationServiceToken({
+          privateKeyPem: getPrivateKeyPem(),
+          scope: 'mail:send',
+        });
+
+        if (!serviceToken) {
+          logger.warn(
+            { requestId, template },
+            'SERVICE_TOKEN_PRIVATE_KEY_PEM chưa cấu hình, bỏ qua gửi email thông báo',
+          );
+          return { sent: false, skipped: true };
+        }
+
         const res = await fetchImpl(`${baseUrl}/api/v1/notifications/send`, {
           method: 'POST',
           headers: {

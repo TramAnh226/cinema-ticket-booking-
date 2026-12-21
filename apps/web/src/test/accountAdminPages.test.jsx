@@ -1,12 +1,22 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@cinema/shared';
 import AdminUsersPage from '../pages/AdminUsersPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
 import ProfilePage from '../pages/ProfilePage';
 import ResetPasswordPage from '../pages/ResetPasswordPage';
+
+function ResetPasswordHarness({ onSubmitReset }) {
+  const location = useLocation();
+  return (
+    <>
+      <span data-testid="reset-search">{location.search}</span>
+      <ResetPasswordPage onSubmitReset={onSubmitReset} />
+    </>
+  );
+}
 
 describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
   it('submits ForgotPasswordPage and ResetPasswordPage cleanly', async () => {
@@ -31,10 +41,12 @@ describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
     render(
       <MemoryRouter initialEntries={['/reset-password?token=token1234567890abcdef']}>
         <Routes>
-          <Route path="/reset-password" element={<ResetPasswordPage onSubmitReset={resetFn} />} />
+          <Route path="/reset-password" element={<ResetPasswordHarness onSubmitReset={resetFn} />} />
         </Routes>
       </MemoryRouter>,
     );
+
+    await waitFor(() => expect(screen.getByTestId('reset-search')).toHaveTextContent(''));
 
     await user.type(screen.getByLabelText('Mật khẩu mới'), 'NewPass123');
     await user.type(screen.getByLabelText('Xác nhận mật khẩu mới'), 'NewPass123');

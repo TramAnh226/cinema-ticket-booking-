@@ -378,6 +378,7 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
     let releaseLookup;
     let releaseTokenWrite;
     let tokenWriteAttempts = 0;
+    const tokenPayloads = [];
     const sentResetEmails = [];
 
     const wrappedAuthModel = {
@@ -392,6 +393,7 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       },
       async createPasswordResetToken(payload) {
         tokenWriteAttempts += 1;
+        tokenPayloads.push(payload);
         if (tokenWriteAttempts === 1) {
           await new Promise((resolve) => {
             releaseTokenWrite = resolve;
@@ -437,6 +439,8 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       expect(tokenWriteAttempts).toBe(2);
       expect(sentResetEmails).toHaveLength(1);
     });
+    expect(tokenPayloads[0].id).not.toBe(tokenPayloads[1].id);
+    expect(tokenPayloads[0].tokenHash).not.toBe(tokenPayloads[1].tokenHash);
 
     // If token persistence fails on all retries, error is logged and email is NOT sent
     const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});

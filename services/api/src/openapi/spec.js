@@ -405,6 +405,7 @@ export function buildOpenApiDocument() {
       400: { description: 'Tham số truy vấn không hợp lệ' },
       401: { description: 'Chưa xác thực' },
       403: { description: 'Chỉ Admin được truy cập' },
+      429: { description: 'Vượt quá giới hạn yêu cầu' },
     },
   });
 
@@ -427,10 +428,13 @@ export function buildOpenApiDocument() {
         },
         content: { 'application/json': { schema: z.object({ data: SafeUserResponse }) } },
       },
+      400: { description: 'JSON không đúng cú pháp' },
       401: { description: 'Chưa xác thực' },
       403: { description: 'Chỉ Admin được truy cập' },
       409: { description: 'Email đã tồn tại' },
+      413: { description: 'Payload vượt giới hạn 100 KB' },
       422: { description: 'Dữ liệu hoặc cụm rạp không hợp lệ' },
+      429: { description: 'Vượt quá giới hạn yêu cầu' },
     },
   });
 
@@ -451,6 +455,7 @@ export function buildOpenApiDocument() {
       401: { description: 'Chưa xác thực' },
       403: { description: 'Chỉ Admin được truy cập' },
       404: { description: 'Không tìm thấy người dùng' },
+      429: { description: 'Vượt quá giới hạn yêu cầu' },
     },
   });
 
@@ -470,12 +475,14 @@ export function buildOpenApiDocument() {
         description: 'Cập nhật thành công',
         content: { 'application/json': { schema: z.object({ data: SafeUserResponse }) } },
       },
-      400: { description: 'ID không hợp lệ' },
+      400: { description: 'JSON hoặc ID không hợp lệ' },
       401: { description: 'Chưa xác thực' },
       403: { description: 'Chỉ Admin được truy cập' },
       404: { description: 'Không tìm thấy người dùng' },
       409: { description: 'Không thể tự khóa hoặc tự hạ quyền Admin hiện tại' },
+      413: { description: 'Payload vượt giới hạn 100 KB' },
       422: { description: 'Dữ liệu đầu vào không hợp lệ' },
+      429: { description: 'Vượt quá giới hạn yêu cầu' },
     },
   });
 
@@ -495,11 +502,13 @@ export function buildOpenApiDocument() {
         description: 'Cập nhật phân công rạp thành công (hiệu lực khi JWT làm mới)',
         content: { 'application/json': { schema: z.object({ data: SafeUserResponse }) } },
       },
-      400: { description: 'ID không hợp lệ' },
+      400: { description: 'JSON hoặc ID không hợp lệ' },
       401: { description: 'Chưa xác thực' },
       403: { description: 'Chỉ Admin được truy cập' },
       404: { description: 'Không tìm thấy người dùng' },
+      413: { description: 'Payload vượt giới hạn 100 KB' },
       422: { description: 'Vai trò không hợp lệ hoặc cụm rạp không tồn tại' },
+      429: { description: 'Vượt quá giới hạn yêu cầu' },
     },
   });
 
@@ -528,6 +537,7 @@ export function buildOpenApiDocument() {
       400: { description: 'JSON sai cú pháp' },
       401: { description: 'Thiếu header, sai chữ ký HMAC hoặc timestamp lệch quá 5 phút' },
       404: { description: 'Không tìm thấy đơn đặt vé' },
+      413: { description: 'Payload vượt giới hạn 100 KB' },
       422: { description: 'Sai schema, lệch eventId, lệch số tiền/tiền tệ hoặc lệch sessionId' },
       500: { description: 'Lỗi hệ thống (Payment sẽ retry)' },
     },

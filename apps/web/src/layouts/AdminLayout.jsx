@@ -1,4 +1,6 @@
 import { NavLink, Outlet } from 'react-router';
+import { ROLES } from '@cinema/shared';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 
 const navLinkClass = ({ isActive }) =>
   `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
@@ -8,6 +10,8 @@ const navLinkClass = ({ isActive }) =>
   }`;
 
 export default function AdminLayout() {
+  const isAdmin = useOptionalAuth()?.user?.role === ROLES.ADMIN;
+
   return (
     <div className="grid gap-6 md:grid-cols-[220px_1fr]">
       <aside className="rounded-2xl border border-border bg-card p-4 text-card-foreground">
@@ -18,9 +22,11 @@ export default function AdminLayout() {
           <NavLink to="/admin/screens" className={navLinkClass}>
             Phòng chiếu
           </NavLink>
-          <NavLink to="/admin/users" className={navLinkClass}>
-            Người dùng
-          </NavLink>
+          {isAdmin && (
+            <NavLink to="/admin/users" className={navLinkClass}>
+              Người dùng
+            </NavLink>
+          )}
         </nav>
       </aside>
       <section className="min-w-0 rounded-2xl border border-border bg-card p-6 text-card-foreground">

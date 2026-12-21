@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { resetPasswordSchema } from '@cinema/shared';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useInRouterContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -23,8 +23,16 @@ const resetFormSchema = resetPasswordSchema
 export default function ResetPasswordPage({ onSubmitReset }) {
   const auth = useOptionalAuth();
   const inRouter = useInRouterContext();
-  const [searchParams] = useSearchParams();
-  const tokenFromUrl = searchParams.get('token') || '';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tokenFromUrl] = useState(() => searchParams.get('token') || '');
+
+  useEffect(() => {
+    if (searchParams.has('token')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('token');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const [serverError, setServerError] = useState('');
   const [completedMessage, setCompletedMessage] = useState('');

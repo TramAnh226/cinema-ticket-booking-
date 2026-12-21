@@ -104,15 +104,45 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
     })
     .returning('*');
 
+  const [holdConfirm, holdExpire] = await db('seat_holds')
+    .insert([
+      {
+        showtime_id: showtime.id,
+        guest_token_hash: hashToken(randomUUID()),
+        status: 'consumed',
+        expires_at: db.raw("now() + interval '10 minutes'"),
+      },
+      {
+        showtime_id: showtime.id,
+        guest_token_hash: hashToken(randomUUID()),
+        status: 'consumed',
+        expires_at: db.raw("now() + interval '10 minutes'"),
+      },
+    ])
+    .returning('*');
+
+  const hasPaymentCols = await db.schema.hasColumn('bookings', 'payment_session_status');
+  const confirmSessionId = randomUUID();
+  const expireSessionId = randomUUID();
+
   const [bookingConfirm] = await db('bookings')
     .insert({
       booking_code: 'PGCONF0001',
+      hold_id: holdConfirm.id,
       showtime_id: showtime.id,
       guest_name: 'Nguyễn An',
       guest_email: 'an.pg@example.com',
       guest_phone: '0901234567',
       status: BOOKING_STATUSES.PENDING_PAYMENT,
       total_amount: 150000,
+      ...(hasPaymentCols
+        ? {
+            payment_session_id: confirmSessionId,
+            payment_session_status: 'pending',
+            payment_url: 'https://payment.example/pg-confirm',
+            payment_expires_at: new Date(Date.now() + 10 * 60 * 1000),
+          }
+        : {}),
     })
     .returning('*');
   await db('booking_seats').insert({
@@ -126,12 +156,21 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
   const [bookingExpire] = await db('bookings')
     .insert({
       booking_code: 'PGEXPI0002',
+      hold_id: holdExpire.id,
       showtime_id: showtime.id,
       guest_name: 'Trần Bình',
       guest_email: 'binh.pg@example.com',
       guest_phone: '0907654321',
       status: BOOKING_STATUSES.PENDING_PAYMENT,
       total_amount: 95000,
+      ...(hasPaymentCols
+        ? {
+            payment_session_id: expireSessionId,
+            payment_session_status: 'pending',
+            payment_url: 'https://payment.example/pg-expire',
+            payment_expires_at: new Date(Date.now() + 10 * 60 * 1000),
+          }
+        : {}),
     })
     .returning('*');
   await db('booking_seats').insert({
@@ -177,7 +216,7 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
   const okRes = await sendSigned({
     eventId: 'evt_pg_ok_1',
     type: 'payment.succeeded',
-    sessionId: randomUUID(),
+    sessionId: confirmSessionId,
     bookingRef: bookingConfirm.id,
     amount: 150000,
     currency: 'VND',
@@ -188,6 +227,9 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
 
   const confirmedRow = await db('bookings').where({ id: bookingConfirm.id }).first();
   assert.equal(confirmedRow.status, BOOKING_STATUSES.CONFIRMED);
+  if (hasPaymentCols) {
+    assert.equal(confirmedRow.payment_session_status, 'succeeded');
+  }
   const processedRow = await db('processed_webhook_events')
     .where({ event_id: 'evt_pg_ok_1' })
     .first();
@@ -202,7 +244,7 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
   const dupRes = await sendSigned({
     eventId: 'evt_pg_ok_1',
     type: 'payment.succeeded',
-    sessionId: randomUUID(),
+    sessionId: confirmSessionId,
     bookingRef: bookingConfirm.id,
     amount: 150000,
     currency: 'VND',
@@ -216,7 +258,7 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
   const expRes = await sendSigned({
     eventId: 'evt_pg_exp_1',
     type: 'payment.expired',
-    sessionId: randomUUID(),
+    sessionId: expireSessionId,
     bookingRef: bookingExpire.id,
     amount: 95000,
     currency: 'VND',
@@ -230,6 +272,11 @@ test('createKnexWebhookModel commits payment.succeeded, deduplicates eventId, an
   assert.ok(expEventRow);
   const stillPendingRow = await db('bookings').where({ id: bookingExpire.id }).first();
   assert.equal(stillPendingRow.status, BOOKING_STATUSES.PENDING_PAYMENT);
+  if (hasPaymentCols) {
+    assert.equal(stillPendingRow.payment_session_status, 'expired');
+    assert.equal(stillPendingRow.payment_url, null);
+    assert.equal(stillPendingRow.payment_expires_at, null);
+  }
   const stillActiveSeat = await db('booking_seats').where({ booking_id: bookingExpire.id }).first();
   assert.equal(stillActiveSeat.active, true);
 
