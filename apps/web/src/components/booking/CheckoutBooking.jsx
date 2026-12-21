@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { formatVND } from '@cinema/shared';
+import { CheckoutPayment } from './CheckoutPayment';
 import { useBooking } from '@/contexts/BookingContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { ownerOf } from '@/lib/checkoutHoldApi';
@@ -19,21 +19,11 @@ function BookingResult({ order, retry }) {
   }, [until, now]);
   const remaining = until ? Math.ceil((until - now) / 1000) : 0;
   const stopped = order.status === 'stopped';
-  const receipt = order.receipt;
+
   const closed = order.code === 'SHOWTIME_NOT_ON_SALE';
   return (
     <Card className="mx-auto max-w-lg items-center gap-4 p-6 text-center sm:p-8">
-      {receipt ? (
-        <>
-          <h1 role="status" className="text-xl font-bold">
-            Đã tạo đơn vé. Đang chờ thanh toán.
-          </h1>
-          <p>
-            Mã đặt chỗ <strong className="tracking-wide">{receipt.bookingCode}</strong>
-          </p>
-          <p>Tổng tiền {formatVND(receipt.totalAmount)}</p>
-        </>
-      ) : stopped ? (
+      {stopped ? (
         <>
           <h1 role="alert" className="text-xl font-bold">
             {closed
@@ -75,7 +65,7 @@ function BookingResult({ order, retry }) {
 
 // The route may disappear while the POST is in flight. Its outcome belongs to
 // the original owner and request, not to whichever hold is currently displayed.
-export function CheckoutBooking({ showtimeId, children }) {
+export function CheckoutBooking({ showtimeId, children, onRedirectToPayment }) {
   const auth = useOptionalAuth();
   const { state, dispatch } = useBooking();
   const client = useQueryClient();
@@ -102,7 +92,16 @@ export function CheckoutBooking({ showtimeId, children }) {
       const result = await mutateAsync(attempt);
       dispatch({
         type: 'BOOKING_SETTLED',
-        payload: { key: attempt.key, outcome: { status: 'created', receipt: result.data } },
+        payload: {
+          key: attempt.key,
+          outcome: {
+            status: 'created',
+            receipt: result.data,
+            paymentView: view,
+            replayed: replay,
+            contact: JSON.parse(attempt.body).guest?.email,
+          },
+        },
       });
       client.removeQueries({ queryKey: ['seat-holds', 'active', attempt.owner] });
       return result;
@@ -119,6 +118,15 @@ export function CheckoutBooking({ showtimeId, children }) {
     }
   }
 
+  if (order?.status === 'created')
+    return (
+      <CheckoutPayment
+        key={order.receipt.bookingId}
+        order={order}
+        view={view}
+        onRedirectToPayment={onRedirectToPayment}
+      />
+    );
   if (order && order.status !== 'rejected' && !(order.status === 'pending' && order.view === view))
     return <BookingResult key={order.status} order={order} retry={() => submit(null, true)} />;
   return children(owner ? submit : undefined);

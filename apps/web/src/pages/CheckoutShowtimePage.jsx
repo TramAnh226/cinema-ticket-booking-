@@ -132,13 +132,17 @@ function ShowtimeCheckout({ showtime, stopNotice, retryNotice, onConfirm }) {
   );
 }
 
-export default function CheckoutShowtimePage({ onConfirm }) {
+export default function CheckoutShowtimePage({ onConfirm, onRedirectToPayment }) {
   const showtimeId = useParams().showtimeId?.toLowerCase();
   const { state } = useBooking();
   const valid = showtimeDetailParamsSchema.safeParse({ id: showtimeId }).success;
   if (!valid) return <CheckoutNotice>Không tìm thấy suất chiếu.</CheckoutNotice>;
   return (
-    <CheckoutBooking key={showtimeId} showtimeId={showtimeId}>
+    <CheckoutBooking
+      onRedirectToPayment={onRedirectToPayment}
+      key={showtimeId}
+      showtimeId={showtimeId}
+    >
       {(submit) => (
         <CheckoutHoldBoundary showtimeId={showtimeId}>
           <ShowtimeData

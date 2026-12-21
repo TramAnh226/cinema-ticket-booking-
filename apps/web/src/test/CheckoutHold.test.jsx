@@ -52,6 +52,8 @@ function setup({ guest = true, local = true, other = false, realBooking = false 
   const hold = holdAction([seat]).payload;
   const api = {
     book: vi.fn(),
+    payment: vi.fn(() => ok(session())),
+    redirect: vi.fn(),
     active: vi.fn(() => ok(hold)),
     release: vi.fn(() => new Response(null, { status: 204 })),
     put: vi.fn(() => ok(hold)),
@@ -64,6 +66,7 @@ function setup({ guest = true, local = true, other = false, realBooking = false 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url, options) => {
+      if (url.endsWith('/payment-sessions')) return api.payment(url, options);
       if (url.endsWith('/bookings')) return api.book(options);
       if (url.endsWith('/seat-holds/active')) return api.active(options);
       if (url.endsWith('/owner')) return api.put(options, url);
@@ -108,7 +111,12 @@ function setup({ guest = true, local = true, other = false, realBooking = false 
         <Routes>
           <Route
             path="/showtimes/:showtimeId/checkout"
-            element={<CheckoutShowtimePage onConfirm={realBooking ? undefined : vi.fn()} />}
+            element={
+              <CheckoutShowtimePage
+                onRedirectToPayment={api.redirect}
+                onConfirm={realBooking ? undefined : vi.fn()}
+              />
+            }
           />
           <Route path="*" element={<p>SeatMap</p>} />
         </Routes>
@@ -887,10 +895,11 @@ it('booking: accepts a non-null payment link without starting another payment se
   const { api, click, state } = await readyToBook(false);
   const result = await createdBooking().json();
   result.data.paymentUrl = 'https://payment.example.com/pay/demo-session';
-  result.data.paymentExpiresAt = '2026-12-17T12:14:00.000Z';
+  result.data.paymentExpiresAt = new Date(Date.now() + 60000).toISOString();
   api.book.mockReturnValueOnce(Response.json(result, { status: 201 }));
   await click(/^Thanh toán/);
   await screen.findByText(bookingCode);
+  await waitFor(() => expect(api.redirect).toHaveBeenCalledWith(result.data.paymentUrl));
   expect(state().order.receipt).toEqual(result.data);
   expect(fetch.mock.calls.some(([url]) => url.includes('payment-sessions'))).toBe(false);
 });
@@ -906,6 +915,154 @@ it('booking: reentry while POST is pending waits instead of restoring a consumed
   await act(async () => resolve(createdBooking()));
   await screen.findByText(bookingCode);
   expect(api.book).toHaveBeenCalledTimes(1);
+});
+
+const paymentUrl = 'https://payment.example.com/pay/current';
+function session(overrides = {}) {
+  return {
+    bookingId: seatId(9),
+    paymentUrl,
+    paymentExpiresAt: new Date(Date.now() + 60000).toISOString(),
+    ...overrides,
+  };
+}
+async function withPayment(overrides = {}) {
+  const result = await createdBooking().json();
+  Object.assign(result.data, session(overrides));
+  return Response.json(result, { status: 201 });
+}
+it.each([true, false])(
+  'payment: opens the same order via Core with correct credentials, guest=%s',
+  async (guest) => {
+    const { api, click, state } = await readyToBook(guest);
+    api.book.mockReturnValueOnce(createdBooking());
+    api.payment.mockReturnValueOnce(
+      Response.json({ data: session() }, { status: guest ? 201 : 200 }),
+    );
+    await click(/^Thanh toán/);
+    await waitFor(() => expect(api.redirect).toHaveBeenCalledWith(paymentUrl));
+    expect(api.payment).toHaveBeenCalledTimes(1);
+    const [url, options] = api.payment.mock.calls[0];
+    expect(url).toMatch('/bookings/' + seatId(9) + '/payment-sessions');
+    expect(options.method).toBe('POST');
+    expect(options.headers.has('Idempotency-Key')).toBe(false);
+    expect(options.body).toBe(guest ? JSON.stringify({ contact: 'an@example.com' }) : undefined);
+    expect(options.headers.get('Authorization')).toBe(guest ? null : 'Bearer jwt');
+    expect(state().customerInfo).toBeNull();
+    expect(state().order.contact).toBe(guest ? 'an@example.com' : undefined);
+    expect(screen.getByRole('link', { name: 'Tra cứu vé' })).toHaveAttribute(
+      'href',
+      '/lookup?bookingCode=' + bookingCode,
+    );
+    expect(api.book).toHaveBeenCalledTimes(1);
+  },
+);
+it('payment: a replay rechecks even a seemingly valid link and retains Guest contact', async () => {
+  const { api, click } = await readyToBook();
+  api.book
+    .mockRejectedValueOnce(new TypeError('lost'))
+    .mockReturnValueOnce(await withPayment({ paymentUrl: 'https://payment.example.com/pay/old' }));
+  await click(/^Thanh toán/);
+  await click('Kiểm tra lại đơn');
+  await waitFor(() => expect(api.redirect).toHaveBeenCalledWith(paymentUrl));
+  expect(api.payment).toHaveBeenCalledTimes(1);
+  expect(api.payment.mock.calls[0][1].body).toBe(JSON.stringify({ contact: 'an@example.com' }));
+});
+it('payment: after returning from a failed session, waits for consent and asks Core for a new link', async () => {
+  const { api, click, back, open } = await readyToBook(false);
+  const old = 'https://payment.example.com/pay/old';
+  api.book.mockReturnValueOnce(await withPayment({ paymentUrl: old }));
+  await click(/^Thanh toán/);
+  await waitFor(() => expect(api.redirect).toHaveBeenCalledWith(old));
+  await back();
+  await open();
+  expect(api.redirect).toHaveBeenCalledTimes(1);
+  expect(api.payment).not.toHaveBeenCalled();
+  await click('Tiếp tục thanh toán');
+  await waitFor(() => expect(api.redirect).toHaveBeenLastCalledWith(paymentUrl));
+  expect(api.book).toHaveBeenCalledTimes(1);
+  expect(api.release).not.toHaveBeenCalled();
+});
+it('payment: an expired session gets replaced before navigating', async () => {
+  const { api, click } = await readyToBook();
+  api.book.mockReturnValueOnce(await withPayment({ paymentExpiresAt: '2020-01-01T00:00:00Z' }));
+  await click(/^Thanh toán/);
+  await waitFor(() => expect(api.redirect).toHaveBeenCalledWith(paymentUrl));
+  expect(api.payment).toHaveBeenCalledTimes(1);
+});
+it.each([
+  ['BOOKING_EXPIRED', 'Đơn đã hết hạn'],
+  ['BOOKING_NOT_PAYABLE', 'Đơn không còn chờ'],
+  ['SHOWTIME_NOT_ON_SALE', 'Suất chiếu đã ngừng'],
+  ['BOOKING_NOT_FOUND', 'Không tìm thấy đơn'],
+])('payment: handles %s without creating another booking', async (code, text) => {
+  const { api, click } = await readyToBook(false);
+  api.book.mockReturnValueOnce(createdBooking());
+  api.payment.mockReturnValueOnce(error(code === 'BOOKING_NOT_FOUND' ? 404 : 409, code));
+  await click(/^Thanh toán/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(text);
+  expect(screen.queryByRole('button', { name: /thanh toán/i })).toBeNull();
+  expect(api.redirect).not.toHaveBeenCalled();
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+it('payment: keeps Retry-After on reentry', async () => {
+  const { api, click, back, open } = await readyToBook();
+  api.book.mockReturnValueOnce(createdBooking());
+  api.payment.mockReturnValueOnce(
+    Response.json(
+      { error: { code: 'RATE_LIMITED' } },
+      { status: 429, headers: { 'Retry-After': '10' } },
+    ),
+  );
+  await click(/^Thanh toán/);
+  await screen.findByRole('alert');
+  await back();
+  await open();
+  expect(await screen.findByRole('button', { name: /Thử lại sau/ })).toBeDisabled();
+  expect(api.payment).toHaveBeenCalledTimes(1);
+});
+it('payment: retries a slow service only on demand and ignores double clicks', async () => {
+  const { api, click } = await readyToBook();
+  const { promise, resolve } = Promise.withResolvers();
+  api.book.mockReturnValueOnce(createdBooking());
+  api.payment
+    .mockReturnValueOnce(error(502, 'PAYMENT_SERVICE_UNAVAILABLE'))
+    .mockReturnValueOnce(promise);
+  await click(/^Thanh toán/);
+  await click('Thử lại thanh toán');
+  const pending = await screen.findByRole('button', { name: /Đang mở trang/ });
+  expect(pending).toBeDisabled();
+  fireEvent.click(pending);
+  await act(async () => resolve(ok(session())));
+  await waitFor(() => expect(api.redirect).toHaveBeenCalledTimes(1));
+  expect(api.payment).toHaveBeenCalledTimes(2);
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+it.each(['switch', 'leave'])('payment: no late navigation on %s', async (mode) => {
+  const { api, auth, click, back } = await readyToBook(false);
+  const { promise, resolve } = Promise.withResolvers();
+  api.book.mockReturnValueOnce(createdBooking());
+  api.payment.mockReturnValueOnce(promise);
+  await click(/^Thanh toán/);
+  await waitFor(() => expect(api.payment).toHaveBeenCalledTimes(1));
+  if (mode === 'switch') {
+    api.active.mockReturnValueOnce(ok(null));
+    act(() => auth().setSession({ ...member, id: 'other' }, 'next'));
+  } else await back();
+  await act(async () => resolve(ok(session())));
+  expect(api.redirect).not.toHaveBeenCalled();
+});
+it.each([
+  { bookingId: seatId(8) },
+  { paymentUrl: 'about:blank' },
+  { paymentExpiresAt: '2020-01-01T00:00:00Z' },
+])('payment: ignores an unusable response %#', async (overrides) => {
+  const { api, click } = await readyToBook();
+  api.book.mockReturnValueOnce(createdBooking());
+  api.payment.mockReturnValueOnce(ok(session(overrides)));
+  await click(/^Thanh toán/);
+  await screen.findByRole('alert');
+  expect(api.redirect).not.toHaveBeenCalled();
 });
 
 function handoff() {

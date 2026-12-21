@@ -109,6 +109,15 @@ export function bookingReducer(state, action) {
       const refresh = ['PRICE_CHANGED', 'PRICE_UNAVAILABLE'].includes(outcome.code);
       return { ...state, order, quoteRevision: state.quoteRevision + (refresh ? 1 : 0) };
     }
+    case 'PAYMENT_STARTED':
+    case 'PAYMENT_FAILED': {
+      if (state.order?.receipt?.bookingId !== action.payload.bookingId) return state;
+      const { code, retryAt } = action.payload;
+      return {
+        ...state,
+        order: { ...state.order, paymentView: null, paymentError: code, retryAt },
+      };
+    }
     case 'RECHECK_PRICE':
       return state.order?.status === 'rejected'
         ? { ...state, quoteRevision: state.quoteRevision + 1 }
