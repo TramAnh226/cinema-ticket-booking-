@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Outlet } from 'react-router';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
 import AdminLayout from './layouts/AdminLayout';
@@ -10,9 +10,14 @@ import {
   AdminCinemasRoute,
   AdminDashboardRoute,
   AdminScreensRoute,
+  AdminGenresRoute,
+  AdminMoviesRoute,
+  AdminMovieFormRoute,
+  CheckoutRoute,
   HomeRoute,
   MovieListRoute,
   MovieOverviewRoute,
+  SeatMapRoute,
   LoginRoute,
   LookupRoute,
   RegisterRoute,
@@ -27,6 +32,8 @@ export const router = createBrowserRouter([
       { index: true, element: <HomeRoute /> },
       { path: 'movies', element: <MovieListRoute /> },
       { path: 'movies/:slug', element: <MovieOverviewRoute /> },
+      { path: 'showtimes/:showtimeId/seats', element: <SeatMapRoute /> },
+      { path: 'showtimes/:showtimeId/checkout', element: <CheckoutRoute /> },
       { path: 'login', element: <LoginRoute /> },
       { path: 'register', element: <RegisterRoute /> },
       { path: 'verify-email', element: <VerifyEmailRoute /> },
@@ -63,6 +70,19 @@ export const router = createBrowserRouter([
                 <AdminSeatsPage />
               </RequireAdmin>
             ),
+          },
+          {
+            element: (
+              <RequireAdmin>
+                <Outlet />
+              </RequireAdmin>
+            ),
+            children: [
+              { path: 'genres', element: <AdminGenresRoute /> },
+              { path: 'movies', element: <AdminMoviesRoute /> },
+              { path: 'movies/new', element: <AdminMovieFormRoute /> },
+              { path: 'movies/:id/edit', element: <AdminMovieFormRoute /> },
+            ],
           },
           {
             path: 'combos',

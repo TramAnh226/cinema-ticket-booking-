@@ -11,7 +11,7 @@ import { movieSuggestOptions } from '@/lib/catalogApi';
 import { movieStatusLabels, parseMovieKeyword } from '@/lib/movieFilters';
 import { cn } from '@/lib/utils';
 
-export function MovieSearch({ initialValue, resetCount = 0, filters = {}, onSearch, onSelectMovie }) {
+export function MovieSearch({ initialValue, resetCount = 0, filters = {}, onSearch, onSelectMovie, label = 'Bạn muốn xem phim gì?' }) {
   const id = useId();
   const listId = `${id}-options`;
   const errorId = `${id}-error`;
@@ -91,7 +91,7 @@ export function MovieSearch({ initialValue, resetCount = 0, filters = {}, onSear
       event.preventDefault();
       submitSearch(value);
     }}>
-      <Label htmlFor={id} className="text-sm font-medium">Bạn muốn xem phim gì?</Label>
+      <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
       <div className="relative flex items-start gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-3 left-3 size-5 text-muted-foreground" aria-hidden="true" />
