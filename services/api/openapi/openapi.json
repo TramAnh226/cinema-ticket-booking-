@@ -1638,7 +1638,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -1781,7 +1781,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -2150,7 +2150,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
@@ -2494,7 +2494,7 @@
             "description": "Slug trùng hoặc tài nguyên đang được tham chiếu"
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema"
+            "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
           },
           "429": {
             "description": "Vượt giới hạn yêu cầu"
