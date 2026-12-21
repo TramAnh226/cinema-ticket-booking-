@@ -17,6 +17,7 @@ async function defaultVerifyJwt(token) {
     id: payload.sub,
     role: payload.role,
     cinemaIds: Array.isArray(payload.cinemaIds) ? payload.cinemaIds : [],
+    tokenVersion: typeof payload.tokenVersion === 'number' ? payload.tokenVersion : 0,
   };
 }
 

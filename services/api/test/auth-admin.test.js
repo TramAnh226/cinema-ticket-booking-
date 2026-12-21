@@ -56,7 +56,7 @@ function createInMemoryStore() {
       const u = users.get(userId);
       if (!u) return null;
       u.full_name = fullName;
-      u.phone = phone;
+      if (phone !== undefined) u.phone = phone;
       return u;
     },
     async createPasswordResetToken({ id, userId, tokenHash, expiresAt }) {
@@ -72,8 +72,14 @@ function createInMemoryStore() {
       const tok = resetTokens.get(tokenId);
       if (!tok || tok.used_at || tok.expires_at.getTime() <= Date.now()) return false;
       tok.used_at = new Date();
+      for (const rt of resetTokens.values()) {
+        if (rt.user_id === userId && !rt.used_at) rt.used_at = new Date();
+      }
       const u = users.get(userId);
-      if (u) u.password_hash = passwordHash;
+      if (u) {
+        u.password_hash = passwordHash;
+        u.token_version = (u.token_version ?? 0) + 1;
+      }
       for (const rt of refreshTokens.values()) {
         if (rt.user_id === userId && !rt.revoked_at) rt.revoked_at = new Date();
       }
@@ -83,6 +89,10 @@ function createInMemoryStore() {
       const u = users.get(userId);
       if (!u) return false;
       u.password_hash = passwordHash;
+      u.token_version = (u.token_version ?? 0) + 1;
+      for (const rt of resetTokens.values()) {
+        if (rt.user_id === userId && !rt.used_at) rt.used_at = new Date();
+      }
       for (const rt of refreshTokens.values()) {
         if (rt.user_id === userId && !rt.revoked_at) rt.revoked_at = new Date();
       }
@@ -195,11 +205,12 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       notificationClient,
     });
 
-    // Login first to create a refresh token family
+    // Login first to create a refresh token family + access token
     const loginRes = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'an@example.com', password: 'OldPass1' });
     expect(loginRes.status).toBe(200);
+    const initialAccessToken = loginRes.body.accessToken;
     const cookie1 = loginRes.headers['set-cookie'][0].split(';')[0];
 
     // Forgot password for unknown email -> still 200 (no enumeration)
@@ -233,11 +244,16 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
     expect(reuseReset.status).toBe(400);
     expect(reuseReset.body.error.code).toBe('INVALID_RESET_TOKEN');
 
-    // Old refresh cookie is now revoked
+    // Old refresh cookie AND old access token are now revoked after reset-password
     const refreshAfterReset = await request(app)
       .post('/api/v1/auth/refresh')
       .set('Cookie', cookie1);
     expect(refreshAfterReset.status).toBe(401);
+
+    const staleAccessAfterReset = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${initialAccessToken}`);
+    expect(staleAccessAfterReset.status).toBe(401);
 
     // Login with new password
     const login2 = await request(app)
@@ -247,13 +263,19 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
     const accessToken = login2.body.accessToken;
     const cookie2 = login2.headers['set-cookie'][0].split(';')[0];
 
-    // Update profile
+    // Update profile (including clearing phone / empty phone)
     const patchMe = await request(app)
       .patch('/api/v1/auth/me')
       .set('Authorization', `Bearer ${accessToken}`)
-      .send({ fullName: 'Nguyễn An Đã Đổi', phone: '0912345678' });
+      .send({ fullName: 'Nguyễn An Đã Đổi', phone: '' });
     expect(patchMe.status).toBe(200);
     expect(patchMe.body.user.fullName).toBe('Nguyễn An Đã Đổi');
+    expect(patchMe.body.user.phone).toBeNull();
+
+    // Request a password-reset token BEFORE changing password
+    await request(app).post('/api/v1/auth/forgot-password').send({ email: 'an@example.com' });
+    await vi.waitFor(() => expect(sentResetEmails).toHaveLength(2));
+    const preChangeResetToken = new URL(sentResetEmails[1].resetUrl).searchParams.get('token');
 
     // Change password with wrong current -> 401
     const wrongChange = await request(app)
@@ -262,7 +284,7 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       .send({ currentPassword: 'WrongPass1', newPassword: 'NewPass3' });
     expect(wrongChange.status).toBe(401);
 
-    // Valid change password -> 200 & revokes refresh family
+    // Valid change password -> 200 & revokes refresh family, old access token, AND unused reset tokens
     const validChange = await request(app)
       .post('/api/v1/auth/change-password')
       .set('Authorization', `Bearer ${accessToken}`)
@@ -273,6 +295,17 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       .post('/api/v1/auth/refresh')
       .set('Cookie', cookie2);
     expect(refreshAfterChange.status).toBe(401);
+
+    const staleAccessAfterChange = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(staleAccessAfterChange.status).toBe(401);
+
+    const resetWithStaleToken = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: preChangeResetToken, newPassword: 'NewPass4' });
+    expect(resetWithStaleToken.status).toBe(400);
+    expect(resetWithStaleToken.body.error.code).toBe('INVALID_RESET_TOKEN');
   });
 
   it('enforces admin-only user management, pagination, self-protection, and cinema assignments', async () => {

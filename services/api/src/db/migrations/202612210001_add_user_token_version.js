@@ -1,0 +1,11 @@
+export async function up(knex) {
+  await knex.schema.alterTable('users', (table) => {
+    table.integer('token_version').notNullable().defaultTo(0);
+  });
+}
+
+export async function down(knex) {
+  await knex.schema.alterTable('users', (table) => {
+    table.dropColumn('token_version');
+  });
+}

@@ -1453,13 +1453,15 @@
             "maxLength": 100
           },
           "phone": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^(0|\\+84)[0-9]{9,10}$"
           }
         },
         "required": [
-          "fullName",
-          "phone"
+          "fullName"
         ]
       },
       "AdminCreateUserRequest": {

@@ -18,6 +18,12 @@ export async function resolveAuthenticatedUser(jwtUser, authModel) {
     throw new AppError(401, 'UNAUTHORIZED', 'Tài khoản không tồn tại hoặc đã bị khóa');
   }
 
+  const dbTokenVersion = Number(dbUser.token_version ?? 0);
+  const jwtTokenVersion = typeof jwtUser.tokenVersion === 'number' ? jwtUser.tokenVersion : 0;
+  if (jwtTokenVersion !== dbTokenVersion) {
+    throw new AppError(401, 'UNAUTHORIZED', 'Phiên đăng nhập đã bị thu hồi');
+  }
+
   const needsCinemas = dbUser.role === ROLES.STAFF || dbUser.role === ROLES.MANAGER;
   const cinemaIds =
     needsCinemas && typeof authModel.getUserCinemaIds === 'function'
@@ -52,6 +58,7 @@ async function verifyBearerToken(authHeader) {
       id: payload.sub,
       role: payload.role,
       cinemaIds: Array.isArray(payload.cinemaIds) ? payload.cinemaIds : [],
+      tokenVersion: typeof payload.tokenVersion === 'number' ? payload.tokenVersion : 0,
     };
   } catch {
     throw new AppError(401, 'INVALID_TOKEN', 'Access token không hợp lệ hoặc đã hết hạn');

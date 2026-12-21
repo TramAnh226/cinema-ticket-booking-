@@ -230,6 +230,7 @@ export function createAuthController({
           userId: user.id,
           role: user.role,
           cinemaIds,
+          tokenVersion: Number(user.token_version ?? 0),
         });
 
         const rawRefreshToken = generateOpaqueToken(48);
@@ -325,6 +326,7 @@ export function createAuthController({
           userId: user.id,
           role: user.role,
           cinemaIds,
+          tokenVersion: Number(user.token_version ?? 0),
         });
 
         res.cookie(REFRESH_COOKIE_NAME, newRawRefreshToken, getRefreshCookieOptions());

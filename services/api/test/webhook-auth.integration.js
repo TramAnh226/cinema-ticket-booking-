@@ -406,4 +406,38 @@ test('createKnexAuthModel.completePasswordReset and createKnexAdminUsersModel en
     .get('/api/v1/auth/me')
     .set('Authorization', `Bearer ${staleAdminToken}`);
   assert.equal(lockedCheck.status, 401);
+
+  // changePasswordAndRevokeAll marks unused password_reset_tokens used, increments token_version, and revokes old access JWTs
+  const pendingResetHash = hashToken('unused-reset-before-change-pw');
+  await authModel.createPasswordResetToken({
+    id: randomUUID(),
+    userId: createdStaff.id,
+    tokenHash: pendingResetHash,
+    expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+  });
+  const staffRowBeforeChange = await authModel.findUserById(createdStaff.id);
+  const preChangeAccessToken = await signAccessToken({
+    userId: createdStaff.id,
+    role: staffRowBeforeChange.role,
+    tokenVersion: Number(staffRowBeforeChange.token_version ?? 0),
+  });
+
+  const changedOk = await authModel.changePasswordAndRevokeAll({
+    userId: createdStaff.id,
+    passwordHash: 'hash_v3',
+  });
+  assert.equal(changedOk, true);
+
+  const pendingResetRowAfterChange = await authModel.findPasswordResetTokenByHash(pendingResetHash);
+  assert.ok(pendingResetRowAfterChange.used_at);
+  const staffRowAfterChange = await authModel.findUserById(createdStaff.id);
+  assert.equal(
+    Number(staffRowAfterChange.token_version),
+    Number(staffRowBeforeChange.token_version) + 1,
+  );
+
+  const staleAccessAfterChange = await request(authCheckApp)
+    .get('/api/v1/auth/me')
+    .set('Authorization', `Bearer ${preChangeAccessToken}`);
+  assert.equal(staleAccessAfterChange.status, 401);
 });

@@ -68,7 +68,10 @@ export const changePasswordSchema = z
 
 export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
-  phone: vietnamPhoneSchema,
+  phone: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    vietnamPhoneSchema.nullable().optional(),
+  ),
 });
 
 const assignableRoleSchema = z.enum([ROLES.CUSTOMER, ROLES.STAFF, ROLES.MANAGER, ROLES.ADMIN]);

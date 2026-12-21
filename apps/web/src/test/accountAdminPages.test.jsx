@@ -116,6 +116,41 @@ describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
     );
   });
 
+  it('ProfilePage allows saving name when account has no phone number', async () => {
+    const user = userEvent.setup();
+    const updateFn = vi.fn().mockResolvedValue({ user: { id: 'u2' } });
+
+    render(
+      <MemoryRouter>
+        <ProfilePage
+          initialUser={{
+            id: 'u2',
+            fullName: 'Trần Nhân Viên',
+            email: 'staff@example.com',
+            phone: null,
+            role: ROLES.STAFF,
+            emailVerifiedAt: null,
+            cinemaIds: [],
+          }}
+          onUpdateProfile={updateFn}
+          onChangePassword={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const nameInput = screen.getByLabelText('Họ và tên');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Trần Nhân Viên Mới');
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await waitFor(() =>
+      expect(updateFn).toHaveBeenCalledWith({
+        fullName: 'Trần Nhân Viên Mới',
+        phone: null,
+      }),
+    );
+  });
+
   it('AdminUsersPage lists users, prevents non-admin access, and assigns cinemas to Staff', async () => {
     const user = userEvent.setup();
 

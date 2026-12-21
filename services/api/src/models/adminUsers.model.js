@@ -136,10 +136,14 @@ export function createKnexAdminUsersModel(knex = db) {
         if (role !== undefined) updates.role = role;
         if (isActive !== undefined) updates.is_active = isActive;
 
-        const [updated] = await trx('users').where({ id }).update(updates).returning('*');
-
         const roleChanged = role !== undefined && role !== existing.role;
         const deactivated = isActive === false && existing.is_active !== false;
+
+        if (roleChanged || deactivated) {
+          updates.token_version = trx.raw('token_version + 1');
+        }
+
+        const [updated] = await trx('users').where({ id }).update(updates).returning('*');
 
         if (roleChanged || deactivated) {
           await trx('refresh_tokens')
