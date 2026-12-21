@@ -3,6 +3,30 @@ import { describe, expect, it } from 'vitest';
 import { bookingReducer, initialBookingState } from '../contexts/bookingReducer';
 
 describe('bookingReducer (Flux state >= 8 cases)', () => {
+  it('ignores late availability updates and preserves checkout data when seats disappear', () => {
+    const state = {
+      ...initialBookingState,
+      showtimeId: 'current',
+      selectedSeats: ['A1', 'A2', 'A3', 'A4'].map((id) => ({ id, label: id })),
+      combos: { popcorn: { quantity: 1 } },
+      customerInfo: { name: 'An' },
+    };
+    const seats = [
+      { id: 'A1', status: 'booked' },
+      { id: 'A2', status: 'available' },
+      { id: 'A3', status: 'held' },
+    ];
+    const sync = (showtimeId) => ({ type: 'SYNC_SEAT_AVAILABILITY', payload: { showtimeId, seats } });
+    expect(bookingReducer(state, sync('previous'))).toBe(state);
+    const next = bookingReducer(state, sync('current'));
+    expect(next).toEqual({
+      ...state,
+      selectedSeats: [state.selectedSeats[1]],
+      removedSeatLabels: ['A1', 'A3', 'A4'],
+    });
+    expect(bookingReducer(next, sync('current'))).toBe(next);
+  });
+
   it('1. initializes showtime and resets previous state', () => {
     const dirty = { ...initialBookingState, selectedSeats: [{ id: 'A1' }], step: 'combos' };
     const next = bookingReducer(dirty, { type: 'INIT_SHOWTIME', payload: { showtimeId: 'st-1' } });

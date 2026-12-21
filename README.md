@@ -1,6 +1,6 @@
 # Cinema Ticket Booking System (CineVN)
 
-Hệ thống đặt vé xem phim trực tuyến theo kiến trúc hướng dịch vụ (**SOA**): **1 SPA React 19** (`apps/web`) + **3 dịch vụ Express 5** (`services/api`, `services/payment`, `services/notification`) + **PostgreSQL 17** theo mô hình **database-per-service** (3 cơ sở dữ liệu độc lập `cinema_core`, `cinema_payment`, `cinema_notification` được khởi tạo qua `docker/postgres/init-databases.sql`).
+Hệ thống đặt vé xem phim trực tuyến theo kiến trúc hướng dịch vụ (**SOA**): **1 SPA React 19** (`apps/web`) + **3 dịch vụ Express 5** (`services/api`, `services/payment`, `services/notification`) + **PostgreSQL 17** theo mô hình **database-per-service** (3 cơ sở dữ liệu độc lập `cinema_core`, `cinema_payment`, `cinema_notification` được khởi tạo qua `docker/postgres/init-databases.sh`).
 
 ## Tài liệu dự án
 
@@ -34,6 +34,7 @@ docker compose up --build
 ```
 
 - Khi khởi chạy, các service chạy một lần `api-migrate`, `payment-migrate`, `notification-migrate` sẽ tự động chạy Knex `migrate:latest` cho từng database trước khi `api`, `payment`, `notification` khởi động.
+- Mật khẩu 3 user database (`core_user`, `payment_user`, `notification_user`) có thể cấu hình qua `CORE_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD` trong `.env` (mặc định bằng giá trị dev trong `.env.example`). Chỉ dùng ký tự an toàn cho URL (tránh `@`, `:`, `/`, `?`, `#`, `%`); việc đổi 3 biến này chỉ có tác dụng khi khởi tạo mới với volume `postgres_data` trống (`docker compose down -v` nếu cần tạo lại ở môi trường dev).
 - Không commit file `.env` lên Git.
 
 ## Seed dữ liệu mẫu (chạy tay)

@@ -96,6 +96,12 @@ jobs:
           NODE_ENV: test
           SEAT_HOLD_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
 
+      - name: Run Booking PostgreSQL Integration Tests
+        run: npm run test:booking:db --workspace=@cinema/api
+        env:
+          NODE_ENV: test
+          BOOKING_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
+
       - name: Build Front-end SPA
         run: npm run build
         env:
