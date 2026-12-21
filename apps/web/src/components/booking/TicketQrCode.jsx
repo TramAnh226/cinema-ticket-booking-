@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, QrCode } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,6 +7,22 @@ import { Button } from '@/components/ui/button';
 export function TicketQrCode({ payload, bookingCode }) {
   const [qrState, setQrState] = useState({ payload: '', dataUrl: '', error: false });
   const [copied, setCopied] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
+  const isMountedRef = useRef(true);
+  const copyInFlightRef = useRef(false);
+  const copyRequestIdRef = useRef(0);
+  const copiedTimerRef = useRef(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!payload) {
@@ -52,20 +68,46 @@ export function TicketQrCode({ payload, bookingCode }) {
 
   const handleCopy = async () => {
     const textToCopy = bookingCode || payload;
-    if (!textToCopy) return;
+    if (!textToCopy || copyInFlightRef.current) return;
+
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+
     if (typeof navigator?.clipboard?.writeText !== 'function') {
       setCopied(false);
       toast.error('Trình duyệt không hỗ trợ sao chép tự động. Vui lòng sao chép thủ công mã đặt chỗ.');
       return;
     }
+
+    const requestId = copyRequestIdRef.current + 1;
+    copyRequestIdRef.current = requestId;
+    copyInFlightRef.current = true;
+    setIsCopying(true);
+
     try {
       await navigator.clipboard.writeText(String(textToCopy));
+      if (!isMountedRef.current || copyRequestIdRef.current !== requestId) return;
       setCopied(true);
       toast.success('Đã sao chép mã đặt chỗ');
-      window.setTimeout(() => setCopied(false), 2000);
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
+        if (isMountedRef.current && copyRequestIdRef.current === requestId) {
+          setCopied(false);
+        }
+      }, 2000);
     } catch {
+      if (!isMountedRef.current || copyRequestIdRef.current !== requestId) return;
       setCopied(false);
       toast.error('Không thể sao chép mã đặt chỗ');
+    } finally {
+      if (copyRequestIdRef.current === requestId) {
+        copyInFlightRef.current = false;
+        if (isMountedRef.current) {
+          setIsCopying(false);
+        }
+      }
     }
   };
 
@@ -105,10 +147,11 @@ export function TicketQrCode({ payload, bookingCode }) {
             variant="outline"
             size="sm"
             onClick={handleCopy}
+            disabled={isCopying}
             aria-label="Sao chép mã đặt chỗ"
           >
             {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-            <span>{copied ? 'Đã chép' : 'Sao chép'}</span>
+            <span>{isCopying ? 'Đang chép...' : copied ? 'Đã chép' : 'Sao chép'}</span>
           </Button>
         </div>
         <p className="max-w-xs text-xs text-muted-foreground">

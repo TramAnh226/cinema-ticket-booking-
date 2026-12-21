@@ -431,4 +431,50 @@ describe('TicketQrCode clipboard handling', () => {
       }
     }
   });
+
+  it('disables copy button and ignores duplicate clicks while writeText is pending', async () => {
+    const user = userEvent.setup();
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
+    let resolveCopy;
+    const writeText = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveCopy = resolve;
+        }),
+    );
+
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    try {
+      render(<TicketQrCode payload="K7M4Q9XT2P" bookingCode="K7M4Q9XT2P" />);
+      const copyBtn = screen.getByRole('button', { name: 'Sao chép mã đặt chỗ' });
+
+      await user.click(copyBtn);
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(copyBtn).toBeDisabled();
+      expect(copyBtn).toHaveTextContent('Đang chép...');
+      expect(toast.success).not.toHaveBeenCalled();
+
+      // Nhấn lặp trong lúc writeText chưa hoàn tất không được gọi lại writeText
+      await user.click(copyBtn);
+      expect(writeText).toHaveBeenCalledTimes(1);
+
+      resolveCopy();
+      await waitFor(() => {
+        expect(copyBtn).toBeEnabled();
+        expect(copyBtn).toHaveTextContent('Đã chép');
+      });
+      expect(toast.success).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        delete navigator.clipboard;
+      }
+    }
+  });
 });
