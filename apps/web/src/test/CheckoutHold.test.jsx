@@ -44,13 +44,14 @@ const ok = (data) => Response.json({ data });
 const error = (status, code) => Response.json({ error: { code } }, { status });
 const button = (name) => screen.getByRole('button', { name });
 
-function setup({ guest = true, local = true, other = false } = {}) {
+function setup({ guest = true, local = true, other = false, realBooking = false } = {}) {
   const user = userEvent.setup();
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30000 } },
   });
   const hold = holdAction([seat]).payload;
   const api = {
+    book: vi.fn(),
     active: vi.fn(() => ok(hold)),
     release: vi.fn(() => new Response(null, { status: 204 })),
     put: vi.fn(() => ok(hold)),
@@ -63,6 +64,7 @@ function setup({ guest = true, local = true, other = false } = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url, options) => {
+      if (url.endsWith('/bookings')) return api.book(options);
       if (url.endsWith('/seat-holds/active')) return api.active(options);
       if (url.endsWith('/owner')) return api.put(options, url);
       if (options.method === 'DELETE') return api.release(options, url);
@@ -106,7 +108,7 @@ function setup({ guest = true, local = true, other = false } = {}) {
         <Routes>
           <Route
             path="/showtimes/:showtimeId/checkout"
-            element={<CheckoutShowtimePage onConfirm={vi.fn()} />}
+            element={<CheckoutShowtimePage onConfirm={realBooking ? undefined : vi.fn()} />}
           />
           <Route path="*" element={<p>SeatMap</p>} />
         </Routes>
@@ -645,6 +647,265 @@ it('restores a replacement hold on direct reentry without releasing either hold'
   expect(state().hold).toEqual(next);
   expect(state().step).toBe('combos');
   expect(api.release).not.toHaveBeenCalled();
+});
+
+const bookingCode = 'K7M4Q9XT2P';
+function createdBooking(seatSubtotal = 75000, comboSubtotal = 65000) {
+  return Response.json(
+    {
+      data: {
+        bookingId: seatId(9),
+        bookingCode,
+        status: 'pending_payment',
+        seatSubtotal,
+        comboSubtotal,
+        totalAmount: seatSubtotal + comboSubtotal,
+        paymentUrl: null,
+        paymentExpiresAt: null,
+      },
+    },
+    { status: 201 },
+  );
+}
+async function readyToBook(guest = true) {
+  const fixture = setup({ guest, realBooking: true });
+  const { start, click } = fixture;
+  await start();
+  await waitFor(() => expect(button('Tiếp tục')).toBeEnabled());
+  await click('Tiếp tục');
+  if (guest) {
+    fireEvent.change(screen.getByLabelText(/Họ và tên/), { target: { value: 'An' } });
+    fireEvent.change(screen.getByLabelText(/Email nhận vé/), {
+      target: { value: 'an@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/Số điện thoại/), { target: { value: '0901234567' } });
+  }
+  return fixture;
+}
+it('booking: submits the Guest order once and clears a consumed hold even with a null payment URL', async () => {
+  const { api, state, click } = await readyToBook();
+  const { promise, resolve } = Promise.withResolvers();
+  api.book.mockReturnValueOnce(promise);
+  await click(/^Thanh toán/);
+  expect(button('Đang xử lý…')).toBeDisabled();
+  fireEvent.click(button('Đang xử lý…'));
+  expect(api.book).toHaveBeenCalledTimes(1);
+  const [opts] = api.book.mock.calls[0];
+  expect(opts.method).toBe('POST');
+  expect(opts.headers.get('Idempotency-Key')).toMatch(/^[a-f0-9-]{36}$/);
+  expect(JSON.parse(opts.body)).toEqual({
+    holdId,
+    guest: { fullName: 'An', email: 'an@example.com', phone: '0901234567' },
+    combos: [{ comboId: combo.id, quantity: 1 }],
+    expectedTotalAmount: 140000,
+  });
+  await act(async () => resolve(createdBooking()));
+  expect(await screen.findByText(bookingCode)).toBeVisible();
+  expect(screen.getByText(/Đã tạo đơn vé. Đang chờ thanh toán/)).toBeVisible();
+  expect(state().hold).toBeNull();
+  expect(state().customerInfo).toBeNull();
+  expect(api.release).not.toHaveBeenCalled();
+});
+it('booking: replays after navigation and expiry before checking active, without a second order', async () => {
+  const { api, click, back, open, hold } = await readyToBook(false);
+  api.book.mockRejectedValueOnce(new TypeError('offline')).mockReturnValueOnce(createdBooking());
+  await click(/^Thanh toán/);
+  await screen.findByText('Kiểm tra lại đơn');
+  await back();
+  api.active.mockClear();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(hold.expiresAt) + 2000);
+  try {
+    await open();
+    await click('Kiểm tra lại đơn');
+    await screen.findByText(bookingCode);
+    expect(api.active).not.toHaveBeenCalled();
+    const [first, second] = api.book.mock.calls.map(([o]) => o);
+    expect(second.body).toBe(first.body);
+    expect(second.headers.get('Idempotency-Key')).toBe(first.headers.get('Idempotency-Key'));
+    expect(second.headers.get('Authorization')).toBe('Bearer jwt');
+    expect(JSON.parse(second.body)).not.toHaveProperty('guest');
+  } finally {
+    clock.mockRestore();
+  }
+});
+it('booking: accepts a late 201 on another route without redirecting', async () => {
+  const { api, click, back, open, state } = await readyToBook();
+  const { promise, resolve } = Promise.withResolvers();
+  api.book.mockReturnValueOnce(promise);
+  await click(/^Thanh toán/);
+  await back();
+  await act(async () => resolve(createdBooking()));
+  expect(screen.getByText('SeatMap')).toBeVisible();
+  expect(state().hold).toBeNull();
+  await open();
+  await screen.findByText(bookingCode);
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+it('booking: ignores a late receipt after switching accounts', async () => {
+  const { api, click, auth, state } = await readyToBook(false);
+  const { promise, resolve } = Promise.withResolvers();
+  api.book.mockReturnValueOnce(promise);
+  await click(/^Thanh toán/);
+  api.active.mockReturnValueOnce(ok(null));
+  act(() => auth().setSession({ ...member, id: 'other' }, 'other'));
+  await act(async () => resolve(createdBooking()));
+  expect(state().order).toBeNull();
+  expect(screen.queryByText(bookingCode)).toBeNull();
+});
+it('booking: refreshes both ticket and selected combo prices and waits for a new confirmation', async () => {
+  const { api, click } = await readyToBook(false);
+  api.book
+    .mockReturnValueOnce(
+      Response.json(
+        {
+          error: {
+            code: 'PRICE_CHANGED',
+            details: { seatSubtotal: 85000, comboSubtotal: 80000, totalAmount: 165000 },
+          },
+        },
+        { status: 409 },
+      ),
+    )
+    .mockReturnValueOnce(createdBooking(85000, 80000));
+  api.detail.mockReturnValueOnce(ok({ ...show, pricing: { basePrice: 85000 } }));
+  api.combo.mockReturnValueOnce(ok({ ...combo, price: 80000 }));
+  await click(/^Thanh toán/);
+  await waitFor(() => expect(button(/^Thanh toán 165/)).toBeEnabled());
+  expect(api.book).toHaveBeenCalledTimes(1);
+  await click(/^Thanh toán 165/);
+  await screen.findByText(bookingCode);
+  const [first, second] = api.book.mock.calls.map(([o]) => o);
+  expect(second.headers.get('Idempotency-Key')).not.toBe(first.headers.get('Idempotency-Key'));
+  expect(JSON.parse(second.body).expectedTotalAmount).toBe(165000);
+});
+it('booking: shows validation next to the Guest field and submits corrections with a new key', async () => {
+  const { api, click } = await readyToBook();
+  api.book
+    .mockReturnValueOnce(
+      Response.json(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            details: { fieldErrors: { 'guest.email': ['Email cần sửa'] } },
+          },
+        },
+        { status: 422 },
+      ),
+    )
+    .mockReturnValueOnce(createdBooking());
+  await click(/^Thanh toán/);
+  await screen.findByText('Email cần sửa');
+  fireEvent.change(screen.getByLabelText(/Email nhận vé/), {
+    target: { value: 'next@example.com' },
+  });
+  await click(/^Thanh toán/);
+  await screen.findByText(bookingCode);
+  expect(api.book.mock.calls[0][0].headers.get('Idempotency-Key')).not.toBe(
+    api.book.mock.calls[1][0].headers.get('Idempotency-Key'),
+  );
+});
+it('booking: removes a rejected combo before resubmitting', async () => {
+  const { api, click } = await readyToBook(false);
+  api.book
+    .mockReturnValueOnce(
+      Response.json(
+        { error: { code: 'COMBO_UNAVAILABLE', details: { comboIds: [combo.id] } } },
+        { status: 409 },
+      ),
+    )
+    .mockReturnValueOnce(createdBooking(75000, 0));
+  await click(/^Thanh toán/);
+  await click(/Bỏ khỏi đơn/);
+  await click('Tiếp tục không chọn bắp nước');
+  await click(/^Thanh toán/);
+  await screen.findByText(bookingCode);
+  expect(JSON.parse(api.book.mock.calls[1][0].body).combos).toEqual([]);
+});
+it.each([
+  [409, 'HOLD_EXPIRED'],
+  [404, 'HOLD_NOT_FOUND'],
+  [409, 'SHOWTIME_NOT_ON_SALE'],
+])('booking: blocks stale checkout after %s %s', async (status, code) => {
+  const { api, click, state } = await readyToBook(false);
+  api.book.mockReturnValueOnce(error(status, code));
+  await click(/^Thanh toán/);
+  await screen.findByRole('link', {
+    name: code === 'SHOWTIME_NOT_ON_SALE' ? 'Chọn suất khác' : 'Chọn lại ghế',
+  });
+  expect(state().hold).toBeNull();
+  expect(api.release).not.toHaveBeenCalled();
+});
+it.each([
+  [429, 'RATE_LIMITED'],
+  [409, 'REQUEST_IN_PROGRESS'],
+])('booking: respects Retry-After for %s %s', async (status, code) => {
+  const { api, click } = await readyToBook(false);
+  api.book.mockReturnValueOnce(
+    Response.json({ error: { code } }, { status, headers: { 'Retry-After': '10' } }),
+  );
+  await click(/^Thanh toán/);
+  expect(await screen.findByRole('button', { name: /Thử lại sau/ })).toBeDisabled();
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+
+it('booking: blocks a stale quote after 409 and rechecks without posting again', async () => {
+  const { api, click } = await readyToBook(false);
+  api.book.mockReturnValueOnce(
+    Response.json(
+      {
+        error: {
+          code: 'PRICE_CHANGED',
+          details: { seatSubtotal: 85000, comboSubtotal: 65000, totalAmount: 150000 },
+        },
+      },
+      { status: 409 },
+    ),
+  );
+  await click(/^Thanh toán/);
+  await screen.findByRole('button', { name: 'Tải lại giá' });
+  expect(button(/^Thanh toán/)).toBeDisabled();
+  api.detail.mockReturnValueOnce(ok({ ...show, pricing: { basePrice: 85000 } }));
+  await click('Tải lại giá');
+  await waitFor(() => expect(button(/^Thanh toán 150/)).toBeEnabled());
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+it('booking: retains the same key through 500 and a second lost response', async () => {
+  const { api, click } = await readyToBook();
+  api.book
+    .mockReturnValueOnce(error(500, 'INTERNAL_SERVER_ERROR'))
+    .mockRejectedValueOnce(new TypeError('offline'))
+    .mockReturnValueOnce(createdBooking());
+  await click(/^Thanh toán/);
+  await click('Kiểm tra lại đơn');
+  await click('Kiểm tra lại đơn');
+  await screen.findByText(bookingCode);
+  expect(api.book).toHaveBeenCalledTimes(3);
+  expect(new Set(api.book.mock.calls.map(([o]) => o.headers.get('Idempotency-Key'))).size).toBe(1);
+  expect(new Set(api.book.mock.calls.map(([o]) => o.body)).size).toBe(1);
+});
+it('booking: accepts a non-null payment link without starting another payment session', async () => {
+  const { api, click, state } = await readyToBook(false);
+  const result = await createdBooking().json();
+  result.data.paymentUrl = 'https://payment.example.com/pay/demo-session';
+  result.data.paymentExpiresAt = '2026-12-17T12:14:00.000Z';
+  api.book.mockReturnValueOnce(Response.json(result, { status: 201 }));
+  await click(/^Thanh toán/);
+  await screen.findByText(bookingCode);
+  expect(state().order.receipt).toEqual(result.data);
+  expect(fetch.mock.calls.some(([url]) => url.includes('payment-sessions'))).toBe(false);
+});
+it('booking: reentry while POST is pending waits instead of restoring a consumed hold', async () => {
+  const { api, click, back, open } = await readyToBook();
+  const { promise, resolve } = Promise.withResolvers();
+  api.book.mockReturnValueOnce(promise);
+  await click(/^Thanh toán/);
+  await back();
+  await open();
+  expect(await screen.findByText(/Đang chờ kết quả đặt vé/)).toBeVisible();
+  expect(api.active).not.toHaveBeenCalled();
+  await act(async () => resolve(createdBooking()));
+  await screen.findByText(bookingCode);
+  expect(api.book).toHaveBeenCalledTimes(1);
 });
 
 function handoff() {

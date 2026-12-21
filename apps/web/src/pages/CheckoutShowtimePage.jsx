@@ -4,6 +4,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { showtimeDetailParamsSchema, updatePricingRuleSchema } from '@cinema/shared';
 import { CalendarX2 } from 'lucide-react';
 import { useBooking } from '@/contexts/BookingContext';
+import { CheckoutBooking } from '@/components/booking/CheckoutBooking';
 import { CheckoutHoldBoundary } from '@/components/booking/CheckoutHoldBoundary';
 import { comboListOptions, readSelectedCombo } from '@/lib/catalogApi';
 import { apiFetch } from '@/lib/apiClient';
@@ -133,12 +134,21 @@ function ShowtimeCheckout({ showtime, stopNotice, retryNotice, onConfirm }) {
 
 export default function CheckoutShowtimePage({ onConfirm }) {
   const showtimeId = useParams().showtimeId?.toLowerCase();
+  const { state } = useBooking();
   const valid = showtimeDetailParamsSchema.safeParse({ id: showtimeId }).success;
   if (!valid) return <CheckoutNotice>Không tìm thấy suất chiếu.</CheckoutNotice>;
   return (
-    <CheckoutHoldBoundary showtimeId={showtimeId}>
-      <ShowtimeData showtimeId={showtimeId} onConfirm={onConfirm} />
-    </CheckoutHoldBoundary>
+    <CheckoutBooking key={showtimeId} showtimeId={showtimeId}>
+      {(submit) => (
+        <CheckoutHoldBoundary showtimeId={showtimeId}>
+          <ShowtimeData
+            key={state.quoteRevision}
+            showtimeId={showtimeId}
+            onConfirm={onConfirm ?? submit}
+          />
+        </CheckoutHoldBoundary>
+      )}
+    </CheckoutBooking>
   );
 }
 

@@ -204,7 +204,16 @@ function HoldCheckout({
   const quotes = useComboQuotes(comboOptions, comboList?.updatedAt, comboChecks);
   const checkError = comboChecks.some((check) => check.isError);
   const checking = comboChecks.some((check) => check.isPending || check.isFetching);
-  const [rejectedIds, setRejectedIds] = useState(() => new Set());
+  const rejection =
+    state.order?.status === 'rejected' && state.order.holdId === holdId ? state.order : null;
+  const [rejectedIds, setRejectedIds] = useState(
+    () =>
+      new Set(
+        rejection?.code === 'COMBO_UNAVAILABLE' && Array.isArray(rejection.details?.comboIds)
+          ? rejection.details.comboIds
+          : [],
+      ),
+  );
   // Remember explicit rejections for this hold even after leaving the catalog page.
   const unavailableIds = new Set(rejectedIds);
   for (const { id } of selected) {
@@ -232,6 +241,17 @@ function HoldCheckout({
   const totals = latest && (checkoutTotals(selectedSeats, combos, acceptedPricing) ?? latest);
   const priceChanged = changes.size > 0 || latest?.seatSubtotal !== totals?.seatSubtotal;
 
+  const rejected = rejection?.rejectedQuote;
+  const staleQuote =
+    !checking &&
+    !blocked &&
+    latest &&
+    rejected &&
+    latest.totalAmount === rejected.expectedTotalAmount &&
+    combos.length === rejected.combos.length &&
+    combos.every(({ id, quantity }) =>
+      rejected.combos.some((item) => item.comboId === id && item.quantity === quantity),
+    );
   const newQuote = latest && priceChanged && !missingPrice;
   // Replace the action if prices change mid-press, even if the total stays the same.
   const actionKey = newQuote ? JSON.stringify([latest.seatSubtotal, ...changes]) : 'current';
@@ -251,7 +271,11 @@ function HoldCheckout({
   const step = pending || (state.step === 'checkout' && !blocked) ? 'checkout' : 'combos';
   const contactTitle = customer ? 'Kiểm tra thông tin' : 'Thông tin nhận vé';
   const formId = useId();
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(() => {
+    if (rejection?.code === 'PRICE_UNAVAILABLE') return 'Chưa có giá vé cho suất chiếu này.';
+
+    return '';
+  });
   const submitting = useRef(false);
   // A late 422 must not update the shared form or navigate the next hold.
   useLayoutEffect(
@@ -287,7 +311,16 @@ function HoldCheckout({
   }
 
   function continueToContact() {
-    if (change.blocked() || checking || blocked || missingPrice || !latest || !canProceed()) return;
+    if (
+      staleQuote ||
+      change.blocked() ||
+      checking ||
+      blocked ||
+      missingPrice ||
+      !latest ||
+      !canProceed()
+    )
+      return;
     acceptPrices();
     goTo('checkout');
   }
@@ -301,6 +334,7 @@ function HoldCheckout({
 
   async function confirm(guest) {
     if (
+      staleQuote ||
       change.blocked() ||
       checking ||
       submitting.current ||
@@ -328,7 +362,7 @@ function HoldCheckout({
     } catch (error) {
       if (!submitting.current) return;
       // V22: a lost response is not proof that the hold was unused.
-      // Only a replay of the same booking request can resolve this (C2f).
+      // CheckoutBooking owns the replay above this form and the hold timer.
       if (
         !error?.status ||
         error.status >= 500 ||
@@ -447,6 +481,18 @@ function HoldCheckout({
               </Button>
             </div>
           )}
+          {!pending && staleQuote && (
+            <div role="alert" className="space-y-2">
+              <p>Giá đã thay đổi. Vui lòng tải lại giá trước khi tiếp tục.</p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => dispatch({ type: 'RECHECK_PRICE' })}
+              >
+                Tải lại giá
+              </Button>
+            </div>
+          )}
           {change.error && (
             <p role="alert" className="text-destructive">
               {change.error}
@@ -462,7 +508,7 @@ function HoldCheckout({
               key={step + ':' + actionKey}
               type="button"
               className="mt-2 h-auto min-h-11 w-full whitespace-normal"
-              disabled={change.uncertain || checking || blocked || missingPrice}
+              disabled={staleQuote || change.uncertain || checking || blocked || missingPrice}
               onClick={continueToContact}
             >
               {newQuote
@@ -480,7 +526,13 @@ function HoldCheckout({
               form={customer ? undefined : formId}
               onClick={customer ? () => confirm() : undefined}
               disabled={
-                change.uncertain || checking || pending || missingPrice || !holdId || !onConfirm
+                staleQuote ||
+                change.uncertain ||
+                checking ||
+                pending ||
+                missingPrice ||
+                !holdId ||
+                !onConfirm
               }
               className="mt-2 h-auto min-h-11 w-full whitespace-normal"
             >

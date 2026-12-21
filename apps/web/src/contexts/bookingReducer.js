@@ -35,6 +35,8 @@ export const initialBookingState = {
   customerInfo: null,
   acceptedPricing: null,
   checkoutOwner: null,
+  order: null,
+  quoteRevision: 0,
   holdTransfer: 'idle',
   hold: null,
   step: 'seats', // 'seats' | 'combos' | 'checkout'
@@ -83,14 +85,40 @@ export function bookingReducer(state, action) {
         ...(sameShow ? state : initialBookingState),
         showtimeId: hold.showtimeId,
         selectedSeats: seats,
+        order: state.order?.holdId === hold.holdId ? state.order : null,
         checkoutOwner: state.hold?.holdId === hold.holdId ? state.checkoutOwner : null,
         hold,
         step: state.hold?.holdId === hold.holdId ? state.step : 'combos',
       };
     }
+    case 'BOOKING_SENT': {
+      const { attempt, view } = action.payload;
+      if (view && state.hold?.holdId !== attempt.holdId) return state;
+      if (!view && state.order?.attempt?.key !== attempt.key) return state;
+      const { owner, showtimeId, holdId } = attempt;
+      return { ...state, order: { status: 'pending', owner, showtimeId, holdId, attempt, view } };
+    }
+    case 'BOOKING_SETTLED': {
+      const { key, outcome } = action.payload;
+      if (state.order?.status !== 'pending' || state.order.attempt.key !== key) return state;
+      const { owner, showtimeId, holdId, attempt } = state.order;
+      const order = { owner, showtimeId, holdId, ...outcome };
+      if (outcome.status === 'uncertain') return { ...state, order: { ...order, attempt } };
+      if (outcome.status === 'created') return { ...initialBookingState, showtimeId, order };
+      if (outcome.status === 'stopped') return { ...state, order, hold: null, checkoutOwner: null };
+      const refresh = ['PRICE_CHANGED', 'PRICE_UNAVAILABLE'].includes(outcome.code);
+      return { ...state, order, quoteRevision: state.quoteRevision + (refresh ? 1 : 0) };
+    }
+    case 'RECHECK_PRICE':
+      return state.order?.status === 'rejected'
+        ? { ...state, quoteRevision: state.quoteRevision + 1 }
+        : state;
+    case 'CLEAR_BOOKING_REQUEST':
+      return { ...state, order: null };
     case 'RESET_GUEST_DRAFT':
       return {
         ...state,
+        order: null,
         customerInfo: null,
         combos: {},
         acceptedPricing: null,
@@ -114,6 +142,7 @@ export function bookingReducer(state, action) {
       return {
         ...state,
         hold,
+        order: state.order?.holdId === hold.holdId ? state.order : null,
         checkoutOwner: same ? state.checkoutOwner : null,
         step: same ? state.step : 'combos',
       };
