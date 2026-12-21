@@ -7,23 +7,6 @@ const slugField = (max) =>
     .max(max)
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug không hợp lệ');
 const nullableText = (max) => z.string().trim().max(max).nullable().optional();
-
-export function isSupportedPosterUrl(value) {
-  if (typeof value !== 'string') return false;
-  if (/^\/images\/movies\/[a-z0-9-]+\.(?:svg|webp|jpg|jpeg|png)$/.test(value)) return true;
-  try {
-    const parsed = new URL(value);
-    const parts = parsed.pathname.split('/').filter(Boolean);
-    return parsed.protocol === 'https:' &&
-      parsed.hostname === 'res.cloudinary.com' &&
-      !parsed.username && !parsed.password &&
-      /^[a-z0-9_-]+$/i.test(parts[0] ?? '') &&
-      parts[1] === 'image' && parts[2] === 'upload' &&
-      Boolean(parts[3]);
-  } catch {
-    return false;
-  }
-}
 const genreFields = {
   name: z.string().trim().min(1, 'Tên thể loại không được rỗng').max(100),
   slug: slugField(100),
@@ -47,7 +30,10 @@ const movieFields = {
   releaseDate: z.iso.date().nullable().optional(),
   posterUrl: z
     .string()
-    .refine(isSupportedPosterUrl, 'Đường dẫn ảnh không hợp lệ')
+    .regex(
+      /^\/images\/movies\/[a-z0-9-]+\.(?:svg|webp|jpg|jpeg|png)$/,
+      'Đường dẫn ảnh không hợp lệ',
+    )
     .nullable()
     .optional(),
   trailerUrl: z

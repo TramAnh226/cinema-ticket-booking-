@@ -21,8 +21,6 @@ async function writeCatalog(action) {
         formErrors: [],
         fieldErrors: { ageRating: ['Phim đang chiếu cần phân loại tuổi'] },
       });
-    if (error.code === 'INVALID_POSTER_URL')
-      throw new AppError(422, 'INVALID_POSTER_URL', 'Poster phải thuộc host ảnh được cho phép');
     if (['23514', '22001', '22003', '22007', '22008', '22021'].includes(error.code)) {
       throw new AppError(422, 'INVALID_CATALOG_DATA', 'Dữ liệu danh mục không hợp lệ');
     }

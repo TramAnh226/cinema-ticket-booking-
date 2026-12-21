@@ -15,7 +15,7 @@ import {
 } from './middlewares/security.js';
 import { buildOpenApiDocument } from './openapi/spec.js';
 import { createV1Router } from './routes/api/v1.routes.js';
-import { createShareRouter } from './routes/share.routes.js';
+import shareRoutes from './routes/share.routes.js';
 
 export function createApp(options = {}) {
   const app = express();
@@ -39,13 +39,7 @@ export function createApp(options = {}) {
   app.get('/openapi.json', systemController.createOpenApiHandler(openApiDoc));
 
   // SSR share route (mục 1, 2.3 & 4.1)
-  app.use(
-    '/share',
-    createShareRouter({
-      catalogModel: options.catalogModel,
-      showtimeModel: options.showtimeModel,
-    }),
-  );
+  app.use('/share', shareRoutes);
 
   // RESTful API v1
   app.use('/api/v1', createV1Router(options));

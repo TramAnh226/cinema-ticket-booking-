@@ -4,7 +4,6 @@ import {
   catalogSlugParamsSchema,
   movieListQuerySchema,
   movieSuggestQuerySchema,
-  isSupportedPosterUrl,
 } from '../src/index.js';
 import {
   createMovieSchema,
@@ -26,13 +25,6 @@ describe('Catalog write schemas', () => {
     expect(createMovieSchema.parse(validMovie)).toEqual(validMovie);
     expect(updateMovieSchema.parse({ title: 'Tên mới' })).toEqual({ title: 'Tên mới' });
     expect(updateMovieSchema.parse({ releaseDate: null })).toEqual({ releaseDate: null });
-  });
-  it('allows local posters and constrained Cloudinary images only', () => {
-    expect(isSupportedPosterUrl('/images/movies/demo.svg')).toBe(true);
-    expect(isSupportedPosterUrl('https://res.cloudinary.com/cinevn/image/upload/posters/demo.jpg')).toBe(true);
-    expect(isSupportedPosterUrl('https://evil.example/poster.jpg')).toBe(false);
-    expect(isSupportedPosterUrl('http://res.cloudinary.com/cinevn/image/upload/demo.jpg')).toBe(false);
-    expect(isSupportedPosterUrl('https://res.cloudinary.com/cinevn/upload/demo.jpg')).toBe(false);
   });
   it.each([
     { title: ' ' },

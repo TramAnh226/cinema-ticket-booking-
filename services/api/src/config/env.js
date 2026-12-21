@@ -73,7 +73,6 @@ const envSchema = z.object({
     .default(false),
   CORE_DATABASE_URL: z.string().min(1),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
-  CLOUDINARY_URL: z.string().optional().default(''),
   PUBLIC_API_URL: z.string().default('http://localhost:4000'),
   JWT_ACCESS_SECRET: z
     .string()

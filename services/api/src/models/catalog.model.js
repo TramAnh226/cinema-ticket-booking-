@@ -1,6 +1,5 @@
 import { db } from '../db/knex.js';
 import { escapeMovieSearch, movieSearchExpression } from '../db/movie-search.js';
-import { isAllowedPosterUrl } from '../utils/posterUrl.js';
 
 const movieColumns = {
   title: 'title',
@@ -24,14 +23,6 @@ function movieWriteRow(input) {
       .filter(([field]) => Object.hasOwn(input, field))
       .map(([field, column]) => [column, input[field]]),
   );
-}
-
-function validatePosterUrl(input) {
-  if (Object.hasOwn(input, 'posterUrl') && !isAllowedPosterUrl(input.posterUrl)) {
-    throw Object.assign(new Error('Đường dẫn poster không thuộc allowlist'), {
-      code: 'INVALID_POSTER_URL',
-    });
-  }
 }
 
 async function requireGenres(trx, ids) {
@@ -143,7 +134,6 @@ export function createCatalogModel(connection = db) {
       return connection('genres').where({ id }).delete();
     },
     async createMovie(input) {
-      validatePosterUrl(input);
       return connection.transaction(async (trx) => {
         await requireGenres(trx, input.genreIds);
         const [movie] = await trx('movies').insert(movieWriteRow(input)).returning('id');
@@ -154,7 +144,6 @@ export function createCatalogModel(connection = db) {
       });
     },
     async updateMovie(id, input) {
-      validatePosterUrl(input);
       return connection.transaction(async (trx) => {
         const existing = await trx('movies').where({ id }).forUpdate().first();
         if (!existing) return undefined;
