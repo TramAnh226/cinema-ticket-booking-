@@ -47,10 +47,59 @@ function buildResetUrl(rawToken) {
   return `${clientBase}/reset-password?token=${encodeURIComponent(rawToken)}`;
 }
 
+async function issuePasswordResetTokenWithRetry(authModel, payload, maxAttempts = 2) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await authModel.createPasswordResetToken(payload);
+      return true;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
+}
+
 export function createAuthController({
   authModel = createKnexAuthModel(),
   notificationClient = defaultNotificationClient,
 } = {}) {
+  async function processForgotPasswordAsync({ email, requestId }) {
+    try {
+      const user = await authModel.findUserByEmail(email);
+      if (!user || !user.is_active) {
+        return;
+      }
+
+      const rawToken = generateHexToken(32);
+      const tokenHash = hashToken(rawToken);
+      const expiresAt = new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
+
+      await issuePasswordResetTokenWithRetry(authModel, {
+        id: crypto.randomUUID(),
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+      });
+
+      if (typeof notificationClient?.sendPasswordResetEmail === 'function') {
+        await notificationClient.sendPasswordResetEmail({
+          to: user.email,
+          fullName: user.full_name,
+          resetUrl: buildResetUrl(rawToken),
+          requestId,
+        });
+      }
+    } catch (err) {
+      logger.error(
+        {
+          requestId,
+          err: err?.message,
+        },
+        'Lỗi xử lý yêu cầu đặt lại mật khẩu bất đồng bộ',
+      );
+    }
+  }
   return {
     async register(req, res, next) {
       try {
@@ -332,55 +381,13 @@ export function createAuthController({
     async forgotPassword(req, res, next) {
       try {
         const { email } = req.validatedBody;
-        const user = await authModel.findUserByEmail(email);
-
-        let resetEmailTask = null;
-        if (user && user.is_active) {
-          const rawToken = generateHexToken(32);
-          const tokenHash = hashToken(rawToken);
-          const expiresAt = new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
-
-          await authModel.createPasswordResetToken({
-            id: crypto.randomUUID(),
-            userId: user.id,
-            tokenHash,
-            expiresAt,
-          });
-
-          if (typeof notificationClient?.sendPasswordResetEmail === 'function') {
-            resetEmailTask = {
-              to: user.email,
-              fullName: user.full_name,
-              resetUrl: buildResetUrl(rawToken),
-              requestId: req.id,
-              userId: user.id,
-            };
-          }
-        }
+        const requestId = req.id;
 
         res.status(200).json({
           message: 'Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi.',
         });
 
-        if (resetEmailTask) {
-          Promise.resolve(
-            notificationClient.sendPasswordResetEmail({
-              to: resetEmailTask.to,
-              fullName: resetEmailTask.fullName,
-              resetUrl: resetEmailTask.resetUrl,
-              requestId: resetEmailTask.requestId,
-            }),
-          ).catch((notifyErr) => {
-            logger.error(
-              {
-                requestId: resetEmailTask.requestId,
-                userId: resetEmailTask.userId,
-                err: notifyErr?.message,
-              },
-              'Lỗi gửi email đặt lại mật khẩu',
-            );
-          });
-        }
+        Promise.resolve().then(() => processForgotPasswordAsync({ email, requestId }));
 
         return undefined;
       } catch (err) {

@@ -2,9 +2,10 @@ import '../src/openapi/extendZod.js';
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@cinema/shared';
 import { createApp } from '../src/app.js';
+import { logger } from '../src/config/logger.js';
 import { toSafeUserDto } from '../src/models/auth.model.js';
 import { signAccessToken } from '../src/services/token.service.js';
 
@@ -213,7 +214,8 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       .post('/api/v1/auth/forgot-password')
       .send({ email: 'an@example.com' });
     expect(forgotRes.status).toBe(200);
-    expect(sentResetEmails).toHaveLength(1);
+    expect(forgotRes.body).toEqual(unknownForgot.body);
+    await vi.waitFor(() => expect(sentResetEmails).toHaveLength(1));
 
     const resetToken = new URL(sentResetEmails[0].resetUrl).searchParams.get('token');
     expect(resetToken).toBeTruthy();
@@ -357,5 +359,113 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       .send({ isActive: false });
     expect(lockStaff.status).toBe(200);
     expect(lockStaff.body.data.isActive).toBe(false);
+  });
+
+  it('forgot-password returns identical 200 immediately without waiting for DB lookup, token write, or email send, and retries transient token write errors', async () => {
+    const store = createInMemoryStore();
+    const userId = crypto.randomUUID();
+    store.users.set(userId, {
+      id: userId,
+      full_name: 'Trần Bình',
+      email: 'binh@example.com',
+      phone: '0901234567',
+      password_hash: 'hash',
+      role: ROLES.CUSTOMER,
+      is_active: true,
+      email_verified_at: new Date(),
+    });
+
+    let releaseLookup;
+    let releaseTokenWrite;
+    let tokenWriteAttempts = 0;
+    const sentResetEmails = [];
+
+    const wrappedAuthModel = {
+      ...store.authModel,
+      async findUserByEmail(email) {
+        if (email === 'binh@example.com') {
+          await new Promise((resolve) => {
+            releaseLookup = resolve;
+          });
+        }
+        return store.authModel.findUserByEmail(email);
+      },
+      async createPasswordResetToken(payload) {
+        tokenWriteAttempts += 1;
+        if (tokenWriteAttempts === 1) {
+          await new Promise((resolve) => {
+            releaseTokenWrite = resolve;
+          });
+          throw new Error('Transient DB blip');
+        }
+        return store.authModel.createPasswordResetToken(payload);
+      },
+    };
+
+    const app = createApp({
+      authModel: wrappedAuthModel,
+      adminUsersModel: store.adminUsersModel,
+      notificationClient: {
+        async sendPasswordResetEmail(payload) {
+          sentResetEmails.push(payload);
+          return { sent: true };
+        },
+      },
+    });
+
+    const existingRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'binh@example.com' });
+    const missingRes = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'nobody@example.com' });
+
+    // Both responses settle immediately with identical status, headers, and body while lookup/write are still pending
+    expect(existingRes.status).toBe(200);
+    expect(missingRes.status).toBe(200);
+    expect(existingRes.body).toEqual(missingRes.body);
+    expect(existingRes.headers['cache-control']).toBe('no-store');
+    expect(missingRes.headers['cache-control']).toBe('no-store');
+    expect(sentResetEmails).toHaveLength(0);
+
+    await vi.waitFor(() => expect(typeof releaseLookup).toBe('function'));
+    releaseLookup();
+    await vi.waitFor(() => expect(typeof releaseTokenWrite).toBe('function'));
+    releaseTokenWrite();
+
+    await vi.waitFor(() => {
+      expect(tokenWriteAttempts).toBe(2);
+      expect(sentResetEmails).toHaveLength(1);
+    });
+
+    // If token persistence fails on all retries, error is logged and email is NOT sent
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      const failingApp = createApp({
+        authModel: {
+          ...store.authModel,
+          async createPasswordResetToken() {
+            throw new Error('DB down');
+          },
+        },
+        adminUsersModel: store.adminUsersModel,
+        notificationClient: {
+          async sendPasswordResetEmail(payload) {
+            sentResetEmails.push(payload);
+            return { sent: true };
+          },
+        },
+      });
+
+      const res = await request(failingApp)
+        .post('/api/v1/auth/forgot-password')
+        .send({ email: 'binh@example.com' });
+      expect(res.status).toBe(200);
+
+      await vi.waitFor(() => expect(errorSpy).toHaveBeenCalled());
+      expect(sentResetEmails).toHaveLength(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
