@@ -119,6 +119,8 @@ describe('RequireAdmin and AdminLayout', () => {
     expect(screen.getByRole('link', { name: 'Cụm rạp' })).toHaveAttribute('href', '/admin/cinemas');
     expect(screen.getByRole('link', { name: 'Phòng chiếu' })).toHaveAttribute('href', '/admin/screens');
     expect(screen.getByRole('link', { name: 'Thể loại' })).toHaveAttribute('href', '/admin/genres');
+    expect(screen.getByRole('link', { name: 'Combo' })).toHaveAttribute('href', '/admin/combos');
+    expect(screen.getByRole('link', { name: 'Bảng giá' })).toHaveAttribute('href', '/admin/pricing');
     const movies = screen.getByRole('link', { name: 'Phim' });
     expect(movies).toHaveAttribute('href', '/admin/movies');
     expect(movies).toHaveAttribute('aria-current', 'page');

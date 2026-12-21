@@ -64,7 +64,13 @@ it('gợi ý slug tiếng Việt, giữ slug nhập tay và tạo phim với nhi
   await user.type(input('Slug'), 'dem-he');
   await user.type(input('Tên phim'), ' 2');
   await user.type(input('Thời lượng'), '105');
-  await user.type(input('Ngày khởi chiếu'), '2026-12-04');
+  const date = input('Ngày khởi chiếu');
+  // Browsers without native date support expose a text input.
+  date.type = 'text';
+  await user.type(date, '2026-02-30');
+  expect(date).not.toHaveAccessibleDescription();
+  await user.clear(date);
+  await user.type(date, '2026-12-04');
   expect(input('Ngày khởi chiếu')).toHaveAccessibleDescription(/04\/12\/2026/);
   await user.click(input('Hài'));
   await user.click(input('Gia đình'));

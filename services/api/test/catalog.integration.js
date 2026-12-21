@@ -351,6 +351,7 @@ test('handles movie business errors without partial writes or leaked SQL errors'
   });
   assert.equal(invalidGenre.status, 422);
   assert.equal(invalidGenre.body.error.code, 'INVALID_GENRES');
+  assert.deepEqual(invalidGenre.body.error.details.formErrors, []);
   assert.ok(invalidGenre.body.error.details.fieldErrors.genreIds[0]);
   assert.equal((await db('movies').where({ id: movie.id }).first()).title, movie.title);
   assert.deepEqual(
@@ -402,6 +403,7 @@ test('validates age ratings on PATCH against the stored movie status', async () 
   const missingRating = await adminRequest('patch', path).send({ status: 'now_showing' });
   assert.equal(missingRating.status, 422);
   assert.equal(missingRating.body.error.code, 'INVALID_MOVIE_STATE');
+  assert.deepEqual(missingRating.body.error.details.formErrors, []);
   assert.ok(missingRating.body.error.details.fieldErrors.ageRating[0]);
   assert.equal(
     (await adminRequest('patch', path).send({ status: 'now_showing', ageRating: 'T16' })).status,
