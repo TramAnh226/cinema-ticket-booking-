@@ -127,7 +127,7 @@ export function createKnexAdminUsersModel(knex = db) {
 
     async updateUser(id, { fullName, phone, role, isActive }) {
       return knex.transaction(async (trx) => {
-        const existing = await trx('users').where({ id }).first();
+        const existing = await trx('users').where({ id }).forUpdate().first();
         if (!existing) return null;
 
         const updates = { updated_at: trx.fn.now() };
@@ -159,7 +159,7 @@ export function createKnexAdminUsersModel(knex = db) {
 
     async assignCinemas(id, cinemaIds) {
       return knex.transaction(async (trx) => {
-        const user = await trx('users').where({ id }).first();
+        const user = await trx('users').where({ id }).forUpdate().first();
         if (!user) return { status: 'not_found' };
 
         if (user.role !== ROLES.STAFF && user.role !== ROLES.MANAGER) {

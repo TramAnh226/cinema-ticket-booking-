@@ -1,6 +1,7 @@
 import { jwtVerify } from 'jose';
 import { ROLES } from '@cinema/shared';
 import { env } from '../config/env.js';
+import { resolveAuthenticatedUser } from './auth.js';
 import { AppError } from './errorHandler.js';
 
 const secretKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
@@ -23,7 +24,7 @@ async function defaultVerifyJwt(token) {
  * Middleware cho phép Customer JWT (ưu tiên) hoặc Guest không cần token
  * (dùng cho lookup / payment-sessions / cancel bằng contact).
  */
-export function createOptionalCustomerActor({ verifyJwt = defaultVerifyJwt } = {}) {
+export function createOptionalCustomerActor({ verifyJwt = defaultVerifyJwt, authModel = null } = {}) {
   return async function optionalCustomerActor(req, _res, next) {
     const authHeader = req.headers.authorization;
     if (authHeader === undefined) {
@@ -40,11 +41,18 @@ export function createOptionalCustomerActor({ verifyJwt = defaultVerifyJwt } = {
       return next(new AppError(401, 'UNAUTHORIZED', 'Token rỗng'));
     }
 
-    let user;
+    let jwtUser;
     try {
-      user = await verifyJwt(token);
+      jwtUser = await verifyJwt(token);
     } catch {
       return next(new AppError(401, 'INVALID_TOKEN', 'Access token không hợp lệ hoặc đã hết hạn'));
+    }
+
+    let user;
+    try {
+      user = await resolveAuthenticatedUser(jwtUser, authModel);
+    } catch (err) {
+      return next(err);
     }
 
     if (user.role !== ROLES.CUSTOMER) {

@@ -8,11 +8,14 @@ import {
   ROLES,
 } from '@cinema/shared';
 import { createAdminUsersController } from '../../controllers/api/adminUsers.controller.js';
-import { authenticate, authorize } from '../../middlewares/auth.js';
+import { authenticate as defaultAuthenticate, authorize } from '../../middlewares/auth.js';
 import { noStorePersonalData } from '../../middlewares/security.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js';
 
-export function createAdminUsersRouter({ adminUsersModel } = {}) {
+export function createAdminUsersRouter({
+  adminUsersModel,
+  authenticate = defaultAuthenticate,
+} = {}) {
   const router = Router();
   const controller = createAdminUsersController({ adminUsersModel });
 

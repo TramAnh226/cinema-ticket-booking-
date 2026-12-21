@@ -13,7 +13,7 @@ import { env } from '../src/config/env.js';
 import { createKnexAdminUsersModel } from '../src/models/adminUsers.model.js';
 import { createKnexAuthModel } from '../src/models/auth.model.js';
 import { createKnexWebhookModel } from '../src/models/webhook.model.js';
-import { hashToken } from '../src/services/token.service.js';
+import { hashToken, signAccessToken } from '../src/services/token.service.js';
 import { signPaymentWebhookPayload } from '../src/utils/webhookHmac.js';
 
 const connection = process.env.WEBHOOK_AUTH_TEST_DATABASE_URL;
@@ -369,4 +369,41 @@ test('createKnexAuthModel.completePasswordReset and createKnexAdminUsersModel en
   });
   assert.equal(listResult.total, 1);
   assert.equal(listResult.data[0].id, createdStaff.id);
+
+  // Concurrent role downgrade and cinema assignment under FOR UPDATE leaves zero assignments for CUSTOMER
+  const concurrentStaff = await adminUsersModel.createUser({
+    fullName: 'Nhân viên Race',
+    email: 'race.pg@cinema.vn',
+    phone: '0901112299',
+    passwordHash: 'hash_v1',
+    role: ROLES.STAFF,
+    cinemaIds: [cinema.id],
+  });
+  const [downgradeRes, assignRes] = await Promise.all([
+    adminUsersModel.updateUser(concurrentStaff.id, { role: ROLES.CUSTOMER }),
+    adminUsersModel.assignCinemas(concurrentStaff.id, [cinema.id]),
+  ]);
+  assert.equal(downgradeRes.role, ROLES.CUSTOMER);
+  assert.ok(['ok', 'invalid_role'].includes(assignRes.status));
+  const assignmentsAfterRace = await db('cinema_staff_assignments').where({
+    user_id: concurrentStaff.id,
+  });
+  assert.equal(assignmentsAfterRace.length, 0);
+
+  // Stale admin/staff JWT is immediately rejected/demoted against live PostgreSQL user state
+  const authCheckApp = createApp({ authModel, adminUsersModel });
+  const staleAdminToken = await signAccessToken({
+    userId: concurrentStaff.id,
+    role: ROLES.ADMIN,
+  });
+  const demotedCheck = await request(authCheckApp)
+    .get('/api/v1/admin/users')
+    .set('Authorization', `Bearer ${staleAdminToken}`);
+  assert.equal(demotedCheck.status, 403);
+
+  await adminUsersModel.updateUser(concurrentStaff.id, { isActive: false });
+  const lockedCheck = await request(authCheckApp)
+    .get('/api/v1/auth/me')
+    .set('Authorization', `Bearer ${staleAdminToken}`);
+  assert.equal(lockedCheck.status, 401);
 });

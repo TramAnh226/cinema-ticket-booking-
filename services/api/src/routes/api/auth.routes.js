@@ -10,7 +10,7 @@ import {
   verifyEmailSchema,
 } from '@cinema/shared';
 import { createAuthController } from '../../controllers/api/auth.controller.js';
-import { authenticate } from '../../middlewares/auth.js';
+import { authenticate as defaultAuthenticate } from '../../middlewares/auth.js';
 import {
   createSensitiveAuthRateLimiter,
   noStorePersonalData,
@@ -18,7 +18,12 @@ import {
 } from '../../middlewares/security.js';
 import { validateBody } from '../../middlewares/validate.js';
 
-export function createAuthRouter({ authModel, notificationClient, authRateLimitMax } = {}) {
+export function createAuthRouter({
+  authModel,
+  notificationClient,
+  authRateLimitMax,
+  authenticate = defaultAuthenticate,
+} = {}) {
   const router = Router();
   const authRateLimiter = createSensitiveAuthRateLimiter({ max: authRateLimitMax });
   const authController = createAuthController({ authModel, notificationClient });

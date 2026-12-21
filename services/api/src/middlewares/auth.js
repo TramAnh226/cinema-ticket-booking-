@@ -8,6 +8,29 @@ import { AppError } from './errorHandler.js';
 const secretKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
 const defaultGuestSessionModel = createKnexGuestSessionModel();
 
+export async function resolveAuthenticatedUser(jwtUser, authModel) {
+  if (!authModel || typeof authModel.findUserById !== 'function') {
+    return jwtUser;
+  }
+
+  const dbUser = await authModel.findUserById(jwtUser.id);
+  if (!dbUser || !dbUser.is_active) {
+    throw new AppError(401, 'UNAUTHORIZED', 'Tài khoản không tồn tại hoặc đã bị khóa');
+  }
+
+  const needsCinemas = dbUser.role === ROLES.STAFF || dbUser.role === ROLES.MANAGER;
+  const cinemaIds =
+    needsCinemas && typeof authModel.getUserCinemaIds === 'function'
+      ? await authModel.getUserCinemaIds(dbUser.id)
+      : [];
+
+  return {
+    id: dbUser.id,
+    role: dbUser.role,
+    cinemaIds: Array.isArray(cinemaIds) ? cinemaIds : [],
+  };
+}
+
 async function verifyBearerToken(authHeader) {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     throw new AppError(401, 'UNAUTHORIZED', 'Thiếu access token hợp lệ');
@@ -60,26 +83,36 @@ async function verifyGuestTokenHeader(rawGuestToken, guestSessionModel) {
 }
 
 /**
- * Xác thực JWT Access Token (HS256 only, kiểm tra iss, aud, exp).
+ * Tạo middleware xác thực JWT Access Token (HS256 only, kiểm tra iss, aud, exp)
+ * và đối chiếu trạng thái is_active / role / cinemaIds mới nhất khi có authModel.
  */
-export async function authenticate(req, _res, next) {
-  try {
-    req.user = await verifyBearerToken(req.headers.authorization);
-    return next();
-  } catch (err) {
-    return next(err);
-  }
+export function createAuthenticate({ authModel = null } = {}) {
+  return async function authenticateMiddleware(req, _res, next) {
+    try {
+      const jwtUser = await verifyBearerToken(req.headers.authorization);
+      req.user = await resolveAuthenticatedUser(jwtUser, authModel);
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  };
 }
+
+export const authenticate = createAuthenticate();
 
 /**
  * Tạo bộ middleware xác thực chủ sở hữu (Customer JWT hoặc Guest token).
  */
-export function createOwnerAuthMiddlewares({ guestSessionModel = defaultGuestSessionModel } = {}) {
+export function createOwnerAuthMiddlewares({
+  guestSessionModel = defaultGuestSessionModel,
+  authModel = null,
+} = {}) {
   async function authenticateOrGuest(req, _res, next) {
     try {
       const authHeader = req.headers.authorization;
       if (authHeader !== undefined) {
-        const user = await verifyBearerToken(authHeader);
+        const jwtUser = await verifyBearerToken(authHeader);
+        const user = await resolveAuthenticatedUser(jwtUser, authModel);
         if (user.role !== ROLES.CUSTOMER) {
           return next(
             new AppError(403, 'FORBIDDEN', 'Chỉ khách hàng hoặc khách vãng lai mới được thao tác'),
@@ -102,7 +135,8 @@ export function createOwnerAuthMiddlewares({ guestSessionModel = defaultGuestSes
 
   async function requireJwtAndGuestToken(req, _res, next) {
     try {
-      const user = await verifyBearerToken(req.headers.authorization);
+      const jwtUser = await verifyBearerToken(req.headers.authorization);
+      const user = await resolveAuthenticatedUser(jwtUser, authModel);
       if (user.role !== ROLES.CUSTOMER) {
         return next(
           new AppError(403, 'FORBIDDEN', 'Chỉ tài khoản khách hàng mới được nhận chuyển giữ ghế'),

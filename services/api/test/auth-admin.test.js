@@ -294,7 +294,18 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       adminUsersModel: store.adminUsersModel,
     });
 
-    const customerToken = await signAccessToken({ userId: crypto.randomUUID(), role: ROLES.CUSTOMER });
+    const customerId = crypto.randomUUID();
+    store.users.set(customerId, {
+      id: customerId,
+      full_name: 'Khách Hàng',
+      email: 'customer@cinema.vn',
+      phone: '0900000002',
+      password_hash: 'hash',
+      role: ROLES.CUSTOMER,
+      is_active: true,
+      email_verified_at: new Date(),
+    });
+    const customerToken = await signAccessToken({ userId: customerId, role: ROLES.CUSTOMER });
     const adminToken = await signAccessToken({ userId: adminId, role: ROLES.ADMIN });
 
     // Customer forbidden -> 403
@@ -352,13 +363,52 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
     expect(selfLock.status).toBe(409);
     expect(selfLock.body.error.code).toBe('SELF_ADMIN_MODIFICATION_FORBIDDEN');
 
-    // Lock staff -> 200
+    // Lock staff -> 200 and existing un-expired access token is immediately rejected (401)
+    const staffToken = await signAccessToken({
+      userId: createRes.body.data.id,
+      role: ROLES.STAFF,
+      cinemaIds: [cinema1, cinema2],
+    });
+    const beforeLockMe = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(beforeLockMe.status).toBe(200);
+
     const lockStaff = await request(app)
       .patch(`/api/v1/admin/users/${createRes.body.data.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ isActive: false });
     expect(lockStaff.status).toBe(200);
     expect(lockStaff.body.data.isActive).toBe(false);
+
+    const afterLockMe = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(afterLockMe.status).toBe(401);
+
+    // Demoting an admin -> existing un-expired admin token immediately loses admin access (403)
+    const secondAdminId = crypto.randomUUID();
+    store.users.set(secondAdminId, {
+      id: secondAdminId,
+      full_name: 'Admin Phụ',
+      email: 'admin2@cinema.vn',
+      phone: '0900000009',
+      password_hash: 'hash',
+      role: ROLES.ADMIN,
+      is_active: true,
+      email_verified_at: new Date(),
+    });
+    const secondAdminToken = await signAccessToken({ userId: secondAdminId, role: ROLES.ADMIN });
+    const demoteRes = await request(app)
+      .patch(`/api/v1/admin/users/${secondAdminId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ role: ROLES.CUSTOMER });
+    expect(demoteRes.status).toBe(200);
+
+    const staleAdminCall = await request(app)
+      .get('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${secondAdminToken}`);
+    expect(staleAdminCall.status).toBe(403);
   });
 
   it('forgot-password returns identical 200 immediately without waiting for DB lookup, token write, or email send, and retries transient token write errors', async () => {
@@ -404,10 +454,18 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       },
     };
 
+    const enqueuedResetEmails = [];
     const app = createApp({
       authModel: wrappedAuthModel,
       adminUsersModel: store.adminUsersModel,
       notificationClient: {
+        enqueuePasswordResetEmail(payload) {
+          enqueuedResetEmails.push(payload);
+          return {
+            queued: true,
+            promise: Promise.resolve({ sent: true }),
+          };
+        },
         async sendPasswordResetEmail(payload) {
           sentResetEmails.push(payload);
           return { sent: true };
@@ -428,6 +486,7 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
     expect(existingRes.body).toEqual(missingRes.body);
     expect(existingRes.headers['cache-control']).toBe('no-store');
     expect(missingRes.headers['cache-control']).toBe('no-store');
+    expect(enqueuedResetEmails).toHaveLength(0);
     expect(sentResetEmails).toHaveLength(0);
 
     await vi.waitFor(() => expect(typeof releaseLookup).toBe('function'));
@@ -437,8 +496,9 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
 
     await vi.waitFor(() => {
       expect(tokenWriteAttempts).toBe(2);
-      expect(sentResetEmails).toHaveLength(1);
+      expect(enqueuedResetEmails).toHaveLength(1);
     });
+    expect(sentResetEmails).toHaveLength(0);
     expect(tokenPayloads[0].id).not.toBe(tokenPayloads[1].id);
     expect(tokenPayloads[0].tokenHash).not.toBe(tokenPayloads[1].tokenHash);
 
@@ -467,7 +527,8 @@ describe('@cinema/api Password Reset/Change, Profile & Admin Users', () => {
       expect(res.status).toBe(200);
 
       await vi.waitFor(() => expect(errorSpy).toHaveBeenCalled());
-      expect(sentResetEmails).toHaveLength(1);
+      expect(enqueuedResetEmails).toHaveLength(1);
+      expect(sentResetEmails).toHaveLength(0);
     } finally {
       errorSpy.mockRestore();
     }

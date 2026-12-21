@@ -80,14 +80,18 @@ export function createAuthController({
       }
 
       const rawToken = await issuePasswordResetTokenWithRetry(authModel, user.id);
+      const resetPayload = {
+        to: user.email,
+        fullName: user.full_name,
+        resetUrl: buildResetUrl(rawToken),
+        requestId,
+      };
 
-      if (typeof notificationClient?.sendPasswordResetEmail === 'function') {
-        await notificationClient.sendPasswordResetEmail({
-          to: user.email,
-          fullName: user.full_name,
-          resetUrl: buildResetUrl(rawToken),
-          requestId,
-        });
+      if (typeof notificationClient?.enqueuePasswordResetEmail === 'function') {
+        const queued = notificationClient.enqueuePasswordResetEmail(resetPayload);
+        await Promise.resolve(queued?.promise);
+      } else if (typeof notificationClient?.sendPasswordResetEmail === 'function') {
+        await notificationClient.sendPasswordResetEmail(resetPayload);
       }
     } catch (err) {
       logger.error(
@@ -386,7 +390,11 @@ export function createAuthController({
           message: 'Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi.',
         });
 
-        Promise.resolve().then(() => processForgotPasswordAsync({ email, requestId }));
+        // Đẩy toàn bộ DB lookup, tạo token và enqueue email sang lượt event loop kế tiếp
+        // để phản hồi cho email tồn tại và không tồn tại có latency đồng nhất.
+        setImmediate(() => {
+          void processForgotPasswordAsync({ email, requestId });
+        });
 
         return undefined;
       } catch (err) {

@@ -17,10 +17,13 @@ import {
 } from '@cinema/shared';
 import { createMasterDataController } from '../../controllers/api/masterdata.controller.js';
 import { createMasterDataModel } from '../../models/masterdata.model.js';
-import { authenticate, authorize } from '../../middlewares/auth.js';
+import { authenticate as defaultAuthenticate, authorize } from '../../middlewares/auth.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js';
 
-export function createMasterDataRouter(model = createMasterDataModel()) {
+export function createMasterDataRouter(
+  model = createMasterDataModel(),
+  { authenticate = defaultAuthenticate } = {},
+) {
   const router = Router();
   const controller = createMasterDataController(model);
 
