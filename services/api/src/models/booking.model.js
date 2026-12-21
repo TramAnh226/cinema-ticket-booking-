@@ -17,6 +17,43 @@ import { logger } from '../config/logger.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { createPaymentIdempotencyKey } from '../services/payment.client.js';
 
+function dispatchBookingCancelledNotification(notificationClient, payload) {
+  if (!notificationClient) {
+    return;
+  }
+
+  if (typeof notificationClient.enqueueBookingCancelled === 'function') {
+    try {
+      const queued = notificationClient.enqueueBookingCancelled(payload);
+      Promise.resolve(queued?.promise).catch((err) => {
+        logger.error(
+          { requestId: payload.requestId, bookingId: payload.bookingId, err: err?.message },
+          'Gửi email thông báo hủy vé thất bại sau khi đã commit hủy đơn',
+        );
+      });
+    } catch (err) {
+      logger.error(
+        { requestId: payload.requestId, bookingId: payload.bookingId, err: err?.message },
+        'Không thể đưa email thông báo hủy vé vào hàng đợi sau khi đã commit hủy đơn',
+      );
+    }
+    return;
+  }
+
+  if (typeof notificationClient.sendBookingCancelled === 'function') {
+    setImmediate(() => {
+      Promise.resolve()
+        .then(() => notificationClient.sendBookingCancelled(payload))
+        .catch((err) => {
+          logger.error(
+            { requestId: payload.requestId, bookingId: payload.bookingId, err: err?.message },
+            'Gửi email thông báo hủy vé thất bại sau khi đã commit hủy đơn',
+          );
+        });
+    });
+  }
+}
+
 export function generateBookingCode() {
   let code = '';
   for (let i = 0; i < BOOKING_CODE_LENGTH; i += 1) {
@@ -1055,27 +1092,20 @@ export function createBookingModel(
       });
 
 
-      if (txResult.emailRecipient && notificationClient?.sendBookingCancelled) {
-        try {
-          await notificationClient.sendBookingCancelled({
-            bookingId: txResult.detail.bookingId,
-            to: txResult.emailRecipient.to,
-            data: {
-              fullName: txResult.emailRecipient.fullName,
-              bookingCode: txResult.detail.bookingCode,
-              movieTitle: txResult.detail.showtime.movieTitle,
-              startsAt: txResult.detail.showtime.startsAt,
-              seats: txResult.detail.seats.map((seat) => `${seat.rowLabel}${seat.colNumber}`),
-              cancelledAt: txResult.detail.cancelledAt,
-            },
-            requestId,
-          });
-        } catch (err) {
-          logger.error(
-            { requestId, bookingId: txResult.detail.bookingId, err: err?.message },
-            'Gửi email thông báo hủy vé thất bại sau khi đã commit hủy đơn',
-          );
-        }
+      if (txResult.emailRecipient) {
+        dispatchBookingCancelledNotification(notificationClient, {
+          bookingId: txResult.detail.bookingId,
+          to: txResult.emailRecipient.to,
+          data: {
+            fullName: txResult.emailRecipient.fullName,
+            bookingCode: txResult.detail.bookingCode,
+            movieTitle: txResult.detail.showtime.movieTitle,
+            startsAt: txResult.detail.showtime.startsAt,
+            seats: txResult.detail.seats.map((seat) => `${seat.rowLabel}${seat.colNumber}`),
+            cancelledAt: txResult.detail.cancelledAt,
+          },
+          requestId,
+        });
       }
 
       return txResult.detail;

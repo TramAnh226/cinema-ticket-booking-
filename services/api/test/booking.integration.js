@@ -1,6 +1,6 @@
 import '../src/openapi/extendZod.js';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import createKnex from 'knex';
@@ -12,8 +12,23 @@ import {
 } from '../src/models/booking.model.js';
 import { createKnexGuestSessionModel } from '../src/models/guestSession.model.js';
 import { createKnexIdempotencyModel } from '../src/models/idempotency.model.js';
+import {
+  createNotificationClient,
+  createNotificationIdempotencyKey,
+} from '../src/services/notification.client.js';
 import { createPaymentIdempotencyKey } from '../src/services/payment.client.js';
 import { hashToken, signAccessToken } from '../src/services/token.service.js';
+
+async function waitForCondition(predicate, timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(predicate(), 'Timed out waiting for background notification condition');
+}
 
 const connection = process.env.BOOKING_TEST_DATABASE_URL || process.env.CORE_TEST_DATABASE_URL;
 
@@ -509,7 +524,7 @@ test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logg
   assert.equal(customerLookupGuest.status, 200);
   assert.equal(customerLookupGuest.body.data.customer.email, 'gu***@example.com');
 
-  // Confirm then cancel -> releases seats and sends string seat labels ["A1"]
+  // Confirm then cancel -> releases seats and sends string seat labels ["A1"] asynchronously
   await db('bookings').where({ id: bookingId }).update({ status: 'confirmed' });
   const cancelRes = await request(app)
     .post(`/api/v1/bookings/${bookingId}/cancel`)
@@ -517,6 +532,7 @@ test('POST /bookings/:id/payment-sessions increments UUID v5 attemptNumber, logg
   assert.equal(cancelRes.status, 200);
   assert.equal(cancelRes.body.data.status, 'cancelled');
   assert.equal((await db('booking_seats').where({ booking_id: bookingId }))[0].active, false);
+  await waitForCondition(() => cancelledEmails.length === 1);
   assert.equal(cancelledEmails.length, 1);
   assert.deepEqual(cancelledEmails[0].data.seats, ['A1']);
 });
@@ -647,4 +663,147 @@ test('rolls back PostgreSQL idempotency_keys 201 and releases processing lock wh
   const stored = await db('bookings').where({ id: retryRes.body.data.bookingId }).first();
   assert.ok(stored);
   assert.equal(stored.hold_id, hold.id);
+});
+
+test('POST /bookings/:id/cancel returns 200 immediately while slow or failing notification runs in background', async () => {
+  const { privateKey } = generateKeyPairSync('ed25519', {
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+
+  // Case 1: Notification Service chậm + trả 503 ở lần đầu rồi 202 ở lần retry.
+  const [hold1] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold1.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes1 = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold1.id, combos: [], expectedTotalAmount: 80000 });
+  assert.equal(createRes1.status, 201);
+  const bookingId1 = createRes1.body.data.bookingId;
+  await db('bookings').where({ id: bookingId1 }).update({ status: 'confirmed' });
+
+  let fetchCalls = 0;
+  let releaseFirstSlowFetch;
+  let firstAttemptFinished = false;
+  const sentHeaders = [];
+  const slowNotificationClient = createNotificationClient({
+    baseUrl: 'http://notification:4002',
+    getPrivateKeyPem: () => privateKey,
+    retryDelaysMs: [0, 0, 0],
+    fetchImpl: (_url, init) => {
+      fetchCalls += 1;
+      sentHeaders.push(init.headers);
+      if (fetchCalls === 1) {
+        return new Promise((resolve) => {
+          releaseFirstSlowFetch = () => {
+            firstAttemptFinished = true;
+            resolve({ ok: false, status: 503 });
+          };
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 202,
+        json: async () => ({ accepted: true, emailLogId: 'pg-queued-mail-1' }),
+      });
+    },
+  });
+
+  const slowNotifyApp = createApp({
+    bookingModel,
+    paymentClient,
+    notificationClient: slowNotificationClient,
+    guestSessionModel,
+    idempotencyModel,
+  });
+
+  const cancelRes1 = await request(slowNotifyApp)
+    .post(`/api/v1/bookings/${bookingId1}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+
+  // Request hủy phải trả 200 ngay cả khi Notification Service chưa trả lời.
+  assert.equal(cancelRes1.status, 200);
+  assert.equal(cancelRes1.body.data.status, 'cancelled');
+  assert.equal(firstAttemptFinished, false);
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId1 }))[0].active, false);
+
+  await waitForCondition(() => typeof releaseFirstSlowFetch === 'function');
+  releaseFirstSlowFetch();
+  await slowNotificationClient.flushPendingNotifications();
+
+  assert.equal(fetchCalls, 2);
+  assert.equal(slowNotificationClient.getPendingCount(), 0);
+  const expectedKey = createNotificationIdempotencyKey(bookingId1, 'booking-cancelled');
+  assert.equal(sentHeaders[0]['Idempotency-Key'], expectedKey);
+  assert.equal(sentHeaders[1]['Idempotency-Key'], expectedKey);
+
+  // Case 2: Notification Service lỗi mạng toàn bộ các lần retry -> hủy vé vẫn trả 200 và nhả ghế.
+  const [hold2] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold2.id,
+    showtime_id: showtime.id,
+    seat_id: seats[1].id,
+  });
+
+  const createRes2 = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold2.id, combos: [], expectedTotalAmount: 100000 });
+  assert.equal(createRes2.status, 201);
+  const bookingId2 = createRes2.body.data.bookingId;
+  await db('bookings').where({ id: bookingId2 }).update({ status: 'confirmed' });
+
+  let failedAttempts = 0;
+  const failingNotificationClient = createNotificationClient({
+    baseUrl: 'http://notification:4002',
+    getPrivateKeyPem: () => privateKey,
+    retryDelaysMs: [0, 0, 0],
+    fetchImpl: async () => {
+      failedAttempts += 1;
+      throw new Error('ECONNREFUSED');
+    },
+  });
+
+  const failingNotifyApp = createApp({
+    bookingModel,
+    paymentClient,
+    notificationClient: failingNotificationClient,
+    guestSessionModel,
+    idempotencyModel,
+  });
+
+  const cancelRes2 = await request(failingNotifyApp)
+    .post(`/api/v1/bookings/${bookingId2}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+
+  assert.equal(cancelRes2.status, 200);
+  assert.equal(cancelRes2.body.data.status, 'cancelled');
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId2 }))[0].active, false);
+
+  await failingNotificationClient.flushPendingNotifications();
+  assert.equal(failedAttempts, 4);
+  assert.equal(failingNotificationClient.getPendingCount(), 0);
 });
