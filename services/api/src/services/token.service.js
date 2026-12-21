@@ -22,10 +22,11 @@ export function generateHexToken(bytes = 32) {
 /**
  * Ký JWT Access Token chuẩn HS256 (hạn ngắn 15 phút mặc định).
  */
-export async function signAccessToken({ userId, role, cinemaIds = [] }) {
+export async function signAccessToken({ userId, role, cinemaIds = [], tokenVersion = 0 }) {
   return new SignJWT({
     role,
     cinemaIds,
+    tokenVersion,
   })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(String(userId))

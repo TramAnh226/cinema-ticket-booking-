@@ -16,10 +16,12 @@ async function writeCatalog(action) {
       throw new AppError(409, 'MANAGED_POSTER', 'Dùng API poster để thay hoặc xóa ảnh');
     if (error.code === 'INVALID_GENRES')
       throw new AppError(422, 'INVALID_GENRES', 'Có thể loại không tồn tại', {
+        formErrors: [],
         fieldErrors: { genreIds: ['Có thể loại không tồn tại'] },
       });
     if (error.code === 'INVALID_MOVIE_STATE')
       throw new AppError(422, 'INVALID_MOVIE_STATE', 'Phim đang chiếu cần phân loại tuổi', {
+        formErrors: [],
         fieldErrors: { ageRating: ['Phim đang chiếu cần phân loại tuổi'] },
       });
     if (['23514', '22001', '22003', '22007', '22008', '22021'].includes(error.code)) {

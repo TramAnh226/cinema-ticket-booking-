@@ -1,0 +1,33 @@
+# Chọn ghế
+
+`SeatMap` hiển thị màn hình rạp, chú thích và nội dung hàng ghế do component cha cung cấp. Khi tải, lỗi hoặc không có nội dung, hiển thị phản hồi tương ứng. Truyền `null` khi sơ đồ trống.
+
+## Luồng dữ liệu
+
+Đặt `SeatSelectionSummary` và `SeatMap` trong cùng `BookingProvider` đã có ở `main.jsx`. Mỗi `BookingSeat` nhận `seat` gồm `id` ổn định, `label` (ví dụ A1), `row` (A), `col` (1), `type` và prop `status` riêng (available, held hoặc booked). Đây là dữ liệu hiển thị nội bộ.
+
+1. Click, Enter hoặc Space trên nút ghế khả dụng phát `TOGGLE_SEAT` với payload là `seat`.
+2. `bookingReducer` thêm hoặc bỏ theo ID. Sơ đồ và danh sách cùng đọc `state.selectedSeats` từ Context. Trạng thái selected được suy ra khi hiển thị.
+3. Khi đạt `MAX_SEATS_PER_BOOKING`, chỉ có thể bỏ chọn. Khi luồng cha gửi `INIT_SHOWTIME` cho suất mới, reducer xóa lựa chọn cũ.
+
+## Trang chọn ghế
+
+Từ lịch chiếu hoặc link trực tiếp, route `/showtimes/:showtimeId/seats` tải riêng `SeatMapPage`. TanStack Query dùng ID trong URL để lấy `GET /api/v1/showtimes/:id`, sau đó gọi `GET /api/v1/showtimes/:showtimeId/seats` khi suất còn bán và chưa bắt đầu. Khi đến giờ chiếu, trang đóng sơ đồ theo đồng hồ thiết bị. Dữ liệu đến từ API, trình duyệt không truy cập bảng trực tiếp.
+
+`selectSeats` chuyển `rowLabel/colNumber/seatType` thành `row/col/type` cho cả sơ đồ và quy tắc ghế lẻ. Mọi hàng dùng cùng số cột, đặt ghế tại cột gốc kể cả sau lối đi và ghế tắt. Ghế đôi dùng một ID và một vị trí trong giới hạn 8. Trạng thái `held` không cho biết chủ lượt giữ. Trang chưa tạo lượt giữ.
+
+TanStack Query chỉ tải lại danh sách ghế mỗi 5 giây khi tab đang hiển thị. Khi trở về tab hoặc kết nối lại, trang cập nhật ghế, tôn trọng `Retry-After` khi gặp 429. Lỗi tạm thời giữ nguyên sơ đồ gần nhất kèm cảnh báo. Khi API trả 404, trang dừng polling.
+
+Sau phản hồi thành công, `SYNC_SEAT_AVAILABILITY` bỏ các ghế không còn khả dụng của đúng suất. Thông báo liệt kê mã ghế bị bỏ, cập nhật khi ghế trống lại và xóa khi người dùng thay đổi lựa chọn. Giá và cảnh báo ghế lẻ được tính lại từ lựa chọn còn lại.
+
+Khi chọn ghế, `SeatSelectionSummary` gọi `validateSeatSelection` từ shared để báo mã ghế lẻ mới phát sinh. Người dùng vẫn có thể điều chỉnh lựa chọn. Ví dụ trên Screen 3 khi hàng C còn trống, chọn C3 và C4 sẽ để lẻ C5 cạnh lối đi. Chọn thêm C5 để xóa cảnh báo.
+
+`TicketSubtotal` dùng `calculateBookingTotal` và `pricing` của suất để tính tạm tiền vé. Mỗi ghế đôi tính một lần. Thiếu bảng giá thì hiện thông báo. Giá chính thức do Booking tính lại.
+
+## Kiểm thử
+
+Với hàng dài, dùng `SeatRow` nhận `label` và nội dung hàng do component cha bố trí. Đặt chiều rộng tối thiểu cho khung chung các hàng để sơ đồ cuộn ngang trong SeatMap. Nhãn hàng bám bên trái khi cuộn.
+
+Kiểm tra trong trình duyệt với một hàng mẫu 30 ghế ở 360, 768 và 1280 px. Dùng Tab đến ghế cuối rồi Shift+Tab trở về đầu. Viền focus phải nằm trọn trong vùng cuộn và không bị nhãn hàng che. Chọn đủ 8 ghế, kiểm tra danh sách xuống dòng và trang không tràn ngang. RTL kiểm tra tên nhóm hàng, còn vị trí thực tế cần trình duyệt.
+
+Từ thư mục gốc chạy `npm run test -w @cinema/web -- SeatMap.test.jsx SeatSelection.test.jsx SeatMapPage.test.jsx SeatPolling.test.jsx bookingReducer.test.js`. RTL mock `apiFetch`. Khi chạy với seed Screen 3, kiểm tra cột 6, B3 và D9 được chừa trống. Dùng Tab để chuyển qua các ghế khả dụng, Enter hoặc Space để chọn và bỏ chọn. Đổi suất và kiểm tra lựa chọn cũ đã được xóa.

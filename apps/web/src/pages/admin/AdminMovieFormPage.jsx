@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useForm, useWatch, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { formatDateVN } from '@cinema/shared';
+import { createMovieSchema, formatDateVN } from '@cinema/shared';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import MoviePosterField from '@/components/admin/catalog/MoviePosterField';
@@ -110,6 +110,7 @@ function MovieForm({ movie, genres, back }) {
     defaultValues: initial,
   });
   const releaseDate = useWatch({ control, name: 'releaseDate' });
+  const validReleaseDate = releaseDate && createMovieSchema.shape.releaseDate.safeParse(releaseDate).success;
   const showing = useWatch({ control, name: 'status' }) === 'now_showing';
 
   // The fieldset is disabled until the submit promise settles.
@@ -312,7 +313,7 @@ function MovieForm({ movie, genres, back }) {
             })}
             {field('releaseDate', 'Ngày khởi chiếu', {
               type: 'date',
-              hint: releaseDate ? 'Ngày đã chọn (DD/MM/YYYY): ' + formatDateVN(releaseDate) : null,
+              hint: validReleaseDate ? 'Ngày đã chọn (DD/MM/YYYY): ' + formatDateVN(releaseDate) : null,
             })}
           </section>
           <fieldset

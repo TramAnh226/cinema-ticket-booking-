@@ -14,14 +14,17 @@ import {
 import { createCatalogController } from '../../controllers/api/catalog.controller.js';
 import { createCatalogModel } from '../../models/catalog.model.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js';
-import { authenticate, authorize } from '../../middlewares/auth.js';
+import { authenticate as defaultAuthenticate, authorize } from '../../middlewares/auth.js';
 import { jsonBody } from '../../middlewares/jsonBody.js';
 import { createRateLimiter } from '../../middlewares/security.js';
 import { createPosterStorage } from '../../services/poster.service.js';
 
-export function createCatalogRouter(model = createCatalogModel(), storage = createPosterStorage()) {
+export function createCatalogRouter(
+  model = createCatalogModel(),
+  { authenticate = defaultAuthenticate, posterStorage = createPosterStorage() } = {},
+) {
   const router = Router();
-  const controller = createCatalogController(model, storage);
+  const controller = createCatalogController(model, posterStorage);
   const posterLimiter = createRateLimiter({ max: 20, keyGenerator: (req) => req.user.id });
   const posterGuards = [
     authenticate,

@@ -105,6 +105,51 @@ describe('RequireAdmin and AdminLayout', () => {
     expect(await screen.findByText('Nội dung quản trị')).toBeInTheDocument();
   });
 
+  it('renders AdminLayout navigation with links to Cinemas, Screens, and Users for ADMIN and hides Users for MANAGER/STAFF', async () => {
+    const { unmount } = renderWithAuth(
+      <Routes>
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route path="cinemas" element={<div>Trang cụm rạp</div>} />
+          <Route path="screens" element={<div>Trang phòng chiếu</div>} />
+          <Route path="users" element={<div>Trang người dùng</div>} />
+        </Route>
+      </Routes>,
+      {
+        user: { id: 'u-admin', email: 'admin@cinevn.local', role: ROLES.ADMIN },
+        initialEntries: ['/admin/cinemas'],
+      },
+    );
+
+    const nav = await screen.findByRole('navigation', { name: 'Điều hướng quản trị' });
+    expect(nav).toBeInTheDocument();
+
+    const cinemasLink = screen.getByRole('link', { name: 'Cụm rạp' });
+    const screensLink = screen.getByRole('link', { name: 'Phòng chiếu' });
+    const usersLink = screen.getByRole('link', { name: 'Người dùng' });
+    expect(cinemasLink).toHaveAttribute('href', '/admin/cinemas');
+    expect(screensLink).toHaveAttribute('href', '/admin/screens');
+    expect(usersLink).toHaveAttribute('href', '/admin/users');
+    expect(screen.getByText('Trang cụm rạp')).toBeInTheDocument();
+    unmount();
+
+    for (const role of [ROLES.MANAGER, ROLES.STAFF]) {
+      const view = renderWithAuth(
+        <Routes>
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route path="cinemas" element={<div>Trang cụm rạp</div>} />
+          </Route>
+        </Routes>,
+        {
+          user: { id: `u-${role}`, email: `${role}@cinevn.local`, role },
+          initialEntries: ['/admin/cinemas'],
+        },
+      );
+      await screen.findByRole('navigation', { name: 'Điều hướng quản trị' });
+      expect(screen.queryByRole('link', { name: 'Người dùng' })).not.toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
   it('links admins to cinema and catalog pages and keeps Movies active on edit', () => {
     renderWithAuth(
       <Routes>
@@ -119,6 +164,8 @@ describe('RequireAdmin and AdminLayout', () => {
     expect(screen.getByRole('link', { name: 'Cụm rạp' })).toHaveAttribute('href', '/admin/cinemas');
     expect(screen.getByRole('link', { name: 'Phòng chiếu' })).toHaveAttribute('href', '/admin/screens');
     expect(screen.getByRole('link', { name: 'Thể loại' })).toHaveAttribute('href', '/admin/genres');
+    expect(screen.getByRole('link', { name: 'Combo' })).toHaveAttribute('href', '/admin/combos');
+    expect(screen.getByRole('link', { name: 'Bảng giá' })).toHaveAttribute('href', '/admin/pricing');
     const movies = screen.getByRole('link', { name: 'Phim' });
     expect(movies).toHaveAttribute('href', '/admin/movies');
     expect(movies).toHaveAttribute('aria-current', 'page');
@@ -155,9 +202,12 @@ describe('RequireAdmin and AdminLayout', () => {
 
   it('configures /admin index route in router.jsx to render dashboard instead of redirecting to cinemas', () => {
     const indexRoute = adminRoute?.children?.find((r) => r.index);
+    const usersRoute = adminRoute?.children?.find((r) => r.path === 'users');
 
     expect(adminRoute).toBeDefined();
     expect(indexRoute).toBeDefined();
     expect(indexRoute.element?.type?.name).toBe('AdminDashboardRoute');
+    expect(usersRoute).toBeDefined();
+    expect(usersRoute.element?.type?.name).toBe('RequireAdmin');
   });
 });
