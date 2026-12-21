@@ -13,3 +13,5 @@
 - [ ] Không commit file `.env` hay bất kỳ secret/token/API key nào
 - [ ] Nếu thay đổi API/schema: đã cập nhật OpenAPI (`npm run openapi:export` + `npm run openapi:lint`)
 - [ ] Đã kiểm tra responsive (360px / 768px / 1280px) nếu có thay đổi UI
+- [ ] PR chỉ có một mục tiêu; nếu phụ thuộc PR khác, đã ghi `Phụ thuộc #<số>`.
+- [ ] Không có chức năng ngoài phạm vi mô tả ở trên.

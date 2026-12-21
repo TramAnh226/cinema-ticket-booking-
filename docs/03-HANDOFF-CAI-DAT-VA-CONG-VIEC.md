@@ -131,6 +131,14 @@ git push -u origin feat/tenban-ten-task
 ```
 6. Mở **Pull Request** trên GitHub nhắm vào `main`, điền đầy đủ checklist trong template và tag **Trọng Hiếu** (kiểm chéo) cùng **Hoàng Nhi** (review & merge).
 
+### Quy tắc kích thước và phạm vi PR
+- Mỗi PR một mục tiêu có thể merge độc lập. Khi một chức năng gồm nhiều phần (BE, FE, test PG, OpenAPI), ưu tiên tách thành các PR nhỏ theo từng phần có thể kiểm riêng; nhánh phụ dùng đúng prefix của mình theo quy ước ở trên.
+- Không thêm chức năng mới vào PR đã mở; việc mới đi vào nhánh và PR mới, tách từ `origin/main`.
+- PR phụ thuộc PR khác: đặt base vào nhánh của PR trước, ghi `Phụ thuộc #<số>` trong mô tả và đổi base về `main` khi PR trước đã merge.
+- Thay đổi dùng chung giữa các dịch vụ (tên trường, mã lỗi, tên template, định dạng ID) chốt trên hợp đồng API hoặc issue trước khi mở PR.
+- Gộp `origin/main` vào nhánh thường xuyên để tránh xung đột lớn cuối kỳ.
+- Nếu PR không thể tách, ghi lý do trong mô tả để người review biết trước.
+
 ---
 
 ## 6. Cấu trúc thư mục cần biết khi bắt tay vào code
