@@ -250,7 +250,7 @@ export default function SeatMapPage() {
   const valid = seatStatusParamsSchema.safeParse({ showtimeId }).success;
   const detail = useQuery({
     queryKey: ['showtimes', showtimeId],
-    queryFn: () => apiFetch(`/showtimes/${showtimeId}`),
+    queryFn: ({ signal }) => apiFetch(`/showtimes/${showtimeId}`, { signal }),
     enabled: valid,
     retry: false,
     refetchOnWindowFocus: false,
