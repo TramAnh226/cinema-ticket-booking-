@@ -7,6 +7,7 @@ import { env } from './config/env.js';
 import { httpLogger } from './config/logger.js';
 import * as systemController from './controllers/system.controller.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
+import { defaultJsonBody } from './middlewares/jsonBody.js';
 import {
   buildCorsMiddleware,
   buildHelmetMiddleware,
@@ -29,7 +30,7 @@ export function createApp(options = {}) {
   app.use(buildHelmetMiddleware());
   app.use(buildCorsMiddleware());
   app.use(compression());
-  app.use(express.json({ limit: '100kb' }));
+  app.use(defaultJsonBody());
   app.use(cookieParser());
   app.use(globalRateLimiter);
 

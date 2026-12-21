@@ -93,6 +93,30 @@ describe('validateRowSingleSeatRule (quy tắc ghế lẻ >= 8 cases)', () => {
     );
     expect(result.valid).toBe(false);
   });
+
+  describe('row with an aisle at column 4', () => {
+    const seats = makeRow(Array(6).fill('available')).filter((seat) => seat.col !== 4);
+
+    it('rejects leaving A3 alone before the aisle', () => {
+      expect(validateSeatSelection(seats, ['A1', 'A2'])).toMatchObject({
+        valid: false,
+        row: 'A',
+        orphanCol: 3,
+      });
+    });
+
+    it('allows selecting the entire block before the aisle', () => {
+      expect(validateSeatSelection(seats, ['A1', 'A2', 'A3'])).toEqual({ valid: true });
+    });
+
+    it('reports A6 when selecting A3 and A5 on opposite sides of the aisle', () => {
+      expect(validateSeatSelection(seats, ['A3', 'A5'])).toMatchObject({
+        valid: false,
+        row: 'A',
+        orphanCol: 6,
+      });
+    });
+  });
 });
 
 describe('calculateBookingTotal', () => {

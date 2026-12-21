@@ -115,11 +115,12 @@ export function registerMasterDataPaths(registry) {
               ? { content: { 'application/json': { schema: z.object({ data: responseSchema }) } } }
               : {}),
           },
-          400: { description: 'Dữ liệu không hợp lệ' },
+          400: { description: 'Tham số hoặc dữ liệu không hợp lệ' },
           401: { description: 'Chưa xác thực hoặc token không hợp lệ' },
           403: { description: 'Chỉ Admin được thay đổi dữ liệu gốc' },
           ...(!isCreate ? { 404: { description: 'Không tìm thấy tài nguyên' } } : {}),
           409: { description: 'Dữ liệu trùng hoặc đang được tham chiếu' },
+          ...(!isDelete ? { 422: { description: 'Dữ liệu đầu vào sai schema' } } : {}),
           429: { description: 'Vượt giới hạn yêu cầu' },
           500: { description: 'Lỗi hệ thống; không trả chi tiết SQL' },
         },

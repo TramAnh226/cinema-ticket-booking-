@@ -3,6 +3,8 @@ import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
 import AdminLayout from './layouts/AdminLayout';
 import AdminSeatsPage from './pages/admin/AdminSeatsPage';
+import AdminCombosPage from './pages/admin/AdminCombosPage';
+import AdminPricingPage from './pages/admin/AdminPricingPage';
 import { RootLayout } from './layouts/RootLayout';
 import {
   AdminCinemasRoute,
@@ -59,6 +61,22 @@ export const router = createBrowserRouter([
             element: (
               <RequireAdmin>
                 <AdminSeatsPage />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'combos',
+            element: (
+              <RequireAdmin>
+                <AdminCombosPage />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'pricing',
+            element: (
+              <RequireAdmin>
+                <AdminPricingPage />
               </RequireAdmin>
             ),
           },

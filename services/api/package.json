@@ -10,6 +10,8 @@
     "test:catalog:db": "vitest run --config vitest.catalog.config.js test/catalog.integration.js",
     "test:showtime:db": "vitest run --config vitest.showtime.config.js",
     "test:seat:db": "vitest run --config vitest.seat.config.js",
+    "test:guest-idempotency:db": "vitest run --config vitest.guest-idempotency.config.js",
+    "test:seat-hold:db": "vitest run --config vitest.seat-hold.config.js",
     "test:masterdata:db": "vitest run --config vitest.masterdata.config.js test/masterdata.integration.js",
     "test:coverage:db": "vitest run --config vitest.catalog.config.js --coverage",
     "test:coverage": "vitest run --coverage",
