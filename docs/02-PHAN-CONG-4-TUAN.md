@@ -3,7 +3,7 @@
 > **Quy ước vai trò & Quy trình Git:**
 > * **Trâm Anh (Leader):** Điều phối tiến độ, kiến trúc tổng thể, bảo mật lõi, tích hợp liên dịch vụ và tổng hợp báo cáo.
 > * **Hoàng Nhi (PR Maintainer chính):** Chịu trách nhiệm review cuối cùng, kiểm tra CI (`lint`, `test`, `openapi:lint`, `build`) xanh, xử lý conflict và **merge PR vào `main`**.
-> * **Trọng Hiếu (PR Co-Reviewer / Kiểm chéo):** Kiểm tra chéo logic nghiệp vụ, test case, quy ước code và rà soát PR trước khi **Hoàng Nhi** duyệt cuối và merge (giúp chia tải review).
+> * **Reviewer:** Reviewer là người có phần mã hoặc hợp đồng bị PR ảnh hưởng, không mặc định một người cố định; mỗi PR cần ít nhất một reviewer khác tác giả. Quy tắc này thay cho việc kiểm chéo cố định ghi trong các bảng phân công.
 > * **Nguyên tắc san đều Full-stack & Chấm điểm cá nhân (Mục 4.2):** Điểm cá nhân phụ thuộc đóng góp thực tế, lịch sử commit/PR đều đặn và phần trả lời vấn đáp khi demo. Vì vậy **cả 5 thành viên đều chia theo phân hệ dọc (Vertical Slice): mỗi người tự làm cả Backend (DB migration, Express API, OpenAPI, Supertest) lẫn Frontend (React UI, State, RTL/E2E test)** cho phân hệ của mình.
 
 ---
