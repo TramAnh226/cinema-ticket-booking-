@@ -2,6 +2,8 @@ import { createBrowserRouter, Outlet } from 'react-router';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
 import AdminLayout from './layouts/AdminLayout';
+import AdminCombosPage from './pages/admin/AdminCombosPage';
+import AdminPricingPage from './pages/admin/AdminPricingPage';
 import { RootLayout } from './layouts/RootLayout';
 import {
   AdminCinemasRoute,
@@ -68,6 +70,22 @@ export const router = createBrowserRouter([
               { path: 'movies/new', element: <AdminMovieFormRoute /> },
               { path: 'movies/:id/edit', element: <AdminMovieFormRoute /> },
             ],
+          },
+          {
+            path: 'combos',
+            element: (
+              <RequireAdmin>
+                <AdminCombosPage />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'pricing',
+            element: (
+              <RequireAdmin>
+                <AdminPricingPage />
+              </RequireAdmin>
+            ),
           },
         ],
       },

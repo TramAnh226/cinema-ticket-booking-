@@ -32,6 +32,12 @@ export default function AdminLayout() {
               </NavLink>
             </>
           )}
+          <NavLink to="/admin/combos" className={navLinkClass}>
+            Combo
+          </NavLink>
+          <NavLink to="/admin/pricing" className={navLinkClass}>
+            Bảng giá
+          </NavLink>
         </nav>
       </aside>
       <section className="min-w-0 rounded-2xl border border-border bg-card p-3 text-card-foreground sm:p-5 lg:p-6">
