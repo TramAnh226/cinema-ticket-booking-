@@ -39,6 +39,26 @@ function toShowtimeOpsDto(row) {
 
 export function createShowtimeModel(connection = db) {
   return {
+    async listShareShowtimes(movieId) {
+      return connection('showtimes as st')
+        .join('screens as sc', 'sc.id', 'st.screen_id')
+        .join('cinemas as c', 'c.id', 'sc.cinema_id')
+        .select(
+          'st.id',
+          'st.starts_at as startsAt',
+          'st.format',
+          'c.name as cinemaName',
+          'sc.name as screenName',
+        )
+        .where('st.movie_id', movieId)
+        .where('st.status', 'on_sale')
+        .where('st.starts_at', '>', connection.fn.now())
+        .where('c.is_active', true)
+        .where('sc.is_active', true)
+        .orderBy('st.starts_at', 'asc')
+        .limit(30);
+    },
+
     async listShowtimes({ cinemaId, date, format, timeSlot }) {
       const [startTime, endTime] = timeSlot
         ? TIME_SLOT_RANGES[timeSlot]

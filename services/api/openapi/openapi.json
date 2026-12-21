@@ -2358,8 +2358,7 @@
                     "type": [
                       "string",
                       "null"
-                    ],
-                    "pattern": "^\\/images\\/movies\\/[a-z0-9-]+\\.(?:svg|webp|jpg|jpeg|png)$"
+                    ]
                   },
                   "trailerUrl": {
                     "type": [
@@ -2714,8 +2713,7 @@
                     "type": [
                       "string",
                       "null"
-                    ],
-                    "pattern": "^\\/images\\/movies\\/[a-z0-9-]+\\.(?:svg|webp|jpg|jpeg|png)$"
+                    ]
                   },
                   "trailerUrl": {
                     "type": [

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { createApp } from '../src/app.js';
+import { resolveSharePosterUrl } from '../src/controllers/share.controller.js';
 import { env, loadEnv } from '../src/config/env.js';
 import { httpLogger } from '../src/config/logger.js';
 import { errorHandler } from '../src/middlewares/errorHandler.js';
@@ -32,10 +33,49 @@ describe('@cinema/api base app', () => {
   });
 
   it('GET /share/movies/:slug escapes HTML to prevent XSS', async () => {
-    const res = await request(app).get('/share/movies/%3Cscript%3Ealert(1)%3C%2Fscript%3E');
+    const shareApp = createApp({
+      catalogModel: {
+        async findMovieBySlug(slug) {
+          return {
+            id: 'movie-1',
+            slug,
+            title: '<script>alert(1)</script>',
+            description: 'A & B <img src=x>',
+            durationMinutes: 100,
+            director: null,
+            ageRating: 'T13',
+            posterUrl: '/images/movies/demo.svg',
+          };
+        },
+      },
+      showtimeModel: {
+        async listShareShowtimes() {
+          return [{ startsAt: '2026-12-20T12:00:00Z', format: '2D', cinemaName: 'Rạp <1>', screenName: 'Screen 1' }];
+        },
+      },
+    });
+    const res = await request(shareApp).get('/share/movies/phim-demo');
     expect(res.status).toBe(200);
     expect(res.text).not.toContain('<script>alert(1)</script>');
     expect(res.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(res.text).toContain('property="og:image"');
+    expect(res.text).toContain('http://localhost:5173/images/movies/demo.svg');
+    expect(res.text).toContain('Rạp &lt;1&gt;');
+  });
+
+  it('allows only local poster paths and the configured Cloudinary cloud', () => {
+    expect(resolveSharePosterUrl('/images/movies/demo.svg', {
+      clientOrigin: 'https://cinevn.example', cloudinaryCloudName: 'cinevn-demo',
+    })).toBe('https://cinevn.example/images/movies/demo.svg');
+    expect(resolveSharePosterUrl('https://res.cloudinary.com/cinevn-demo/image/upload/posters/demo.jpg', {
+      cloudinaryCloudName: 'cinevn-demo',
+    })).toBe('https://res.cloudinary.com/cinevn-demo/image/upload/posters/demo.jpg');
+    expect(resolveSharePosterUrl('https://res.cloudinary.com/other-cloud/image/upload/demo.jpg', {
+      cloudinaryCloudName: 'cinevn-demo',
+    })).toBeNull();
+    expect(resolveSharePosterUrl('https://evil.example/images/demo.jpg', {
+      cloudinaryCloudName: 'cinevn-demo',
+    })).toBeNull();
   });
 
   it('POST /api/v1/auth/refresh rejects unknown Origin or Referer with 403', async () => {
