@@ -181,8 +181,8 @@ Trong **một transaction**: ghi `processed_webhook_events` (khóa chính `event
 | Sự kiện | Kết quả trên booking |
 | :-- | :-- |
 | `payment.succeeded` | `pending_payment` thành `confirmed`; ghế chuyển thành ghế đã bán; gửi email vé sau commit |
-| `payment.failed` | Không đổi trạng thái (khách thử lại được trong hạn) |
-| `payment.expired` | `pending_payment` thành `expired`; nhả ghế |
+| `payment.failed` | Giữ `pending_payment`; đánh dấu `payment_session_status = 'failed'` và xóa `payment_url` / `payment_expires_at` để khách tạo phiên mới nếu còn hạn |
+| `payment.expired` | Giữ `pending_payment` (không nhả ghế sớm); đánh dấu `payment_session_status = 'expired'` và xóa `payment_url` / `payment_expires_at` để khách tạo phiên mới nếu đơn còn hạn; việc chuyển booking sang `expired` và nhả ghế do job hết hạn booking xử lý sau grace period |
 | Booking đã `expired` hoặc `cancelled` (sự kiện đến muộn) | Không khôi phục; ghi log `LATE_PAYMENT` kèm `sessionId`, `bookingId`, `amount`, `eventId` để hoàn tiền thủ công; trả 200 để Payment ngừng retry |
 
 Email gửi **sau khi commit**; lỗi gửi chỉ ghi log, không rollback đơn đã `confirmed` và không làm webhook trả 5xx.
@@ -244,16 +244,18 @@ Theo code trên `main`; các route nằm dưới `/api/v1/auth`.
 - Lỗi dùng chung định dạng ở mục 1; mã thường gặp: `UNAUTHORIZED`, `INVALID_TOKEN`, `FORBIDDEN`, `RATE_LIMITED`.
 - `apiClient` (frontend): gắn `X-Guest-Token` khi chưa đăng nhập; không gọi refresh khi gặp `GUEST_TOKEN_*`; giữ nguyên `Idempotency-Key` khi retry sau làm mới token.
 
-## 9. Chưa xác nhận (không chặn việc của Trâm Anh)
+## 9. Trạng thái các điểm phối hợp khi tích hợp
 
-| Điểm | Chờ ai | Ghi chú |
+| Điểm | Phối hợp với | Trạng thái |
 | :-- | :-- | :-- |
-| `currency: "VND"` trong body webhook | Nguyên | Trâm Anh sẽ kiểm `currency` cùng `amount` nếu có |
-| `Idempotency-Key` cho notification | Nguyên | Đề xuất UUID v5 tính từ `bookingId` và template; Nguyên đề xuất chuỗi `bookingCode` cộng template |
-| Phản hồi `202 { accepted, emailLogId }` | Nguyên | Đã chốt trong trao đổi, chờ xác nhận ở code |
-| Tên trường giờ chiếu `startsAt` và bộ `data` của `booking-cancelled` | Hiếu | Hiếu đang dùng `showtimeAt` trong `getBookingNotificationData` |
-| Cách gọi `req.idempotency.record` trong Booking | Hiếu | Thư đã xác nhận cho giữ ghế |
-| Rate limit mặc định của `POST /guest-sessions` (10 lần mỗi phút mỗi IP) | Cả nhóm | Đề xuất của Trâm Anh |
-| Hành vi `authenticate`, `authorize`, `scopeToCinema` cho Soát vé (404 khi sai rạp; `cinemaIds` nằm trong JWT nên đổi gán rạp có hiệu lực sau tối đa 15 phút) | Nguyên | Mô tả code hiện có |
-| Thời hạn đệm job hết hạn so với retry webhook (khoảng 13 phút) | Hiếu | Hiếu chọn 60 giây đệm, cấu hình được |
-| Khi nào merge thay đổi `validateBody` 422 và `fieldErrors` khóa phẳng | Cả nhóm | Thông báo trước để sửa test cùng lúc (Nhi đã báo test master data đang kỳ vọng 400) |
+| `currency: "VND"` trong body webhook | Nguyên | Đã xác nhận; schema và controller kiểm tra `currency: "VND"`. |
+| `Idempotency-Key` cho notification | Nguyên | Đã thống nhất UUID v5 từ `${bookingId}:${template}` với namespace cố định `d94b7d20-5e1c-4a47-9c9f-7b2b5f8e1a01`. |
+| Phản hồi `202 { accepted, emailLogId }` | Nguyên | Đã thống nhất. |
+| Template `reset-password` | Nguyên | Đã có ở `notification.client.js` và nhánh Notification Tuần 2 (`services/notification`). |
+| `markBookingPaymentSessionFailed` / xử lý `payment.failed` & `payment.expired` | Hiếu, Thư, Nguyên | Webhook gọi `markPaymentSessionFailed` (`payment.failed`) và `markPaymentSessionExpired` (`payment.expired`) trong cùng transaction khi đơn ở `pending_payment`, giữ nguyên trạng thái đơn để luồng hết hạn booking xử lý riêng sau grace period. |
+| Tên trường giờ chiếu `startsAt` và bộ `data` của `booking-cancelled` | Hiếu | Đã thống nhất dùng `startsAt` (ISO 8601 UTC). |
+| Cách gọi `req.idempotency.record` trong Booking | Hiếu | Đã xác nhận cho giữ ghế và Booking. |
+| Rate limit mặc định của `POST /guest-sessions` (10 lần mỗi phút mỗi IP) | Cả nhóm | Đã áp dụng mặc định cấu hình qua env. |
+| Hành vi `authenticate`, `authorize`, `scopeToCinema` cho Soát vé (404 khi sai rạp; `cinemaIds` nằm trong JWT nên đổi gán rạp có hiệu lực sau tối đa 15 phút) | Nguyên | Đã áp dụng theo code hiện có. |
+| Thời hạn đệm job hết hạn so với retry webhook (khoảng 13 phút) | Hiếu | Hiếu chọn 60 giây đệm, cấu hình được. |
+| Merge thay đổi `validateBody` 422 và `fieldErrors` khóa phẳng | Cả nhóm | Đã merge qua PR #44. |

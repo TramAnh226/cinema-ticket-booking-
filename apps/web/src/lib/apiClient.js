@@ -152,9 +152,10 @@ export async function apiFetch(path, options = {}) {
   if (response.status === 401) {
     const errorBody = await response.clone().json().catch(() => null);
     const errorCode = errorBody?.error?.code || '';
-    const isGuestTokenError = errorCode.startsWith('GUEST_TOKEN_');
+    const isNonRefreshable401 =
+      errorCode.startsWith('GUEST_TOKEN_') || errorCode === 'INVALID_CREDENTIALS';
 
-    if (!isGuestTokenError && !_retried && !skipAuthRefresh && !SKIP_REFRESH_PATHS.has(path)) {
+    if (!isNonRefreshable401 && !_retried && !skipAuthRefresh && !SKIP_REFRESH_PATHS.has(path)) {
       try {
         await refreshAccessToken();
         return apiFetch(path, { ...options, _retried: true });

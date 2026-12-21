@@ -149,5 +149,108 @@ export function createKnexAuthModel(knex = db) {
         .whereNull('revoked_at')
         .update({ revoked_at: knex.fn.now() });
     },
+
+    async revokeAllUserRefreshTokens(userId) {
+      return knex('refresh_tokens')
+        .where({ user_id: userId })
+        .whereNull('revoked_at')
+        .update({ revoked_at: knex.fn.now() });
+    },
+
+    async updateProfile(userId, { fullName, phone }) {
+      const updates = {
+        full_name: fullName,
+        updated_at: knex.fn.now(),
+      };
+      if (phone !== undefined) {
+        updates.phone = phone;
+      }
+
+      const [updated] = await knex('users')
+        .where({ id: userId })
+        .update(updates)
+        .returning('*');
+      return updated || null;
+    },
+
+    async createPasswordResetToken({ id, userId, tokenHash, expiresAt }) {
+      const [created] = await knex('password_reset_tokens')
+        .insert({
+          id,
+          user_id: userId,
+          token_hash: tokenHash,
+          expires_at: expiresAt,
+        })
+        .returning('*');
+      return created;
+    },
+
+    async findPasswordResetTokenByHash(tokenHash) {
+      return knex('password_reset_tokens').where({ token_hash: tokenHash }).first();
+    },
+
+    async completePasswordReset({ tokenId, userId, passwordHash }) {
+      return knex.transaction(async (trx) => {
+        const [consumed] = await trx('password_reset_tokens')
+          .where({ id: tokenId, user_id: userId })
+          .whereNull('used_at')
+          .where('expires_at', '>', trx.fn.now())
+          .update({ used_at: trx.fn.now() })
+          .returning('*');
+
+        if (!consumed) {
+          return false;
+        }
+
+        await trx('password_reset_tokens')
+          .where({ user_id: userId })
+          .whereNull('used_at')
+          .update({ used_at: trx.fn.now() });
+
+        await trx('users')
+          .where({ id: userId })
+          .update({
+            password_hash: passwordHash,
+            token_version: trx.raw('token_version + 1'),
+            updated_at: trx.fn.now(),
+          });
+
+        await trx('refresh_tokens')
+          .where({ user_id: userId })
+          .whereNull('revoked_at')
+          .update({ revoked_at: trx.fn.now() });
+
+        return true;
+      });
+    },
+
+    async changePasswordAndRevokeAll({ userId, passwordHash }) {
+      return knex.transaction(async (trx) => {
+        const [updated] = await trx('users')
+          .where({ id: userId })
+          .update({
+            password_hash: passwordHash,
+            token_version: trx.raw('token_version + 1'),
+            updated_at: trx.fn.now(),
+          })
+          .returning('*');
+
+        if (!updated) {
+          return false;
+        }
+
+        await trx('password_reset_tokens')
+          .where({ user_id: userId })
+          .whereNull('used_at')
+          .update({ used_at: trx.fn.now() });
+
+        await trx('refresh_tokens')
+          .where({ user_id: userId })
+          .whereNull('revoked_at')
+          .update({ revoked_at: trx.fn.now() });
+
+        return true;
+      });
+    },
   };
 }
