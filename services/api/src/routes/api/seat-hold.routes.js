@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { createSeatHoldSchema, seatHoldIdParamsSchema } from '@cinema/shared';
 import { env } from '../../config/env.js';
 import { createSeatHoldController } from '../../controllers/api/seat-hold.controller.js';
-import { createOwnerAuthMiddlewares, guestTokenMinRemaining } from '../../middlewares/auth.js';
+import { guestTokenMinRemaining } from '../../middlewares/auth.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { idempotency } from '../../middlewares/idempotency.js';
 import {
@@ -35,7 +35,7 @@ function validateHoldBody(req, _res, next) {
 
 export function createSeatHoldRouter({
   seatHoldService = createSeatHoldService(),
-  guestSessionModel,
+  ownerAuth,
   idempotencyModel,
   seatHoldRateLimitMax = env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldReleaseRateLimitMax = env.SEAT_HOLD_RELEASE_RATE_LIMIT_MAX,
@@ -44,9 +44,7 @@ export function createSeatHoldRouter({
 } = {}) {
   const router = Router();
   const controller = createSeatHoldController(seatHoldService);
-  const { authenticateOrGuest, requireJwtAndGuestToken } = createOwnerAuthMiddlewares({
-    guestSessionModel,
-  });
+  const { authenticateOrGuest, requireJwtAndGuestToken } = ownerAuth;
   const validateId = validateParams(seatHoldIdParamsSchema);
 
   router.use(noStorePersonalData);
@@ -56,7 +54,7 @@ export function createSeatHoldRouter({
     authenticateOrGuest,
     createOwnerRateLimiter({ max: seatHoldRateLimitMax }),
     validateHoldBody,
-    idempotency({ operation: 'POST /seat-holds', idempotencyModel }),
+    idempotency({ operation: 'POST /api/v1/seat-holds', idempotencyModel }),
     // A valid guest may replay a previous result even with less than 10 minutes left.
     guestTokenMinRemaining(),
     controller.create,

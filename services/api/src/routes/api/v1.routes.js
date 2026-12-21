@@ -1,10 +1,7 @@
 import { Router } from 'express';
 import { env } from '../../config/env.js';
 import * as systemController from '../../controllers/system.controller.js';
-import {
-  createAuthenticate,
-  createOwnerAuthMiddlewares,
-} from '../../middlewares/auth.js';
+import { createAuthenticate, createOwnerAuthMiddlewares } from '../../middlewares/auth.js';
 import { createOptionalCustomerActor } from '../../middlewares/bookingAuth.js';
 import { createKnexAuthModel } from '../../models/auth.model.js';
 import { createAdminUsersRouter } from './adminUsers.routes.js';
@@ -41,7 +38,7 @@ export function createV1Router(options = {}) {
       seatPollingRateLimitMax: options.seatPollingRateLimitMax,
     }),
   );
-  router.use('/seat-holds', createSeatHoldRouter(options));
+  router.use('/seat-holds', createSeatHoldRouter({ ...options, ownerAuth }));
   router.use(createMasterDataRouter(options.masterDataModel, { authenticate }));
   router.use(
     createBookingRouter({
