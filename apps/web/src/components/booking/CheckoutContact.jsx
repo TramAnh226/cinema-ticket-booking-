@@ -28,7 +28,7 @@ const fields = [
   },
 ];
 
-export function ContactDetails({ contact }) {
+function ContactDetails({ contact }) {
   return (
     <dl className="space-y-4">
       {fields.map(({ name, label }) => (
@@ -41,7 +41,7 @@ export function ContactDetails({ contact }) {
   );
 }
 
-export function CheckoutContact({ customer, formId, form, onReview, onBack }) {
+export function CheckoutContact({ customer, title, formId, form, pending, onSubmit, onBack }) {
   const {
     register,
     formState: { errors },
@@ -49,10 +49,10 @@ export function CheckoutContact({ customer, formId, form, onReview, onBack }) {
   return (
     <Card className="gap-5 p-5 sm:p-7">
       <div>
-        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Thông tin người nhận vé</h2>
+        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{title}</h2>
         <p className="mt-2 text-muted-foreground">
           {customer
-            ? 'Kiểm tra thông tin tài khoản CineVN trước khi tiếp tục.'
+            ? 'Kiểm tra thông tin người nhận vé và đơn vé trước khi thanh toán.'
             : 'Bạn có thể đặt vé mà không cần đăng ký tài khoản.'}
         </p>
       </div>
@@ -64,7 +64,7 @@ export function CheckoutContact({ customer, formId, form, onReview, onBack }) {
           <ContactDetails contact={customer} />
         </div>
       ) : (
-        <form id={formId} noValidate onSubmit={onReview} className="space-y-5">
+        <form id={formId} noValidate onSubmit={onSubmit} className="space-y-5">
           {fields.map(({ name, label, ...props }) => {
             const id = formId + '-' + name;
             const error = errors[name];
@@ -80,6 +80,12 @@ export function CheckoutContact({ customer, formId, form, onReview, onBack }) {
                   {...props}
                   {...register(name)}
                   id={id}
+                  readOnly={pending}
+                  onKeyDown={(event) => {
+                    // Enter inside a contact field must not trigger payment.
+                    if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                      event.preventDefault();
+                  }}
                   required
                   className="h-11 text-base"
                   aria-invalid={!!error}
@@ -94,7 +100,13 @@ export function CheckoutContact({ customer, formId, form, onReview, onBack }) {
       <p className="text-muted-foreground">
         Vé điện tử sẽ được gửi đến email trên sau khi thanh toán thành công.
       </p>
-      <Button type="button" variant="ghost" className="self-start" onClick={onBack}>
+      <Button
+        type="button"
+        variant="ghost"
+        className="self-start"
+        disabled={pending}
+        onClick={onBack}
+      >
         <ArrowLeft aria-hidden="true" /> Quay lại chọn bắp nước
       </Button>
     </Card>
