@@ -794,7 +794,10 @@ it('booking: shows validation next to the Guest field and submits corrections wi
         {
           error: {
             code: 'VALIDATION_ERROR',
-            details: { fieldErrors: { 'guest.email': ['Email cần sửa'] } },
+            details: {
+              fieldErrors: { 'guest.email': ['Email cần sửa'], guest: ['Lỗi nhóm Guest'] },
+              formErrors: ['Lỗi toàn form'],
+            },
           },
         },
         { status: 422 },
@@ -803,6 +806,8 @@ it('booking: shows validation next to the Guest field and submits corrections wi
     .mockReturnValueOnce(createdBooking());
   await click(/^Thanh toán/);
   await screen.findByText('Email cần sửa');
+  expect(screen.queryByText('Lỗi nhóm Guest')).toBeNull();
+  expect(screen.queryByText('Lỗi toàn form')).toBeNull();
   fireEvent.change(screen.getByLabelText(/Email nhận vé/), {
     target: { value: 'next@example.com' },
   });
@@ -812,6 +817,33 @@ it('booking: shows validation next to the Guest field and submits corrections wi
     api.book.mock.calls[1][0].headers.get('Idempotency-Key'),
   );
 });
+it.each([
+  [true, ['Vui lòng nhập thông tin liên hệ'], ['Lỗi toàn form'], 'Vui lòng nhập thông tin liên hệ'],
+  [true, [], ['Kiểm tra lại đơn vé'], 'Kiểm tra lại đơn vé'],
+  [false, ['Lỗi nhóm Guest'], ['Đơn không hợp lệ'], 'Đơn không hợp lệ'],
+  [true, ['  '], [null, ''], 'Chưa thể xác nhận đơn vé. Vui lòng thử lại.'],
+])(
+  'booking: 422 guest=%s group=%j form=%j shows %s',
+  async (guest, group, formErrors, expected) => {
+    const { api, click, state } = await readyToBook(guest);
+    const details = { fieldErrors: { guest: group }, formErrors };
+    api.book.mockReturnValueOnce(
+      Response.json({ error: { code: 'VALIDATION_ERROR', details } }, { status: 422 }),
+    );
+    await click(/^Thanh toán/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(expected);
+    expect(state().hold.holdId).toBe(holdId);
+    expect(button(/^Thanh toán/)).toBeEnabled();
+    expect(api.book).toHaveBeenCalledTimes(1);
+    expect(api.payment).not.toHaveBeenCalled();
+    if (guest) {
+      expect(screen.getByLabelText(/Họ và tên/)).toHaveValue('An');
+      expect(screen.getByLabelText(/Email nhận vé/)).toHaveValue('an@example.com');
+      expect(screen.getByLabelText(/Số điện thoại/)).toHaveValue('0901234567');
+    }
+  },
+);
+
 it('booking: removes a rejected combo before resubmitting', async () => {
   const { api, click } = await readyToBook(false);
   api.book

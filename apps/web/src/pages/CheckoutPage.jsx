@@ -30,6 +30,11 @@ const conflictMessages = {
   COMBO_UNAVAILABLE: 'Một số món không còn bán. Vui lòng chọn lại bắp nước.',
 };
 
+function firstValidationMessage(messages) {
+  const list = Array.isArray(messages) ? messages : [messages];
+  return list.find((text) => typeof text === 'string' && text.trim())?.trim();
+}
+
 export function CheckoutPage(props) {
   const auth = useOptionalAuth();
   const { state } = useBooking();
@@ -384,18 +389,24 @@ function HoldCheckout({
         setMessage(text || conflictMessages[error.code]);
         return;
       }
-      if (!customer && error?.status === 422) {
-        const fields = error.details?.fieldErrors;
+      if (error?.status === 422) {
+        const fields = customer ? undefined : error.details?.fieldErrors;
         let hasFieldError = false;
         for (const name of ['fullName', 'email', 'phone']) {
-          const messages = fields?.['guest.' + name];
-          const text = Array.isArray(messages) ? messages[0] : messages;
-          if (typeof text === 'string' && text) {
+          const text = firstValidationMessage(fields?.['guest.' + name]);
+          if (text) {
             form.setError(name, { type: 'server', message: text }, { shouldFocus: !hasFieldError });
             hasFieldError = true;
           }
         }
         if (hasFieldError) return;
+        const validationMessage =
+          firstValidationMessage(fields?.guest) ||
+          firstValidationMessage(error.details?.formErrors);
+        if (validationMessage) {
+          setMessage(validationMessage);
+          return;
+        }
       }
       setMessage('Chưa thể xác nhận đơn vé. Vui lòng thử lại.');
     } finally {
