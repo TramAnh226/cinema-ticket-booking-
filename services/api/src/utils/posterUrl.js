@@ -1,8 +1,9 @@
 import { isSupportedPosterUrl } from '@cinema/shared';
+import { POSTER_CLOUD_NAME } from '@cinema/shared/constants';
 import { env } from '../config/env.js';
 
 export function getCloudinaryCloudName(cloudinaryUrl = env.CLOUDINARY_URL) {
-  if (!cloudinaryUrl) return null;
+  if (!cloudinaryUrl) return POSTER_CLOUD_NAME;
   try {
     const parsed = new URL(cloudinaryUrl);
     return parsed.protocol === 'cloudinary:' ? parsed.hostname || null : null;

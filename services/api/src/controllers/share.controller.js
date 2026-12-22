@@ -2,6 +2,11 @@ import { env } from '../config/env.js';
 import { getCloudinaryCloudName, isAllowedPosterUrl } from '../utils/posterUrl.js';
 
 const LOCAL_POSTER_RE = /^\/images\/movies\/[a-z0-9-]+\.(?:svg|webp|jpg|jpeg|png)$/;
+const DEFAULT_CLIENT_ORIGIN = 'http://localhost:5173';
+
+function getClientOrigin(clientOrigin = env.CLIENT_ORIGIN) {
+  return clientOrigin.split(',')[0].trim() || DEFAULT_CLIENT_ORIGIN;
+}
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -20,7 +25,7 @@ export function resolveSharePosterUrl(
   const raw = posterUrl.trim();
   if (LOCAL_POSTER_RE.test(raw) && isAllowedPosterUrl(raw, cloudinaryCloudName)) {
     try {
-      return new URL(raw, clientOrigin.split(',')[0].trim()).toString();
+      return new URL(raw, getClientOrigin(clientOrigin)).toString();
     } catch {
       return null;
     }
@@ -58,7 +63,7 @@ function renderNotFoundPage() {
 export function createShareController({
   catalogModel,
   showtimeModel,
-  clientOrigin = env.CLIENT_ORIGIN.split(',')[0].trim(),
+  clientOrigin = env.CLIENT_ORIGIN,
   cloudinaryCloudName = getCloudinaryCloudName(),
 }) {
   return {
@@ -72,9 +77,14 @@ export function createShareController({
       const showtimes = await showtimeModel.listShareShowtimes(movie.id);
       const title = `Đặt vé xem phim: ${movie.title} | Cinema Ticket Booking`;
       const description = movie.description || 'Xem lịch chiếu và đặt vé trực tuyến tại CineVN.';
-      const spaUrl = new URL(`/movies/${encodeURIComponent(movie.slug)}`, clientOrigin).toString();
+      const baseOrigin = getClientOrigin(clientOrigin);
+      const spaUrl = new URL(`/movies/${encodeURIComponent(movie.slug)}`, baseOrigin).toString();
+      const canonicalUrl = new URL(
+        `/share/movies/${encodeURIComponent(movie.slug)}`,
+        baseOrigin,
+      ).toString();
       const posterUrl = resolveSharePosterUrl(movie.posterUrl, {
-        clientOrigin,
+        clientOrigin: baseOrigin,
         cloudinaryCloudName,
       });
       const schedules = showtimes.length
@@ -95,7 +105,7 @@ export function createShareController({
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
   ${posterUrl ? `<meta property="og:image" content="${escapeHtml(posterUrl)}" />` : ''}
-  <meta property="og:url" content="${escapeHtml(new URL(req.originalUrl, clientOrigin).toString())}" />
+  <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <style>body{font-family:system-ui,sans-serif;margin:0;padding:2rem;background:#0f172a;color:#f8fafc}.card{max-width:760px;margin:2rem auto;padding:2rem;border-radius:12px;background:#1e293b;border:1px solid #334155}.poster{display:block;max-width:240px;max-height:340px;object-fit:cover;border-radius:8px}li{padding:.4rem 0}.btn{display:inline-block;margin-top:1rem;padding:.75rem 1.25rem;border-radius:8px;background:#e11d48;color:#fff;text-decoration:none;font-weight:600}</style>
 </head>
 <body>

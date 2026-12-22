@@ -2,15 +2,20 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { POSTER_CLOUD_NAME } from '@cinema/shared/constants';
 
 import { createApp } from '../src/app.js';
-import { resolveSharePosterUrl } from '../src/controllers/share.controller.js';
+import {
+  createShareController,
+  resolveSharePosterUrl,
+} from '../src/controllers/share.controller.js';
 import { env, loadEnv } from '../src/config/env.js';
 import { httpLogger } from '../src/config/logger.js';
 import { errorHandler } from '../src/middlewares/errorHandler.js';
 import { defaultJsonBody, jsonBody } from '../src/middlewares/jsonBody.js';
 import { createGlobalRateLimiter } from '../src/middlewares/security.js';
 import { validateBody, validateParams, validateQuery } from '../src/middlewares/validate.js';
+import { getCloudinaryCloudName } from '../src/utils/posterUrl.js';
 
 
 describe('@cinema/api base app', () => {
@@ -76,6 +81,45 @@ describe('@cinema/api base app', () => {
     expect(resolveSharePosterUrl('https://evil.example/images/demo.jpg', {
       cloudinaryCloudName: 'cinevn-demo',
     })).toBeNull();
+  });
+
+  it('uses the fixed Cloudinary cloud and a clean share URL when optional env values are empty', async () => {
+    const cloudinaryCloudName = getCloudinaryCloudName('');
+    expect(cloudinaryCloudName).toBe(POSTER_CLOUD_NAME);
+
+    const shareApp = express();
+    shareApp.get(
+      '/share/movies/:slug',
+      createShareController({
+        catalogModel: {
+          async findMovieBySlug(slug) {
+            return {
+              id: 'movie-1',
+              slug,
+              title: 'Phim demo',
+              description: null,
+              durationMinutes: 100,
+              director: null,
+              ageRating: 'T13',
+              posterUrl: `https://res.cloudinary.com/${POSTER_CLOUD_NAME}/image/upload/posters/demo.jpg`,
+            };
+          },
+        },
+        showtimeModel: { async listShareShowtimes() { return []; } },
+        clientOrigin: '',
+        cloudinaryCloudName,
+      }).showMovieShare,
+    );
+
+    const res = await request(shareApp).get('/share/movies/phim-demo?utm_source=test');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(
+      `<meta property="og:image" content="https://res.cloudinary.com/${POSTER_CLOUD_NAME}/image/upload/posters/demo.jpg" />`,
+    );
+    expect(res.text).toContain(
+      '<meta property="og:url" content="http://localhost:5173/share/movies/phim-demo" />',
+    );
+    expect(res.text).not.toContain('utm_source=test');
   });
 
   it('POST /api/v1/auth/refresh rejects unknown Origin or Referer with 403', async () => {
