@@ -83,14 +83,72 @@ export function isMaskedCustomerInfo(customer) {
   );
 }
 
-const ALLOWED_PAYMENT_PROTOCOLS = new Set(['http:', 'https:']);
+const LOCAL_DEV_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
+const DEFAULT_LOCAL_PAYMENT_ORIGIN = 'http://localhost:4001';
 
-export function validatePaymentUrl(
-  rawUrl,
-  allowedOrigin = import.meta.env.VITE_PAYMENT_ORIGIN,
-) {
+function isLocalDevHost(hostname) {
+  return LOCAL_DEV_HOSTNAMES.has(String(hostname || '').toLowerCase());
+}
+
+function isLocalDevRuntime() {
+  if (import.meta.env.DEV || import.meta.env.MODE === 'test') {
+    return true;
+  }
+  return typeof window !== 'undefined' && isLocalDevHost(window.location?.hostname);
+}
+
+function isAllowedPaymentProtocol(parsedUrl, allowLocalHttp) {
+  if (parsedUrl.protocol === 'https:') {
+    return true;
+  }
+  if (parsedUrl.protocol === 'http:') {
+    return Boolean(allowLocalHttp) && isLocalDevHost(parsedUrl.hostname);
+  }
+  return false;
+}
+
+function resolveDefaultPaymentOrigin() {
+  const configured = import.meta.env.VITE_PAYMENT_ORIGIN;
+  if (typeof configured === 'string' && configured.trim()) {
+    return configured.trim();
+  }
+  return isLocalDevRuntime() ? DEFAULT_LOCAL_PAYMENT_ORIGIN : '';
+}
+
+export function validatePaymentUrl(rawUrl, options = {}) {
+  const normalizedOptions =
+    typeof options === 'string' ? { allowedOrigin: options } : options || {};
+  const allowLocalHttp =
+    normalizedOptions.allowLocalHttp !== undefined
+      ? Boolean(normalizedOptions.allowLocalHttp)
+      : isLocalDevRuntime();
+  const allowedOrigin =
+    normalizedOptions.allowedOrigin !== undefined
+      ? normalizedOptions.allowedOrigin
+      : resolveDefaultPaymentOrigin();
+
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
     return { valid: false, url: null, reason: 'EMPTY_URL' };
+  }
+
+  const configuredOrigin = typeof allowedOrigin === 'string' ? allowedOrigin.trim() : '';
+  if (!configuredOrigin) {
+    return { valid: false, url: null, reason: 'MISSING_ALLOWED_ORIGIN' };
+  }
+
+  let expected;
+  try {
+    expected = new URL(configuredOrigin);
+  } catch {
+    return { valid: false, url: null, reason: 'INVALID_ALLOWED_ORIGIN' };
+  }
+
+  if (
+    !isAllowedPaymentProtocol(expected, allowLocalHttp) ||
+    expected.username ||
+    expected.password
+  ) {
+    return { valid: false, url: null, reason: 'INVALID_ALLOWED_ORIGIN' };
   }
 
   let parsed;
@@ -100,21 +158,16 @@ export function validatePaymentUrl(
     return { valid: false, url: null, reason: 'INVALID_URL' };
   }
 
-  if (!ALLOWED_PAYMENT_PROTOCOLS.has(parsed.protocol)) {
+  if (!isAllowedPaymentProtocol(parsed, allowLocalHttp)) {
     return { valid: false, url: null, reason: 'INVALID_PROTOCOL' };
   }
 
-  const configuredOrigin = typeof allowedOrigin === 'string' ? allowedOrigin.trim() : '';
-  if (configuredOrigin) {
-    let expectedOrigin;
-    try {
-      expectedOrigin = new URL(configuredOrigin).origin;
-    } catch {
-      return { valid: false, url: null, reason: 'INVALID_ALLOWED_ORIGIN' };
-    }
-    if (parsed.origin !== expectedOrigin) {
-      return { valid: false, url: null, reason: 'ORIGIN_MISMATCH' };
-    }
+  if (parsed.username || parsed.password) {
+    return { valid: false, url: null, reason: 'INVALID_URL' };
+  }
+
+  if (parsed.origin !== expected.origin) {
+    return { valid: false, url: null, reason: 'ORIGIN_MISMATCH' };
   }
 
   return { valid: true, url: parsed.toString(), reason: null };

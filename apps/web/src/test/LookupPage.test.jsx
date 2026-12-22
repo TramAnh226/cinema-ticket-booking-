@@ -208,7 +208,7 @@ describe('LookupPage (/lookup)', () => {
       .mockResolvedValueOnce({
         data: {
           bookingId: BOOKING_ID,
-          paymentUrl: 'https://payment.example.com/pay/session-2',
+          paymentUrl: 'http://localhost:4001/pay/session-2',
           paymentExpiresAt: '2026-12-20T10:15:00.000Z',
         },
       });
@@ -231,7 +231,7 @@ describe('LookupPage (/lookup)', () => {
     // Retry / continue payment calls POST /bookings/:id/payment-sessions without body
     await user.click(screen.getByRole('button', { name: 'Tiếp tục thanh toán' }));
     await waitFor(() => {
-      expect(redirectSpy).toHaveBeenCalledWith('https://payment.example.com/pay/session-2');
+      expect(redirectSpy).toHaveBeenCalledWith('http://localhost:4001/pay/session-2');
     });
     expect(apiFetch).toHaveBeenLastCalledWith(`/bookings/${BOOKING_ID}/payment-sessions`, {
       method: 'POST',
@@ -327,6 +327,13 @@ describe('LookupPage (/lookup)', () => {
           paymentUrl: 'javascript:alert(1)',
           paymentExpiresAt: '2026-12-20T10:15:00.000Z',
         },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          bookingId: BOOKING_ID,
+          paymentUrl: 'https://evil.example.com/pay/open-redirect',
+          paymentExpiresAt: '2026-12-20T10:15:00.000Z',
+        },
       });
 
     renderLookup({
@@ -343,18 +350,84 @@ describe('LookupPage (/lookup)', () => {
     );
     expect(redirectSpy).not.toHaveBeenCalled();
 
-    // Kiểm tra thêm helper validatePaymentUrl với scheme và origin cấu hình.
-    expect(validatePaymentUrl('https://payment.example.com/pay/1', '').valid).toBe(true);
-    expect(validatePaymentUrl('http://localhost:4001/pay/1', 'http://localhost:4001').valid).toBe(true);
-    expect(validatePaymentUrl('https://evil.example/pay/1', 'http://localhost:4001')).toMatchObject({
+    // Chặn open redirect sang origin HTTPS không thuộc trusted payment origin
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục thanh toán' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Đường dẫn thanh toán không hợp lệ hoặc không an toàn. Vui lòng thử lại.',
+    );
+    expect(redirectSpy).not.toHaveBeenCalled();
+
+    // Kiểm tra helper validatePaymentUrl: fail-closed khi thiếu origin, chỉ cho phép HTTP local dev, chặn origin lạ & URL chứa credentials
+    expect(
+      validatePaymentUrl('https://pay.cinevn.vn/pay/1', {
+        allowedOrigin: 'https://pay.cinevn.vn',
+        allowLocalHttp: false,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validatePaymentUrl('http://localhost:4001/pay/1', {
+        allowedOrigin: 'http://localhost:4001',
+        allowLocalHttp: true,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validatePaymentUrl('http://localhost:4001/pay/1', {
+        allowedOrigin: 'http://localhost:4001',
+        allowLocalHttp: false,
+      }),
+    ).toMatchObject({
+      valid: false,
+      reason: 'INVALID_ALLOWED_ORIGIN',
+    });
+    expect(
+      validatePaymentUrl('http://pay.cinevn.vn/pay/1', {
+        allowedOrigin: 'http://pay.cinevn.vn',
+        allowLocalHttp: true,
+      }),
+    ).toMatchObject({
+      valid: false,
+      reason: 'INVALID_ALLOWED_ORIGIN',
+    });
+    expect(
+      validatePaymentUrl('https://evil.example/pay/1', {
+        allowedOrigin: 'https://pay.cinevn.vn',
+        allowLocalHttp: false,
+      }),
+    ).toMatchObject({
       valid: false,
       reason: 'ORIGIN_MISMATCH',
     });
-    expect(validatePaymentUrl('data:text/html,<script>alert(1)</script>', '')).toMatchObject({
+    expect(
+      validatePaymentUrl('https://pay.cinevn.vn/pay/1', {
+        allowedOrigin: '',
+        allowLocalHttp: false,
+      }),
+    ).toMatchObject({
+      valid: false,
+      reason: 'MISSING_ALLOWED_ORIGIN',
+    });
+    expect(
+      validatePaymentUrl('https://user:pass@pay.cinevn.vn/pay/1', {
+        allowedOrigin: 'https://pay.cinevn.vn',
+        allowLocalHttp: false,
+      }),
+    ).toMatchObject({
+      valid: false,
+      reason: 'INVALID_URL',
+    });
+    expect(
+      validatePaymentUrl('data:text/html,<script>alert(1)</script>', {
+        allowedOrigin: 'https://pay.cinevn.vn',
+      }),
+    ).toMatchObject({
       valid: false,
       reason: 'INVALID_PROTOCOL',
     });
-    expect(validatePaymentUrl('not a valid url', '')).toMatchObject({
+    expect(
+      validatePaymentUrl('not a valid url', {
+        allowedOrigin: 'https://pay.cinevn.vn',
+      }),
+    ).toMatchObject({
       valid: false,
       reason: 'INVALID_URL',
     });
@@ -553,7 +626,7 @@ describe('LookupPage non-customer auth omission and stale request protection', (
       .mockResolvedValueOnce({
         data: {
           bookingId: BOOKING_ID,
-          paymentUrl: 'https://payment.example.com/pay/staff-assisted',
+          paymentUrl: 'http://localhost:4001/pay/staff-assisted',
           paymentExpiresAt: '2026-12-20T10:15:00.000Z',
         },
       });
@@ -578,7 +651,7 @@ describe('LookupPage non-customer auth omission and stale request protection', (
 
     await user.click(screen.getByRole('button', { name: 'Tiếp tục thanh toán' }));
     await waitFor(() => {
-      expect(redirectSpy).toHaveBeenCalledWith('https://payment.example.com/pay/staff-assisted');
+      expect(redirectSpy).toHaveBeenCalledWith('http://localhost:4001/pay/staff-assisted');
     });
     expect(apiFetch).toHaveBeenNthCalledWith(2, `/bookings/${BOOKING_ID}/payment-sessions`, {
       method: 'POST',
