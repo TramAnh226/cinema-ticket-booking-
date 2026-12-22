@@ -180,4 +180,32 @@ describe('apiClient guest token & Idempotency-Key retry behavior', () => {
     expect(res.data.bookingCode).toBe('GUEST1234');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('does not attempt /auth/refresh when /auth/change-password returns 401 INVALID_CREDENTIALS', async () => {
+    setInMemoryAccessToken('valid-jwt');
+    const fetchMock = vi.fn(async (url) => {
+      expect(url).toMatch(/\/auth\/change-password$/);
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'INVALID_CREDENTIALS',
+            message: 'Mật khẩu hiện tại không đúng',
+          },
+        }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      apiFetch('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: 'Wrong', newPassword: 'NewPassword1' }),
+      }),
+    ).rejects.toMatchObject({
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

@@ -15,7 +15,7 @@ import { env } from '../../config/env.js';
 import { createBookingController } from '../../controllers/api/booking.controller.js';
 
 import {
-  authenticate,
+  authenticate as defaultAuthenticate,
   authenticateOrGuest as defaultAuthenticateOrGuest,
   authorize,
   createOwnerAuthMiddlewares,
@@ -66,6 +66,7 @@ export function createBookingRouter({
   paymentClient = defaultPaymentClient,
   notificationClient = defaultNotificationClient,
   guestSessionModel,
+  authenticate = defaultAuthenticate,
   authenticateOrGuest,
   optionalCustomerActor = createOptionalCustomerActor(),
   idempotencyModel,

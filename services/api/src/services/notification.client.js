@@ -195,17 +195,47 @@ export function createNotificationClient({
     });
   }
 
+  async function sendPasswordResetEmail({ to, fullName, resetUrl, requestId }) {
+    return sendTemplate({
+      template: 'reset-password',
+      to,
+      data: { fullName, resetUrl },
+      requestId,
+      maxRetries: 0,
+    });
+  }
+
   return {
     async sendVerificationEmail({ to, fullName, verifyUrl, requestId }) {
       return sendTemplate({
         template: 'verify-email',
         to,
-        data: {
-          fullName,
-          verifyUrl,
-        },
+        data: { fullName, verifyUrl },
         requestId,
         maxRetries: 0,
+      });
+    },
+
+    sendPasswordResetEmail,
+
+    /**
+     * Đưa tác vụ gửi email đặt lại mật khẩu vào hàng đợi chạy nền để giữ latency phản hồi đồng nhất.
+     */
+    enqueuePasswordResetEmail({ to, fullName, resetUrl, requestId }) {
+      return enqueueTask(
+        () => sendPasswordResetEmail({ to, fullName, resetUrl, requestId }),
+        { requestId, template: 'reset-password' },
+      );
+    },
+
+    async sendTicketIssued({ bookingId, to, data, requestId }) {
+      return sendTemplate({
+        template: 'ticket-issued',
+        to,
+        data,
+        idempotencyKey: createNotificationIdempotencyKey(bookingId, 'ticket-issued'),
+        requestId,
+        maxRetries: 3,
       });
     },
 

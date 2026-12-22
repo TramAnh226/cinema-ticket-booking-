@@ -90,6 +90,12 @@ jobs:
           NODE_ENV: test
           GUEST_IDEMPOTENCY_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
 
+      - name: Run Webhook & Auth/Admin PostgreSQL Integration Tests
+        run: npm run test:webhook-auth:db --workspace=@cinema/api
+        env:
+          NODE_ENV: test
+          WEBHOOK_AUTH_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
+
       - name: Run Seat Hold PostgreSQL Integration Tests
         run: npm run test:seat-hold:db --workspace=@cinema/api
         env:
