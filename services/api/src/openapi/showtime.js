@@ -230,7 +230,7 @@ export function registerShowtimePaths(registry) {
       403: errorResponse('Chỉ Admin hoặc Manager được cập nhật suất chiếu'),
       404: errorResponse('Không tìm thấy suất chiếu hoặc ngoài phạm vi quản lý'),
       409: errorResponse(
-        'Suất chiếu không còn scheduled, trùng khung giờ hoặc đổi sang phim đã ngừng chiếu (MOVIE_ENDED)',
+        'Suất chiếu không còn scheduled, trùng khung giờ hoặc phim đã ngừng chiếu (MOVIE_ENDED)',
       ),
       422: errorResponse('Dữ liệu đầu vào sai schema'),
       429: errorResponse('Vượt giới hạn yêu cầu'),
@@ -261,7 +261,7 @@ export function registerShowtimePaths(registry) {
       401: errorResponse('Chưa xác thực hoặc token không hợp lệ'),
       403: errorResponse('Chỉ Admin hoặc Manager được chuyển trạng thái suất chiếu'),
       404: errorResponse('Không tìm thấy suất chiếu hoặc ngoài phạm vi quản lý'),
-      409: errorResponse('Chuyển trạng thái không hợp lệ'),
+      409: errorResponse('Chuyển trạng thái không hợp lệ hoặc phim đã ngừng chiếu (MOVIE_ENDED)'),
       422: errorResponse('Dữ liệu đầu vào sai schema'),
       429: errorResponse('Vượt giới hạn yêu cầu'),
       500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),

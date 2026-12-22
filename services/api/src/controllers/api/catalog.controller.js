@@ -26,6 +26,8 @@ async function writeCatalog(action) {
       });
     if (error.code === 'INVALID_POSTER_URL')
       throw new AppError(422, 'INVALID_POSTER_URL', 'Poster phải thuộc host ảnh được cho phép');
+    if (error.code === 'MOVIE_HAS_ACTIVE_SHOWTIMES')
+      throw new AppError(409, 'MOVIE_HAS_ACTIVE_SHOWTIMES', error.message);
     if (['23514', '22001', '22003', '22007', '22008', '22021'].includes(error.code)) {
       throw new AppError(422, 'INVALID_CATALOG_DATA', 'Dữ liệu danh mục không hợp lệ');
     }

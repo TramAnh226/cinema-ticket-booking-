@@ -172,6 +172,29 @@ export function createCatalogModel(connection = db) {
             code: 'INVALID_MOVIE_STATE',
           });
         }
+        if (existing.status !== 'ended' && merged.status === 'ended') {
+          const activeShowtime = await trx('showtimes')
+            .select('id')
+            .where({ movie_id: id })
+            .andWhere((query) =>
+              query
+                .where((scheduled) =>
+                  scheduled
+                    .whereIn('status', ['scheduled', 'on_sale'])
+                    .where('starts_at', '>', trx.fn.now()),
+                )
+                .orWhere((started) =>
+                  started.where('status', 'started'),
+                ),
+            )
+            .first();
+          if (activeShowtime) {
+            throw Object.assign(
+              new Error('Không thể kết thúc phim khi còn suất chiếu đang hoạt động'),
+              { code: 'MOVIE_HAS_ACTIVE_SHOWTIMES' },
+            );
+          }
+        }
         if (input.genreIds) await requireGenres(trx, input.genreIds);
         await trx('movies')
           .where({ id })

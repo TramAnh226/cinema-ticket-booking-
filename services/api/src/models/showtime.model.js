@@ -246,6 +246,7 @@ export function createShowtimeModel(connection = db) {
         const movie = await trx('movies')
           .select('id', 'title', 'status', 'duration_minutes')
           .where({ id: movieId })
+          .forUpdate()
           .first();
         if (!movie) {
           throw makeDomainError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
@@ -345,16 +346,13 @@ export function createShowtimeModel(connection = db) {
         const movie = await trx('movies')
           .select('id', 'title', 'status', 'duration_minutes')
           .where({ id: nextMovieId })
+          .forUpdate()
           .first();
         if (!movie) {
           throw makeDomainError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
         }
 
-        if (
-          patch.movieId !== undefined &&
-          patch.movieId !== current.movie_id &&
-          movie.status === 'ended'
-        ) {
+        if (movie.status === 'ended') {
           throw makeDomainError(409, 'MOVIE_ENDED', 'Phim đã ngừng chiếu');
         }
 
@@ -436,6 +434,18 @@ export function createShowtimeModel(connection = db) {
             'INVALID_SHOWTIME_STATUS_TRANSITION',
             'Chuyển trạng thái suất chiếu không hợp lệ',
           );
+        }
+
+        const movie = await trx('movies')
+          .select('id', 'status')
+          .where({ id: current.movie_id })
+          .forUpdate()
+          .first();
+        if (!movie) {
+          throw makeDomainError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
+        }
+        if (movie.status === 'ended' && nextStatus !== 'completed') {
+          throw makeDomainError(409, 'MOVIE_ENDED', 'Phim đã ngừng chiếu');
         }
 
         const [updated] = await trx('showtimes')
