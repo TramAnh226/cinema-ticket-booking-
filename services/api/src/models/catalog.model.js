@@ -1,6 +1,6 @@
 import { db } from '../db/knex.js';
 import { escapeMovieSearch, movieSearchExpression } from '../db/movie-search.js';
-import { isAllowedPosterUrl } from '../utils/posterUrl.js';
+import { isLocalPosterUrl } from '@cinema/shared';
 
 const movieColumns = {
   title: 'title',
@@ -27,7 +27,11 @@ function movieWriteRow(input) {
 }
 
 function validatePosterUrl(input) {
-  if (Object.hasOwn(input, 'posterUrl') && !isAllowedPosterUrl(input.posterUrl)) {
+  if (
+    Object.hasOwn(input, 'posterUrl') &&
+    input.posterUrl !== null &&
+    !isLocalPosterUrl(input.posterUrl)
+  ) {
     throw Object.assign(new Error('Đường dẫn poster không thuộc allowlist'), {
       code: 'INVALID_POSTER_URL',
     });
@@ -158,6 +162,9 @@ export function createCatalogModel(connection = db) {
       return connection.transaction(async (trx) => {
         const existing = await trx('movies').where({ id }).forUpdate().first();
         if (!existing) return undefined;
+        if (existing.poster_public_id && Object.hasOwn(input, 'posterUrl')) {
+          throw Object.assign(new Error('Dùng API poster để đổi ảnh'), { code: 'MANAGED_POSTER' });
+        }
         const changes = movieWriteRow(input);
         const merged = { ...existing, ...changes };
         if (merged.status === 'now_showing' && merged.age_rating === null) {
@@ -178,8 +185,29 @@ export function createCatalogModel(connection = db) {
         return createCatalogModel(trx).findMovieById(id);
       });
     },
-    deleteMovie(id) {
-      return connection('movies').where({ id }).delete();
+    async setPoster(id, poster) {
+      return connection.transaction(async (trx) => {
+        const current = await trx('movies').where({ id }).forUpdate().first('poster_public_id');
+        if (!current) return undefined;
+        await trx('movies')
+          .where({ id })
+          .update({
+            poster_url: poster?.url ?? null,
+            poster_public_id: poster?.publicId ?? null,
+            updated_at: trx.fn.now(),
+          });
+        return {
+          previousId: current.poster_public_id,
+          movie: poster ? await createCatalogModel(trx).findMovieById(id) : null,
+        };
+      });
+    },
+    async deleteMovie(id) {
+      const [deleted] = await connection('movies')
+        .where({ id })
+        .delete()
+        .returning('poster_public_id');
+      return deleted;
     },
     async listGenres({ page, pageSize }) {
       const [rows, totalRow] = await Promise.all([

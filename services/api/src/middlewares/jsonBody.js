@@ -1,6 +1,6 @@
 import express from 'express';
 
-const MOVIE_POSTER_PATH_RE = /^\/api\/v1\/movies\/[^/]+\/poster\/?$/;
+const MOVIE_POSTER_PATH_RE = /^\/api\/v1\/movies\/[^/]+\/poster\/?$/i;
 const PAYMENT_WEBHOOK_PATH_RE = /^\/api\/v1\/webhooks\/payment\/?$/;
 
 /**

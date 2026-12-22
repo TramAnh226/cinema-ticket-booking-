@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { POSTER_CLOUD_NAME } from '@cinema/shared/constants';
 import { z } from 'zod';
 import { createEnvLoader } from '@cinema/shared/env';
 
@@ -45,6 +46,15 @@ function isValidTrustProxyString(value) {
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  CLOUDINARY_URL: z
+    .string()
+    .default('')
+    .refine(
+      (value) =>
+        !value ||
+        new RegExp('^cloudinary://[0-9]+:[a-zA-Z0-9_-]+@' + POSTER_CLOUD_NAME + '$').test(value),
+      'Cấu hình Cloudinary không hợp lệ',
+    ),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
   GLOBAL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
@@ -73,7 +83,6 @@ const envSchema = z.object({
     .default(false),
   CORE_DATABASE_URL: z.string().min(1),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
-  CLOUDINARY_URL: z.string().optional().default(''),
   PUBLIC_API_URL: z.string().default('http://localhost:4000'),
   JWT_ACCESS_SECRET: z
     .string()

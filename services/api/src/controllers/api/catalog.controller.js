@@ -1,4 +1,5 @@
 import { AppError } from '../../middlewares/errorHandler.js';
+import { discardPoster, replacePoster } from '../../services/poster.service.js';
 
 async function writeCatalog(action) {
   try {
@@ -11,6 +12,8 @@ async function writeCatalog(action) {
         'RESOURCE_IN_USE',
         'Dữ liệu đang được tham chiếu, không thể thực hiện thao tác',
       );
+    if (error.code === 'MANAGED_POSTER')
+      throw new AppError(409, 'MANAGED_POSTER', 'Dùng API poster để thay hoặc xóa ảnh');
     if (error.code === 'INVALID_GENRES')
       throw new AppError(422, 'INVALID_GENRES', 'Có thể loại không tồn tại', {
         formErrors: [],
@@ -42,7 +45,7 @@ function listResponse(result, { page, pageSize }) {
   };
 }
 
-export function createCatalogController(model) {
+export function createCatalogController(model, storage) {
   return {
     async createGenre(req, res) {
       const genre = await writeCatalog(() => model.createGenre(req.validatedBody));
@@ -71,9 +74,28 @@ export function createCatalogController(model) {
       if (!movie) throw new AppError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
       res.json({ data: movie });
     },
+    async putPoster(req, res) {
+      const movie = await replacePoster(
+        model,
+        storage,
+        req.validatedParams.id,
+        req.validatedBody,
+        req.log,
+      );
+      if (!movie) throw new AppError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
+      res.json({ data: movie });
+    },
+    async deletePoster(req, res) {
+      if (!storage) throw new AppError(503, 'POSTER_NOT_CONFIGURED', 'Chưa cấu hình Cloudinary');
+      const result = await model.setPoster(req.validatedParams.id, null);
+      if (!result) throw new AppError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
+      await discardPoster(storage, result.previousId, req.log);
+      res.status(204).end();
+    },
     async deleteMovie(req, res) {
       const deleted = await writeCatalog(() => model.deleteMovie(req.validatedParams.id));
       if (!deleted) throw new AppError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
+      await discardPoster(storage, deleted.poster_public_id, req.log);
       res.status(204).end();
     },
     async listGenres(req, res) {

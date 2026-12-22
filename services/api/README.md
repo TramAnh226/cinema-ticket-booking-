@@ -16,6 +16,20 @@ Xử lý xác thực/phân quyền (JWT + Refresh token rotation), quản lý c�
 * `POST /api/v1/genres` & `POST /api/v1/movies` — Tạo thể loại và phim (Admin)
 * `PATCH /api/v1/genres/:id` & `PATCH /api/v1/movies/:id` — Cập nhật thể loại và phim (Admin)
 * `DELETE /api/v1/genres/:id` & `DELETE /api/v1/movies/:id` — Xóa thể loại và phim (Admin)
+* `PUT /api/v1/movies/:id/poster` — Tải lên hoặc thay poster, trả 200 với `data` là phim đã cập nhật.
+* `DELETE /api/v1/movies/:id/poster` — Gỡ poster, không gửi body, trả 204 kể cả khi phim chưa có ảnh.
+
+#### Poster phim
+
+Cả hai route cần Bearer token của Admin và dùng chung giới hạn 20 thao tác/phút mỗi Admin.
+Tạo phim trước rồi gọi PUT bằng ID đã nhận. Khi thử lại, dùng cùng ID để tránh tạo trùng phim.
+
+- Đặt `CLOUDINARY_URL` trong môi trường của API hoặc `.env` ở gốc repo. Dùng URL do Cloudinary cấp cho cloud `x9plhzeb`. Không đưa khóa vào frontend, log hoặc Git. Để trống nếu chưa dùng upload. Các route poster sẽ trả 503 và CRUD phim vẫn chạy.
+- PUT nhận `application/json` tối đa 512 KiB. Trường `image` là Base64 thuần, không có tiền tố data URL. Trường `mimeType` nhận `image/jpeg`, `image/png` hoặc `image/webp`. Ảnh tĩnh tối đa 350 KiB sau giải mã, giới hạn 16 triệu pixel. API kiểm tra nội dung và chuyển sang WebP.
+- Ảnh quá lớn trả 413, ảnh không hợp lệ trả 422, lỗi tải lên Cloudinary trả 502. Khi phim đang dùng ảnh Cloudinary, PATCH có `posterUrl` trả 409. Dùng route poster riêng để thay hoặc gỡ ảnh.
+- Chạy migration trước khi dùng. Chạy `npm run test:catalog:db -w @cinema/api` với `CATALOG_TEST_DATABASE_URL` trỏ tới PostgreSQL riêng có tên kết thúc bằng `_test`. Bộ test dùng Cloudinary giả lập, không cần khóa thật.
+
+#### Lọc và tìm kiếm
 
 Danh sách hỗ trợ `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100). Danh sách phim hỗ trợ `status` (`coming_soon`, `now_showing`, `ended`, `all`); mặc định không trả phim `ended`. Lọc bổ sung theo `q` (tên phim hoặc tên gốc, hỗ trợ tiếng Việt có/không dấu), `genreId`, `ageRating`, `sort` (`release_desc`, `release_asc`, `title_asc`, `title_desc`). Gợi ý dùng `q` (2–100 ký tự), `limit` (mặc định 8, tối đa 10), và các bộ lọc `status`, `genreId`, `ageRating`; mặc định bỏ phim `ended`. Bộ lọc rạp, ngày chiếu, định dạng và khung giờ thuộc API suất chiếu. Chi tiết request/response và schema xem `/api-docs`. Migration, seed và tích hợp suất chiếu xem [Catalog database](src/db/README.md).
 

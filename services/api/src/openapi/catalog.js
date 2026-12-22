@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  posterUploadSchema,
   catalogIdParamsSchema,
   catalogSlugParamsSchema,
   genreListQuerySchema,
@@ -88,6 +89,51 @@ export function registerCatalogPaths(registry) {
       },
     });
   }
+  for (const method of ['put', 'delete']) {
+    const upload = method === 'put';
+    registry.registerPath({
+      method,
+      path: '/api/v1/movies/{id}/poster',
+      operationId: upload ? 'putMoviePoster' : 'deleteMoviePoster',
+      tags: ['Catalog'],
+      security: [{ bearerAuth: [] }],
+      summary: upload ? 'Tải lên hoặc thay poster phim' : 'Gỡ poster phim',
+      description: 'Chỉ Admin. Tối đa 20 thao tác/phút cho mỗi Admin. Cần cấu hình Cloudinary.',
+      request: {
+        params: catalogIdParamsSchema,
+        ...(upload
+          ? {
+              body: {
+                required: true,
+                description:
+                  'JSON tối đa 512 KiB. Ảnh tĩnh JPEG, PNG hoặc WebP tối đa 350 KiB, 16 triệu điểm ảnh.',
+                content: { 'application/json': { schema: posterUploadSchema } },
+              },
+            }
+          : {}),
+      },
+      responses: {
+        ...(upload
+          ? {
+              200: {
+                description: 'Đã cập nhật poster',
+                content: { 'application/json': { schema: z.object({ data: movie }) } },
+              },
+              413: { description: 'JSON hoặc ảnh vượt giới hạn dung lượng' },
+              422: { description: 'Ảnh hoặc dữ liệu đầu vào không hợp lệ' },
+              502: { description: 'Tải lên Cloudinary thất bại' },
+            }
+          : { 204: { description: 'Đã gỡ poster hoặc phim chưa có poster' } }),
+        400: { description: 'ID hoặc JSON không hợp lệ' },
+        401: { description: 'Chưa xác thực' },
+        403: { description: 'Chỉ Admin được quản lý poster' },
+        404: { description: 'Không tìm thấy phim' },
+        429: { description: 'Vượt giới hạn yêu cầu' },
+        500: { description: 'Lỗi hệ thống' },
+        503: { description: 'Chưa cấu hình Cloudinary' },
+      },
+    });
+  }
   for (const [resource, label, responseSchema, createSchema, updateSchema] of [
     ['genres', 'thể loại', genre, createGenreSchema, updateGenreSchema],
     ['movies', 'phim', movie, createMovieSchema, updateMovieSchema],
@@ -135,7 +181,9 @@ export function registerCatalogPaths(registry) {
           401: { description: 'Chưa xác thực hoặc token không hợp lệ' },
           403: { description: 'Chỉ Admin được thay đổi danh mục' },
           ...(!isCreate ? { 404: { description: 'Không tìm thấy tài nguyên' } } : {}),
-          409: { description: 'Slug trùng hoặc tài nguyên đang được tham chiếu' },
+          409: { description: resource === 'movies' && method === 'patch'
+            ? 'Slug trùng hoặc cần thay ảnh Cloudinary qua API poster'
+            : 'Slug trùng hoặc tài nguyên đang được tham chiếu' },
           ...(!isDelete ? { 422: { description: 'Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại' } } : {}),
           429: { description: 'Vượt giới hạn yêu cầu' },
           500: { description: 'Lỗi hệ thống, không trả chi tiết SQL' },
