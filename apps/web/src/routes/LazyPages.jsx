@@ -1,5 +1,6 @@
 
 import { lazy, Suspense } from 'react';
+import { HomeSkeleton } from '@/components/catalog/HomeSkeleton';
 
 const LazyHomePage = lazy(() => import('../pages/HomePage'));
 const LazyMovieListPage = lazy(() => import('../pages/MovieListPage'));
@@ -31,9 +32,9 @@ function PageSuspense({ children }) {
 
 export function HomeRoute() {
   return (
-    <PageSuspense>
+    <Suspense fallback={<HomeSkeleton />}>
       <LazyHomePage />
-    </PageSuspense>
+    </Suspense>
   );
 }
 

@@ -33,7 +33,9 @@ export function createV1Router(options = {}) {
     options.optionalCustomerActor ?? createOptionalCustomerActor({ authModel });
 
   router.get('/ping', systemController.ping);
-  router.use(createCatalogRouter(options.catalogModel, { authenticate }));
+  router.use(
+    createCatalogRouter(options.catalogModel, { authenticate, posterStorage: options.posterStorage }),
+  );
   router.use(createShowtimeRouter(options.showtimeModel, { authenticate }));
   router.use(
     createSeatRouter(options.seatModel, {
