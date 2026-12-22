@@ -864,20 +864,22 @@ test('POST /bookings/:id/payment-sessions serializes concurrent retry requests f
     idempotencyModel,
   });
 
-  const req1 = request(serializedApp)
-    .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
-    .set('Authorization', `Bearer ${customerToken}`)
-    .send({});
-  const req2 = request(serializedApp)
-    .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
-    .set('Authorization', `Bearer ${customerToken}`)
-    .send({});
+  const bothResponses = Promise.all([
+    request(serializedApp)
+      .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({}),
+    request(serializedApp)
+      .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({}),
+  ]);
 
-  await waitForCondition(() => typeof releaseSlowSession === 'function');
+  await waitForCondition(() => typeof releaseSlowSession === 'function', 3000);
   assert.equal(slowPaymentCalls, 1);
   releaseSlowSession();
 
-  const [res1, res2] = await Promise.all([req1, req2]);
+  const [res1, res2] = await bothResponses;
   assert.equal(slowPaymentCalls, 1);
   assert.deepEqual([res1.status, res2.status].sort(), [200, 201]);
   assert.equal(res1.body.data.paymentUrl, res2.body.data.paymentUrl);
