@@ -187,6 +187,10 @@ it('yêu cầu phân loại tuổi khi đổi sang đang chiếu', async () => {
 it.each([
   [{ status: 409, code: 'SLUG_EXISTS' }, 'Slug đã tồn tại. Vui lòng chọn slug khác.'],
   [
+    { status: 409, code: 'MOVIE_HAS_ACTIVE_SHOWTIMES' },
+    'Chưa thể kết thúc phim vì vẫn còn suất chiếu chưa kết thúc.',
+  ],
+  [
     { status: 422, details: { fieldErrors: { genreIds: ['Thể loại không còn tồn tại'] } } },
     'Thể loại không còn tồn tại',
   ],
@@ -200,7 +204,7 @@ it.each([
   expect(await screen.findByText(message)).toBeVisible();
   expect(input('Slug')).toHaveValue('slug-cu-moi');
   expect(button('Lưu thay đổi')).toBeEnabled();
-  if (error.status === 409) expect(input('Slug')).toHaveFocus();
+  if (error.code === 'SLUG_EXISTS') expect(input('Slug')).toHaveFocus();
   if (error.status === 422) {
     expect(input('Hài')).toHaveFocus();
     expect(input('Hài')).toHaveAccessibleDescription(message);

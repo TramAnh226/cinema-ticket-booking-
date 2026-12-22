@@ -548,20 +548,14 @@ test('PATCH /showtimes/:id rejects edits and opening sales for ended movies', as
   assert.equal(openSale.body.error.code, 'MOVIE_ENDED');
 });
 
-test('PATCH /movies/:id rejects ending a movie with future scheduled/on-sale or ongoing started showtimes', async () => {
+test('PATCH /movies/:id rejects ending a movie with unfinished scheduled/on-sale or started showtimes', async () => {
   const adminToken = await signAccessToken({ userId: randomUUID(), role: 'admin', cinemaIds: [] });
   await db('showtimes').where({ movie_id: movieId }).delete();
 
   for (const status of ['scheduled', 'on_sale', 'started']) {
     const now = Date.now();
-    const startsAt =
-      status === 'started'
-        ? new Date(now - 30 * 60 * 1000)
-        : new Date(now + 24 * 60 * 60 * 1000);
-    const endsAt =
-      status === 'started'
-        ? new Date(now + 90 * 60 * 1000)
-        : new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);
+    const startsAt = new Date(now - 30 * 60 * 1000);
+    const endsAt = new Date(now + 90 * 60 * 1000);
     await db('showtimes').insert({
       movie_id: movieId,
       screen_id: screenId,

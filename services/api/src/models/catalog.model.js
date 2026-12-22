@@ -181,7 +181,7 @@ export function createCatalogModel(connection = db) {
                 .where((scheduled) =>
                   scheduled
                     .whereIn('status', ['scheduled', 'on_sale'])
-                    .where('starts_at', '>', trx.fn.now()),
+                    .where('ends_at', '>', trx.fn.now()),
                 )
                 .orWhere((started) =>
                   started.where('status', 'started'),
