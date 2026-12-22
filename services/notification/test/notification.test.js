@@ -16,7 +16,13 @@ function createInMemoryEmailLogModel() {
   return {
     logs,
     async createLog(data) {
-      const row = { id: crypto.randomUUID(), ...data };
+      const row = {
+        id: crypto.randomUUID(),
+        status: 'pending',
+        idempotency_key: data.idempotencyKey ?? null,
+        payload_hash: data.payloadHash ?? null,
+        ...data,
+      };
       logs.push(row);
       return row;
     },
@@ -25,6 +31,15 @@ function createInMemoryEmailLogModel() {
       if (idx === -1) return null;
       logs[idx] = { ...logs[idx], ...data };
       return logs[idx];
+    },
+    async findByIdempotencyKey(key) {
+      return logs.find((item) => item.idempotency_key === key) ?? null;
+    },
+    async claimFailedLog(id) {
+      const row = logs.find((item) => item.id === id && item.status === 'failed');
+      if (!row) return null;
+      row.status = 'pending';
+      return row;
     },
   };
 }
@@ -100,6 +115,125 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
     expect(emailLogModel.logs[0].status).toBe('sent');
   });
 
+  it('sends a QR ticket email and replays the same idempotency key without sending twice', async () => {
+    const token = await signToken();
+    const key = 'c1a7fb14-929e-5fa4-9df6-b9d4c997b726';
+    const ticket = {
+      template: 'ticket-issued',
+      to: 'guest@example.com',
+      data: {
+        fullName: '<script>Khách</script>',
+        bookingCode: 'DEMO0001',
+        movieTitle: 'Phim thử nghiệm',
+        cinemaName: 'CineVN Quận 1',
+        screenName: 'Screen 1',
+        startsAt: '2026-12-20T12:00:00.000Z',
+        seats: ['A1'],
+        combos: [],
+        totalAmount: 75000,
+        qrPayload: 'DEMO0001',
+      },
+    };
+    const first = await request(app)
+      .post('/api/v1/notifications/send')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send(ticket);
+    const replay = await request(app)
+      .post('/api/v1/notifications/send')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send(ticket);
+
+    expect(first.status).toBe(202);
+    expect(typeof first.body.emailLogId).toBe('string');
+    expect(first.body.emailLogId.length).toBeGreaterThan(0);
+    expect(replay.status).toBe(202);
+    expect(replay.body.emailLogId).toBe(first.body.emailLogId);
+    expect(sentMails).toHaveLength(1);
+    expect(sentMails[0].html).toContain('cid:ticket-qr');
+    expect(sentMails[0].html).toContain('&lt;script&gt;Khách&lt;/script&gt;');
+    expect(sentMails[0].attachments[0]).toMatchObject({
+      filename: 'ticket-qr.png',
+      cid: 'ticket-qr',
+      contentType: 'image/png',
+    });
+    expect(sentMails[0].attachments[0].content).toBeInstanceOf(Buffer);
+  });
+
+  it('rejects reusing a notification idempotency key with a different payload', async () => {
+    const token = await signToken();
+    const key = 'd1a7fb14-929e-5fa4-9df6-b9d4c997b726';
+    const send = (to) => request(app)
+      .post('/api/v1/notifications/send')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send({ template: 'verify-email', to, data: { verifyUrl: 'https://cinevn.local/verify' } });
+
+    const first = await send('guest@example.com');
+    const mismatch = await send('other@example.com');
+    expect(first.status).toBe(202);
+    expect(mismatch.status).toBe(422);
+    expect(mismatch.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(sentMails).toHaveLength(1);
+  });
+
+  it('returns 409 REQUEST_IN_PROGRESS when a matching idempotency key is pending', async () => {
+    let releaseMailer;
+    let markStarted;
+    const startedPromise = new Promise((resolve) => {
+      markStarted = resolve;
+    });
+    const blockingMailer = {
+      async sendMail(mail) {
+        markStarted();
+        await new Promise((resolve) => {
+          releaseMailer = resolve;
+        });
+        sentMails.push(mail);
+        return { messageId: 'mock-msg-id' };
+      },
+    };
+    const concurrentApp = createNotificationApp({
+      getPublicKeyPem: () => publicPem,
+      emailLogModel,
+      mailer: blockingMailer,
+    });
+
+    const token = await signToken();
+    const key = 'e1a7fb14-929e-5fa4-9df6-b9d4c997b726';
+    const body = {
+      template: 'verify-email',
+      to: 'guest@example.com',
+      data: { verifyUrl: 'https://cinevn.local/verify' },
+    };
+
+    const firstPromise = new Promise((resolve, reject) => {
+      request(concurrentApp)
+        .post('/api/v1/notifications/send')
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', key)
+        .send(body)
+        .end((err, res) => (err ? reject(err) : resolve(res)));
+    });
+
+    await startedPromise;
+
+    const secondRes = await request(concurrentApp)
+      .post('/api/v1/notifications/send')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send(body);
+
+    expect(secondRes.status).toBe(409);
+    expect(secondRes.body.error.code).toBe('REQUEST_IN_PROGRESS');
+
+    releaseMailer();
+    const firstRes = await firstPromise;
+    expect(firstRes.status).toBe(202);
+    expect(sentMails).toHaveLength(1);
+  });
+
   it('rejects missing token (401), wrong audience (401), and wrong scope (403)', async () => {
     const noAuthRes = await request(app).post('/api/v1/notifications/send').send({});
     expect(noAuthRes.status).toBe(401);
@@ -126,6 +260,7 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ template: 'verify-email', to: 'not-an-email' });
     expect(badRes.status).toBe(422);
+    expect(badRes.body.error.details?.fieldErrors).toBeTruthy();
     expect(badRes.body.error.requestId).toBeTruthy();
 
     shouldFailMailer = true;
