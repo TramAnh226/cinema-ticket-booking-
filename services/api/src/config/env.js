@@ -84,9 +84,7 @@ const envSchema = z.object({
   CORE_DATABASE_URL: z.string().min(1),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   PUBLIC_API_URL: z.string().default('http://localhost:4000'),
-  JWT_ACCESS_SECRET: z
-    .string()
-    .min(32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 ký tự'),
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 ký tự'),
   JWT_ISSUER: z.string().default('cinema-core-api'),
   JWT_AUDIENCE: z.string().default('cinema-web-client'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
@@ -99,6 +97,7 @@ const envSchema = z.object({
   IDEMPOTENCY_LOCK_TTL_SECONDS: z.coerce.number().int().min(5).max(300).default(60),
   SEAT_HOLD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   SEAT_HOLD_RELEASE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   SEAT_POLLING_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(240),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   COOKIE_SECURE: z

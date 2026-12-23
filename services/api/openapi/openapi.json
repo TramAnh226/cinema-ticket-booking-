@@ -21,6 +21,12 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
+      },
+      "guestToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Guest-Token",
+        "description": "Dùng data.guestToken từ POST /api/v1/guest-sessions. Chỉ giữ token trong bộ nhớ."
       }
     },
     "schemas": {
@@ -1792,6 +1798,137 @@
         "required": [
           "ok",
           "version"
+        ]
+      },
+      "CreateSeatHoldRequest": {
+        "type": "object",
+        "properties": {
+          "showtimeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seatIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "description": "Các UUID phải khác nhau sau khi chuyển sang chữ thường."
+          }
+        },
+        "required": [
+          "showtimeId",
+          "seatIds"
+        ],
+        "additionalProperties": false
+      },
+      "SeatHold": {
+        "type": "object",
+        "properties": {
+          "holdId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "showtimeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seatIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "description": "Ghế theo thứ tự hàng và cột."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "holdId",
+          "showtimeId",
+          "seatIds",
+          "expiresAt"
+        ]
+      },
+      "SeatHoldResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SeatHold"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "SeatHoldError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "properties": {
+                  "fieldErrors": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "formErrors": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "holdId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "row": {
+                    "type": "string"
+                  },
+                  "orphanCol": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ]
+          }
+        },
+        "required": [
+          "error"
         ]
       }
     },
@@ -7740,6 +7877,521 @@
           },
           "429": {
             "description": "Vượt quá giới hạn yêu cầu theo IP"
+          }
+        }
+      }
+    },
+    "/api/v1/seat-holds": {
+      "post": {
+        "operationId": "createSeatHold",
+        "tags": [
+          "Seat Hold"
+        ],
+        "summary": "Giữ toàn bộ nhóm ghế trong 10 phút",
+        "description": "Mỗi chủ chỉ có một lượt còn hiệu lực. JWT được ưu tiên. Guest cần còn ít nhất 10 phút để tạo mới. Token còn hạn vẫn có thể nhận lại kết quả cũ. Mặc định 10 yêu cầu/phút theo IP và theo chủ.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "guestToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUID mới cho mỗi thao tác. Trong 24 giờ, thử lại với cùng chủ, khóa và body, kể cả thứ tự seatIds. Phát lại kết quả không gia hạn hay khôi phục ghế."
+            },
+            "required": true,
+            "description": "UUID mới cho mỗi thao tác. Trong 24 giờ, thử lại với cùng chủ, khóa và body, kể cả thứ tự seatIds. Phát lại kết quả không gia hạn hay khôi phục ghế.",
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSeatHoldRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã giữ toàn bộ ghế hoặc trả lại kết quả đã lưu.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Location": {
+                "required": true,
+                "description": "Đường dẫn để nhả lượt giữ",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "MALFORMED_JSON khi JSON sai cú pháp. INVALID_IDEMPOTENCY_KEY khi thiếu khóa hoặc khóa không phải UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED, INVALID_TOKEN, GUEST_TOKEN_INVALID hoặc GUEST_TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN khi JWT không thuộc Customer. CORS_FORBIDDEN nếu origin bị từ chối.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOWTIME_NOT_FOUND hoặc SEAT_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SHOWTIME_NOT_ON_SALE, SEAT_TAKEN, REQUEST_IN_PROGRESS hoặc ACTIVE_HOLD_EXISTS. Khi có lượt cũ, kiểm tra details.holdId và details.expiresAt trước khi đổi ghế.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE khi JSON vượt 100 KB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "SEAT_LIMIT_EXCEEDED khi chọn quá 8 ghế. INVALID_SEAT_SELECTION khi danh sách rỗng hoặc trùng ghế. VALIDATION_ERROR cho lỗi schema khác. LONE_SEAT_VIOLATION khi tạo ghế lẻ. IDEMPOTENCY_KEY_REUSED khi cùng khóa nhưng khác body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Chờ trước khi thử lại.",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "description": "Số giây cần chờ",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_SERVER_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/seat-holds/active": {
+      "get": {
+        "operationId": "getActiveSeatHold",
+        "tags": [
+          "Seat Hold"
+        ],
+        "summary": "Tra cứu lượt giữ hiện tại của người gọi",
+        "description": "Ưu tiên JWT. Không gia hạn ghế. Mặc định 240 yêu cầu/phút/IP theo giới hạn đọc riêng.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "guestToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "data là null nếu không còn lượt giữ hiệu lực.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/SeatHold"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED, INVALID_TOKEN, GUEST_TOKEN_INVALID hoặc GUEST_TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN khi JWT không thuộc Customer. CORS_FORBIDDEN nếu origin bị từ chối.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Chờ trước khi thử lại.",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "description": "Số giây cần chờ",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_SERVER_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/seat-holds/{id}": {
+      "delete": {
+        "operationId": "releaseSeatHold",
+        "tags": [
+          "Seat Hold"
+        ],
+        "summary": "Nhả toàn bộ ghế trong lượt giữ",
+        "description": "Ưu tiên JWT. Chấp nhận lượt của chính chủ đã hết hạn nếu bản ghi còn tồn tại. Mặc định 20 yêu cầu/phút theo IP và theo chủ.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "guestToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã nhả ghế, không có nội dung phản hồi.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR khi id không phải UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED, INVALID_TOKEN, GUEST_TOKEN_INVALID hoặc GUEST_TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN khi JWT không thuộc Customer. CORS_FORBIDDEN nếu origin bị từ chối.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HOLD_NOT_FOUND. Lượt giữ không tồn tại, sai chủ, đã nhả hoặc đã dùng để đặt vé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Chờ trước khi thử lại.",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "description": "Số giây cần chờ",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_SERVER_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/seat-holds/{id}/owner": {
+      "put": {
+        "operationId": "transferSeatHoldOwner",
+        "tags": [
+          "Seat Hold"
+        ],
+        "summary": "Chuyển lượt giữ của Guest sang Customer khi đăng nhập",
+        "description": "Cần đồng thời JWT Customer và token Guest. Gửi lại cùng yêu cầu khi lượt còn hiệu lực sẽ giữ nguyên ghế và thời hạn. Mặc định 10 yêu cầu/phút/Customer ngoài giới hạn chung theo IP.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "guestToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lượt giữ hiện thuộc Customer, giữ nguyên holdId và expiresAt.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR khi id không phải UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED, INVALID_TOKEN, GUEST_TOKEN_INVALID hoặc GUEST_TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN khi JWT không thuộc Customer. CORS_FORBIDDEN nếu origin bị từ chối.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HOLD_NOT_FOUND. Lượt giữ không tồn tại, sai chủ, đã nhả hoặc đã dùng để đặt vé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HOLD_EXPIRED nếu lượt đã hết hạn. ACTIVE_HOLD_EXISTS nếu Customer có lượt khác, cả hai lượt vẫn được giữ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Chờ trước khi thử lại.",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "description": "Số giây cần chờ",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_SERVER_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatHoldError"
+                }
+              }
+            }
           }
         }
       }

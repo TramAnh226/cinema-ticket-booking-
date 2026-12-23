@@ -3,7 +3,7 @@ import { MAX_SEATS_PER_BOOKING } from '../constants.js';
 
 export const createSeatHoldSchema = z
   .object({
-    showtimeId: z.uuid('ID suất chiếu không hợp lệ'),
+    showtimeId: z.uuid('ID suất chiếu không hợp lệ').toLowerCase(),
     seatIds: z
       .array(z.uuid('ID ghế không hợp lệ').toLowerCase())
       .min(1, 'Chọn ít nhất một ghế')
@@ -12,4 +12,6 @@ export const createSeatHoldSchema = z
   })
   .strict();
 
-export const seatHoldIdParamsSchema = z.object({ id: z.uuid('ID lượt giữ ghế không hợp lệ') });
+export const seatHoldIdParamsSchema = z.object({
+  id: z.uuid('ID lượt giữ ghế không hợp lệ').toLowerCase(),
+});

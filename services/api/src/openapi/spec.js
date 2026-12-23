@@ -22,6 +22,7 @@ import { env } from '../config/env.js';
 import { registerCatalogPaths } from './catalog.js';
 import { registerShowtimePaths } from './showtime.js';
 import { registerSeatPaths as registerShowtimeSeatPaths } from './seat.js';
+import { registerSeatHoldPaths } from './seat-hold.js';
 import { registerMasterDataPaths } from './masterdata.js';
 import { registerSeatPaths } from './seats.js';
 import { registerPricingPaths } from './pricing.js';
@@ -410,6 +411,7 @@ export function buildOpenApiDocument() {
     },
   });
 
+  registerSeatHoldPaths(registry);
   registry.registerPath({
     method: 'get',
     path: '/api/v1/admin/users',
