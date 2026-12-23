@@ -140,6 +140,45 @@ export function AuthProvider({ children, skipInitialRefresh = false }) {
     return data;
   }, [setSession]);
 
+  const updateProfile = useCallback(async (payload) => {
+    const data = await apiFetch('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    if (data?.user) {
+      setUser(data.user);
+    }
+    return data;
+  }, []);
+
+  const changePassword = useCallback(
+    async (payload) => {
+      const data = await apiFetch('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      clearSession();
+      return data;
+    },
+    [clearSession],
+  );
+
+  const forgotPassword = useCallback(async (email) => {
+    return apiFetch('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+      skipAuthRefresh: true,
+    });
+  }, []);
+
+  const resetPassword = useCallback(async (payload) => {
+    return apiFetch('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      skipAuthRefresh: true,
+    });
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await apiFetch('/auth/logout', {
@@ -164,6 +203,10 @@ export function AuthProvider({ children, skipInitialRefresh = false }) {
       verifyEmail,
       resendVerification,
       refreshSession,
+      updateProfile,
+      changePassword,
+      forgotPassword,
+      resetPassword,
       logout,
     }),
     [
@@ -177,6 +220,10 @@ export function AuthProvider({ children, skipInitialRefresh = false }) {
       verifyEmail,
       resendVerification,
       refreshSession,
+      updateProfile,
+      changePassword,
+      forgotPassword,
+      resetPassword,
       logout,
     ],
   );

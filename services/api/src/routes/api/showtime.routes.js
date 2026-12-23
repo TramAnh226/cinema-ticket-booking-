@@ -10,7 +10,7 @@ import {
 } from '@cinema/shared';
 
 import { createShowtimeController } from '../../controllers/api/showtime.controller.js';
-import { authenticate, authorize } from '../../middlewares/auth.js';
+import { authenticate as defaultAuthenticate, authorize } from '../../middlewares/auth.js';
 import { createShowtimeModel } from '../../models/showtime.model.js';
 import {
   validateBody,
@@ -18,7 +18,10 @@ import {
   validateQuery,
 } from '../../middlewares/validate.js';
 
-export function createShowtimeRouter(model = createShowtimeModel()) {
+export function createShowtimeRouter(
+  model = createShowtimeModel(),
+  { authenticate = defaultAuthenticate } = {},
+) {
   const router = Router();
   const controller = createShowtimeController(model);
 

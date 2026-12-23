@@ -51,7 +51,7 @@ export function bookingReducer(state, action) {
 
     case 'SYNC_SEAT_AVAILABILITY': {
       const { showtimeId, seats } = action.payload;
-      if (state.showtimeId !== showtimeId) return state;
+      if (state.hold || state.showtimeId !== showtimeId) return state;
       if (!state.selectedSeats.length && !state.removedSeatLabels.length) return state;
       const freeSeats = seats.filter((s) => s.status === 'available');
       const available = new Set(freeSeats.map((s) => s.id));

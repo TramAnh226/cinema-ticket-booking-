@@ -65,15 +65,21 @@ export function RootLayout() {
               <NavLink to="/admin" className={navClass}>Quản trị</NavLink>
             )}
             {auth?.isAuthenticated ? (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className={navClass({ isActive: false })}
-                title={`Đăng xuất (${auth.user?.fullName || auth.user?.email || ''})`}
-              >
-                <LogOut className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
-                <span>Đăng xuất</span>
-              </button>
+              <>
+                <NavLink to="/profile" className={navClass}>
+                  <User className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                  <span>Hồ sơ</span>
+                </NavLink>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className={navClass({ isActive: false })}
+                  title={`Đăng xuất (${auth.user?.fullName || auth.user?.email || ''})`}
+                >
+                  <LogOut className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                  <span>Đăng xuất</span>
+                </button>
+              </>
             ) : (
               <NavLink
                 to="/login"

@@ -5,13 +5,14 @@ export function createNotificationApiController(notificationService) {
         const requestId =
           typeof req.id === 'string' ? req.id : req.headers['x-request-id'] || undefined;
 
-        const result = await notificationService.sendEmail(req.body ?? {}, { requestId });
+        const idempotencyKey = req.headers['idempotency-key'];
+        const result = await notificationService.sendEmail(req.body ?? {}, {
+          requestId,
+          idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey.trim() : undefined,
+        });
         res.status(202).json({
           accepted: result.accepted,
           emailLogId: result.emailLogId,
-          caller: req.serviceCaller,
-          to: result.to,
-          template: result.template,
         });
       } catch (err) {
         next(err);

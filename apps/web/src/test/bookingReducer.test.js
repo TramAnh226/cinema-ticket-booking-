@@ -3,6 +3,21 @@ import { describe, expect, it } from 'vitest';
 import { bookingReducer, initialBookingState } from '../contexts/bookingReducer';
 
 describe('bookingReducer (Flux state >= 8 cases)', () => {
+  it('keeps seats from an accepted hold when an older poll reports them held', () => {
+    const state = {
+      ...initialBookingState,
+      showtimeId: 'current',
+      selectedSeats: [{ id: 'C3', label: 'C3' }],
+      hold: { holdId: 'hold', showtimeId: 'current', seatIds: ['C3'] },
+    };
+    expect(
+      bookingReducer(state, {
+        type: 'SYNC_SEAT_AVAILABILITY',
+        payload: { showtimeId: 'current', seats: [{ id: 'C3', status: 'held' }] },
+      }),
+    ).toBe(state);
+  });
+
   it('ignores late availability updates and preserves checkout data when seats disappear', () => {
     const state = {
       ...initialBookingState,
@@ -16,7 +31,10 @@ describe('bookingReducer (Flux state >= 8 cases)', () => {
       { id: 'A2', status: 'available' },
       { id: 'A3', status: 'held' },
     ];
-    const sync = (showtimeId) => ({ type: 'SYNC_SEAT_AVAILABILITY', payload: { showtimeId, seats } });
+    const sync = (showtimeId) => ({
+      type: 'SYNC_SEAT_AVAILABILITY',
+      payload: { showtimeId, seats },
+    });
     expect(bookingReducer(state, sync('previous'))).toBe(state);
     const next = bookingReducer(state, sync('current'));
     expect(next).toEqual({

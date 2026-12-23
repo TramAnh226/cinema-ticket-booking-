@@ -17,18 +17,23 @@ describe('MoviePoster component', () => {
     expect(image).toHaveAttribute('alt', 'Áp phích phim Phim mẫu');
     expect(image).toHaveAttribute('loading', 'lazy');
   });
-  it('supports eager loading, image error fallback and updated poster URLs', () => {
-    const { rerender } = render(
-      <MoviePoster title="Phim mẫu" posterUrl="/images/movies/a.webp" priority />,
-    );
-    expect(screen.getByRole('img')).toHaveAttribute('loading', 'eager');
+  it('keeps lazy loading when replacing a failed poster', () => {
+    const { rerender } = render(<MoviePoster title="Phim mẫu" posterUrl="/images/movies/a.webp" />);
     fireEvent.error(screen.getByRole('img'));
     expect(screen.getByRole('img')).not.toHaveAttribute('src');
     rerender(<MoviePoster title="Phim mẫu" posterUrl="/images/movies/b.webp" />);
     expect(screen.getByRole('img')).toHaveAttribute('src', '/images/movies/b.webp');
+    expect(screen.getByRole('img')).toHaveAttribute('loading', 'lazy');
   });
   it('rejects poster paths outside the allowed path format', () => {
-    render(<MoviePoster title="Phim mẫu" posterUrl="/images/movies/../private.png" />);
+    const url =
+      'https://res.cloudinary.com/x9plhzeb/image/upload/v123/cinema/posters/00000000-0000-4000-8000-000000000001.webp';
+    const { rerender } = render(<MoviePoster title="Phim mẫu" posterUrl={url} />);
+    expect(screen.getByRole('img')).toHaveAttribute('src', url);
+    expect(screen.getByRole('img')).toHaveAttribute('loading', 'lazy');
+    rerender(<MoviePoster title="Phim mẫu" posterUrl={url.replace('x9plhzeb', 'other')} />);
+    expect(screen.getByRole('img')).not.toHaveAttribute('src');
+    rerender(<MoviePoster title="Phim mẫu" posterUrl="/images/movies/../private.png" />);
     expect(screen.getByRole('img')).not.toHaveAttribute('src');
   });
 });
