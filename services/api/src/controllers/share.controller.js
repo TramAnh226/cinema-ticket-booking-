@@ -64,6 +64,7 @@ export function createShareController({
   catalogModel,
   showtimeModel,
   clientOrigin = env.CLIENT_ORIGIN,
+  publicApiUrl = env.PUBLIC_API_URL,
   cloudinaryCloudName = getCloudinaryCloudName(),
 }) {
   return {
@@ -81,7 +82,7 @@ export function createShareController({
       const spaUrl = new URL(`/movies/${encodeURIComponent(movie.slug)}`, baseOrigin).toString();
       const canonicalUrl = new URL(
         `/share/movies/${encodeURIComponent(movie.slug)}`,
-        baseOrigin,
+        publicApiUrl,
       ).toString();
       const posterUrl = resolveSharePosterUrl(movie.posterUrl, {
         clientOrigin: baseOrigin,
@@ -106,11 +107,11 @@ export function createShareController({
   <meta property="og:description" content="${escapeHtml(description)}" />
   ${posterUrl ? `<meta property="og:image" content="${escapeHtml(posterUrl)}" />` : ''}
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
-  <style>body{font-family:system-ui,sans-serif;margin:0;padding:2rem;background:#0f172a;color:#f8fafc}.card{max-width:760px;margin:2rem auto;padding:2rem;border-radius:12px;background:#1e293b;border:1px solid #334155}.poster{display:block;max-width:240px;max-height:340px;object-fit:cover;border-radius:8px}li{padding:.4rem 0}.btn{display:inline-block;margin-top:1rem;padding:.75rem 1.25rem;border-radius:8px;background:#e11d48;color:#fff;text-decoration:none;font-weight:600}</style>
+  <style>body{font-family:system-ui,sans-serif;margin:0;padding:2rem;background:#0f172a;color:#f8fafc}.card{max-width:760px;margin:2rem auto;padding:2rem;border-radius:12px;background:#1e293b;border:1px solid #334155}.poster{display:block;width:240px;height:340px;object-fit:cover;border-radius:8px}li{padding:.4rem 0}.btn{display:inline-block;margin-top:1rem;padding:.75rem 1.25rem;border-radius:8px;background:#e11d48;color:#fff;text-decoration:none;font-weight:600}</style>
 </head>
 <body>
   <main class="card">
-    ${posterUrl ? `<img class="poster" src="${escapeHtml(posterUrl)}" alt="Poster ${escapeHtml(movie.title)}" />` : ''}
+    ${posterUrl ? `<img class="poster" src="${escapeHtml(posterUrl)}" alt="Poster ${escapeHtml(movie.title)}" width="240" height="340" loading="lazy" />` : ''}
     <h1>${escapeHtml(movie.title)}</h1>
     <p>${escapeHtml(description)}</p>
     <p>Đạo diễn: ${escapeHtml(movie.director || 'Đang cập nhật')} · Thời lượng: ${escapeHtml(movie.durationMinutes)} phút · Phân loại: ${escapeHtml(movie.ageRating || 'Đang cập nhật')}</p>

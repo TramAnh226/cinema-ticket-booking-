@@ -107,6 +107,7 @@ describe('@cinema/api base app', () => {
         },
         showtimeModel: { async listShareShowtimes() { return []; } },
         clientOrigin: '',
+        publicApiUrl: 'https://api.cinevn.example',
         cloudinaryCloudName,
       }).showMovieShare,
     );
@@ -117,9 +118,24 @@ describe('@cinema/api base app', () => {
       `<meta property="og:image" content="https://res.cloudinary.com/${POSTER_CLOUD_NAME}/image/upload/posters/demo.jpg" />`,
     );
     expect(res.text).toContain(
-      '<meta property="og:url" content="http://localhost:5173/share/movies/phim-demo" />',
+      '<meta property="og:url" content="https://api.cinevn.example/share/movies/phim-demo" />',
     );
     expect(res.text).not.toContain('utm_source=test');
+  });
+
+  it('validates share slugs and returns 404 when the movie does not exist', async () => {
+    const shareApp = createApp({
+      catalogModel: { async findMovieBySlug() { return null; } },
+      showtimeModel: { async listShareShowtimes() { return []; } },
+    });
+
+    const missingMovie = await request(shareApp).get('/share/movies/unknown-movie');
+    expect(missingMovie.status).toBe(404);
+    expect(missingMovie.text).toContain('Không tìm thấy phim');
+
+    const invalidSlug = await request(shareApp).get('/share/movies/not_valid');
+    expect(invalidSlug.status).toBe(400);
+    expect(invalidSlug.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('POST /api/v1/auth/refresh rejects unknown Origin or Referer with 403', async () => {
