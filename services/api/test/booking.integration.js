@@ -888,3 +888,162 @@ test('POST /bookings/:id/payment-sessions serializes concurrent retry requests f
   assert.equal(storedAfter.payment_attempt_count, 2);
   assert.equal(storedAfter.payment_url, res1.body.data.paymentUrl);
 });
+
+test('POST /bookings/:id/payment-sessions returns 409 BOOKING_NOT_PAYABLE when booking is cancelled while createSession is in-flight', async () => {
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold.id, combos: [], expectedTotalAmount: 80000 });
+  assert.equal(createRes.status, 201);
+  const bookingId = createRes.body.data.bookingId;
+
+  const storedBefore = await db('bookings').where({ id: bookingId }).first();
+  await db.transaction(async (trx) => {
+    await markBookingPaymentSessionFailed(trx, {
+      bookingId,
+      sessionId: storedBefore.payment_session_id,
+    });
+  });
+
+  let releaseSlowSession;
+  const racePaymentClient = {
+    async createSession({ bookingId: id }) {
+      return new Promise((resolve) => {
+        releaseSlowSession = () =>
+          resolve({
+            sessionId: randomUUID(),
+            paymentUrl: `https://payment.example.com/pay/pg-orphan-retry-${id}`,
+            expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+          });
+      });
+    },
+  };
+
+  const raceApp = createApp({
+    bookingModel,
+    paymentClient: racePaymentClient,
+    notificationClient,
+    guestSessionModel,
+    idempotencyModel,
+  });
+
+  // Khởi chạy request Supertest ngay để createSession thực sự chạy trước khi waitForCondition.
+  const payPromise = request(raceApp)
+    .post(`/api/v1/bookings/${bookingId}/payment-sessions`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({})
+    .then((res) => res);
+
+  await waitForCondition(() => typeof releaseSlowSession === 'function', 3000);
+
+  // Hủy đơn trong lúc Payment Service đang xử lý tạo phiên.
+  const cancelRes = await request(raceApp)
+    .post(`/api/v1/bookings/${bookingId}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelRes.body.data.status, 'cancelled');
+
+  releaseSlowSession();
+
+  const payRes = await payPromise;
+  assert.equal(payRes.status, 409);
+  assert.equal(payRes.body.error.code, 'BOOKING_NOT_PAYABLE');
+  assert.equal(payRes.body.data, undefined);
+
+  const storedAfter = await db('bookings').where({ id: bookingId }).first();
+  assert.equal(storedAfter.status, 'cancelled');
+  assert.equal(storedAfter.payment_session_id, null);
+  assert.equal(storedAfter.payment_url, null);
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId }))[0].active, false);
+});
+
+test('POST /bookings does not return orphaned paymentUrl when booking is cancelled while initial createSession is in-flight', async () => {
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[1].id,
+  });
+
+  let createdBookingId = null;
+  let releaseInitialSession;
+  const raceCreatePaymentClient = {
+    async createSession({ bookingId: id }) {
+      createdBookingId = id;
+      return new Promise((resolve) => {
+        releaseInitialSession = () =>
+          resolve({
+            sessionId: randomUUID(),
+            paymentUrl: `https://payment.example.com/pay/pg-orphan-create-${id}`,
+            expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+          });
+      });
+    },
+  };
+
+  const raceCreateApp = createApp({
+    bookingModel,
+    paymentClient: raceCreatePaymentClient,
+    notificationClient,
+    guestSessionModel,
+    idempotencyModel,
+  });
+
+  const createPromise = request(raceCreateApp)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold.id, combos: [], expectedTotalAmount: 100000 })
+    .then((res) => res);
+
+  await waitForCondition(
+    () => Boolean(createdBookingId) && typeof releaseInitialSession === 'function',
+    3000,
+  );
+
+  // Đơn đã commit trong DB trước khi gọi Payment Service -> hủy thành công trong lúc createSession đang chờ.
+  const cancelRes = await request(raceCreateApp)
+    .post(`/api/v1/bookings/${createdBookingId}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelRes.body.data.status, 'cancelled');
+
+  releaseInitialSession();
+
+  const createRes = await createPromise;
+  assert.equal(createRes.status, 201);
+  assert.equal(createRes.body.data.bookingId, createdBookingId);
+  assert.equal(createRes.body.data.status, 'cancelled');
+  assert.equal(createRes.body.data.paymentUrl, null);
+  assert.equal(createRes.body.data.paymentExpiresAt, null);
+
+  const storedAfter = await db('bookings').where({ id: createdBookingId }).first();
+  assert.equal(storedAfter.status, 'cancelled');
+  assert.equal(storedAfter.payment_session_id, null);
+  assert.equal(storedAfter.payment_url, null);
+  assert.equal((await db('booking_seats').where({ booking_id: createdBookingId }))[0].active, false);
+});

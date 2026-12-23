@@ -17,6 +17,61 @@ import { logger } from '../config/logger.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { createPaymentIdempotencyKey } from '../services/payment.client.js';
 
+function hasReusablePaymentSession(booking, nowMs = Date.now()) {
+  if (!booking || booking.status !== BOOKING_STATUSES.PENDING_PAYMENT) {
+    return false;
+  }
+  if (booking.expires_at && new Date(booking.expires_at).getTime() <= nowMs) {
+    return false;
+  }
+  return Boolean(
+    booking.payment_url &&
+      booking.payment_session_status !== 'failed' &&
+      booking.payment_session_status !== 'expired' &&
+      booking.payment_expires_at &&
+      new Date(booking.payment_expires_at).getTime() > nowMs,
+  );
+}
+
+async function handleOrphanedPaymentSession({
+  bookingId,
+  session,
+  latestStatus,
+  paymentClient,
+  requestId,
+}) {
+  logger.warn(
+    {
+      requestId,
+      bookingId,
+      sessionId: session?.sessionId ?? null,
+      bookingStatus: latestStatus ?? 'missing',
+    },
+    'Không gắn phiên thanh toán vừa tạo vì trạng thái đơn đã thay đổi trong lúc gọi Payment Service',
+  );
+
+  // Payment Service hiện chưa có endpoint void/cancel session; hỗ trợ hook best-effort nếu về sau bổ sung.
+  if (typeof paymentClient?.cancelSession === 'function' && session?.sessionId) {
+    try {
+      await paymentClient.cancelSession({
+        sessionId: session.sessionId,
+        bookingId,
+        requestId,
+      });
+    } catch (err) {
+      logger.warn(
+        {
+          requestId,
+          bookingId,
+          sessionId: session.sessionId,
+          err: err?.message,
+        },
+        'Hủy phiên thanh toán mồ côi tại Payment Service thất bại',
+      );
+    }
+  }
+}
+
 function dispatchBookingCancelledNotification(notificationClient, payload) {
   if (!notificationClient) {
     return;
@@ -756,7 +811,7 @@ export function createBookingModel(
           txResult.bookingExpiresAt,
         );
 
-        await connection('bookings')
+        const [updatedRow] = await connection('bookings')
           .where({
             id: txResult.initialData.bookingId,
             status: BOOKING_STATUSES.PENDING_PAYMENT,
@@ -769,12 +824,50 @@ export function createBookingModel(
             payment_url: session.paymentUrl,
             payment_expires_at: new Date(paymentExpiresAtIso),
             updated_at: new Date(),
+          })
+          .returning(['id', 'status', 'payment_url', 'payment_expires_at']);
+
+        if (!updatedRow) {
+          const latest = await connection('bookings')
+            .select(
+              'id',
+              'status',
+              'expires_at',
+              'payment_session_status',
+              'payment_url',
+              'payment_expires_at',
+            )
+            .where({ id: txResult.initialData.bookingId })
+            .first();
+
+          if (hasReusablePaymentSession(latest)) {
+            return {
+              ...txResult.initialData,
+              paymentUrl: latest.payment_url,
+              paymentExpiresAt: new Date(latest.payment_expires_at).toISOString(),
+            };
+          }
+
+          await handleOrphanedPaymentSession({
+            bookingId: txResult.initialData.bookingId,
+            session,
+            latestStatus: latest?.status,
+            paymentClient,
+            requestId,
           });
+
+          return {
+            ...txResult.initialData,
+            status: latest?.status ?? txResult.initialData.status,
+            paymentUrl: null,
+            paymentExpiresAt: null,
+          };
+        }
 
         return {
           ...txResult.initialData,
-          paymentUrl: session.paymentUrl,
-          paymentExpiresAt: paymentExpiresAtIso,
+          paymentUrl: updatedRow.payment_url,
+          paymentExpiresAt: new Date(updatedRow.payment_expires_at).toISOString(),
         };
       });
     },
@@ -936,17 +1029,18 @@ export function createBookingModel(
 
         if (!updatedRow) {
           const latest = await connection('bookings')
-            .select('id', 'status', 'payment_session_status', 'payment_url', 'payment_expires_at')
+            .select(
+              'id',
+              'status',
+              'expires_at',
+              'payment_session_status',
+              'payment_url',
+              'payment_expires_at',
+            )
             .where({ id: txCheck.bookingId })
             .first();
-          if (
-            latest?.status === BOOKING_STATUSES.PENDING_PAYMENT &&
-            latest.payment_url &&
-            latest.payment_session_status !== 'failed' &&
-            latest.payment_session_status !== 'expired' &&
-            latest.payment_expires_at &&
-            new Date(latest.payment_expires_at).getTime() > Date.now()
-          ) {
+
+          if (hasReusablePaymentSession(latest)) {
             return {
               created: false,
               data: {
@@ -956,14 +1050,39 @@ export function createBookingModel(
               },
             };
           }
+
+          await handleOrphanedPaymentSession({
+            bookingId: txCheck.bookingId,
+            session,
+            latestStatus: latest?.status,
+            paymentClient,
+            requestId,
+          });
+
+          if (!latest) {
+            throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
+          }
+
+          if (
+            latest.status === BOOKING_STATUSES.EXPIRED ||
+            (latest.expires_at && new Date(latest.expires_at).getTime() <= Date.now())
+          ) {
+            throw new AppError(409, 'BOOKING_EXPIRED', 'Đơn đặt vé đã hết hạn thanh toán');
+          }
+
+          throw new AppError(
+            409,
+            'BOOKING_NOT_PAYABLE',
+            'Đơn đặt vé không còn ở trạng thái chờ thanh toán',
+          );
         }
 
         return {
           created: true,
           data: {
-            bookingId: txCheck.bookingId,
-            paymentUrl: session.paymentUrl,
-            paymentExpiresAt: paymentExpiresAtIso,
+            bookingId: updatedRow.id,
+            paymentUrl: updatedRow.payment_url,
+            paymentExpiresAt: new Date(updatedRow.payment_expires_at).toISOString(),
           },
         };
       });
