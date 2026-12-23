@@ -139,9 +139,11 @@ services:
       NOTIFICATION_PORT: 4002
       NOTIFICATION_DATABASE_URL: postgresql://notification_user:${NOTIFICATION_DB_PASSWORD:-notification_dev_pass}@postgres:5432/cinema_notification
       SERVICE_TOKEN_PUBLIC_KEY_PEM: ${SERVICE_TOKEN_PUBLIC_KEY_PEM:-}
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      SMTP_SECURE: "false"
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: "${SMTP_FROM:-Cinema Booking <no-reply@cinema.local>}"
 
   notification:
