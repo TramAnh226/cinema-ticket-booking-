@@ -55,16 +55,22 @@ export function movieDetailOptions(slug) {
 }
 
 // Accept decimal digits from older responses without coercing null or blank prices to zero.
-const comboPageSchema = z.object({
-  data: z.array(
-    comboResponseSchema.extend({
-      price: z.preprocess(
-        (price) =>
-          typeof price === 'string' && /^\d+$/.test(price.trim()) ? Number(price) : price,
-        createComboSchema.shape.price.catch(null),
-      ),
-    }),
+const checkoutComboSchema = comboResponseSchema.extend({
+  price: z.preprocess(
+    (price) => (typeof price === 'string' && /^\d+$/.test(price.trim()) ? Number(price) : price),
+    createComboSchema.shape.price.catch(null),
   ),
+});
+
+export async function readSelectedCombo(id, signal) {
+  const { data } = await catalogRequest('/combos/' + encodeURIComponent(id), {}, signal);
+  const combo = checkoutComboSchema.parse(data);
+  if (combo.id !== id) throw new Error('Món không khớp.');
+  return combo;
+}
+
+const comboPageSchema = z.object({
+  data: z.array(checkoutComboSchema),
   pagination: catalogPaginationSchema,
 });
 

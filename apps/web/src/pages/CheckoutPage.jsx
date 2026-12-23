@@ -1,4 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useReleaseHold } from '@/components/booking/useReleaseHold';
+import { ReleaseDialog } from '@/components/booking/ReleaseDialog';
+import { Link } from 'react-router';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   calculateBookingTotal,
   createPricingRuleSchema,
@@ -9,18 +12,20 @@ import {
 } from '@cinema/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, TimerOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { matchesHold } from '@/contexts/bookingReducer';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ComboSelection } from '@/components/booking/ComboSelection';
 import { CheckoutContact } from '@/components/booking/CheckoutContact';
 import { CheckoutSteps } from '@/components/booking/CheckoutSteps';
+import { HoldTimer } from '@/components/booking/HoldTimer';
 import { CheckoutSummary } from '@/components/booking/CheckoutSummary';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { useBooking } from '@/contexts/BookingContext';
 
 const conflictMessages = {
-  HOLD_EXPIRED: 'Đã hết thời gian giữ ghế. Vui lòng chọn lại ghế.',
   PRICE_CHANGED: 'Giá đã thay đổi. Vui lòng kiểm tra lại tổng tiền.',
   COMBO_UNAVAILABLE: 'Một số món không còn bán. Vui lòng chọn lại bắp nước.',
 };
@@ -28,11 +33,13 @@ const conflictMessages = {
 export function CheckoutPage(props) {
   const auth = useOptionalAuth();
   const { state } = useBooking();
+  const showtimeId = (props.showtime?.id ?? props.showtimeId)?.toLowerCase();
   if (
-    !props.showtime ||
-    props.showtime.id.toLowerCase() !== state.showtimeId?.toLowerCase() ||
+    !showtimeId ||
+    showtimeId !== state.showtimeId?.toLowerCase() ||
     !state.selectedSeats.length
   ) {
+    if (props.stopNotice || props.retryNotice) return props.stopNotice ?? props.retryNotice;
     return <p role="status">Vui lòng chọn suất chiếu và ghế trước khi tiếp tục.</p>;
   }
   if (auth?.isInitializing)
@@ -43,8 +50,9 @@ export function CheckoutPage(props) {
   }
   return (
     <CheckoutFlow
-      key={props.showtime.id + ':' + (customer?.id ?? 'guest')}
+      key={showtimeId + ':' + (customer?.id ?? 'guest')}
       {...props}
+      showtimeId={showtimeId}
       customer={customer}
     />
   );
@@ -52,14 +60,64 @@ export function CheckoutPage(props) {
 
 function CheckoutFlow(props) {
   const {
-    state: { customerInfo },
+    state: { customerInfo, hold, selectedSeats },
+    dispatch,
   } = useBooking();
   const form = useForm({
     resolver: zodResolver(guestCheckoutInfoSchema),
     defaultValues: customerInfo ?? { fullName: '', email: '', phone: '' },
   });
+  const [finished, setFinished] = useState(null);
+  const holdId = hold?.holdId;
+  const finishHold = useCallback(
+    (reason) => {
+      setFinished({ holdId, reason });
+      dispatch({ type: 'CLEAR_HOLD', payload: { holdId } });
+    },
+    [dispatch, holdId],
+  );
+  const expire = useCallback(() => finishHold('expired'), [finishHold]);
+  const outcome = !hold || holdId === finished?.holdId ? finished?.reason : null;
+  if (outcome === 'created') return <p role="status">Đã tạo đơn vé. Đang chờ thanh toán.</p>;
+  if (props.stopNotice && !hold) return props.stopNotice;
+  if (!props.showtime && !outcome && !hold) return props.retryNotice;
+  if (outcome || !matchesHold(hold, props.showtimeId, selectedSeats)) {
+    return (
+      <Card className="mx-auto max-w-lg items-center gap-4 p-6 text-center sm:p-8">
+        <TimerOff aria-hidden="true" className="size-9 text-brand" />
+        <h1 role="alert" className="text-xl font-bold">
+          {outcome === 'expired' ? 'Đã hết thời gian giữ ghế' : 'Chưa có lượt giữ ghế phù hợp'}
+        </h1>
+        <p className="text-muted-foreground">Vui lòng chọn lại ghế còn trống để tiếp tục đặt vé.</p>
+        <Button asChild>
+          <Link replace to={'/showtimes/' + props.showtimeId + '/seats'}>
+            Chọn lại ghế
+          </Link>
+        </Button>
+      </Card>
+    );
+  }
+  // The seat hold starts before the first valid quote. Never initialize prices from an incomplete response.
+  if (!props.showtime)
+    return (
+      <>
+        {props.stopNotice ?? props.retryNotice}
+        <div hidden>
+          <HoldTimer deadline={Date.parse(hold.expiresAt)} onExpire={expire} />
+        </div>
+      </>
+    );
   // Keep the guest draft when a new hold replaces the current submission.
-  return <HoldCheckout key={props.holdId} {...props} form={form} />;
+  return (
+    <HoldCheckout
+      key={holdId}
+      {...props}
+      hold={hold}
+      onExpire={expire}
+      onCreated={() => finishHold('created')}
+      form={form}
+    />
+  );
 }
 
 const { basePrice, formatSurcharge } = createPricingRuleSchema.shape;
@@ -88,10 +146,15 @@ function checkoutTotals(selectedSeats, combos, pricing) {
 
 // Keep only price and availability for this checkout. A cached page can still
 // list an item that has since moved to a newer page, even after removal/reselection.
-function useComboQuotes(options, updatedAt) {
+function useComboQuotes(options, updatedAt, checks) {
   const [previous, setPrevious] = useState(() => new Map());
   let quotes = previous;
-  for (const { id, price, isActive } of options) {
+  const entries = new Map(options.map((item) => [item.id, [item, updatedAt]]));
+  for (const { data, dataUpdatedAt } of checks) {
+    if (data && (!entries.has(data.id) || dataUpdatedAt >= updatedAt || !data.isActive))
+      entries.set(data.id, [data, dataUpdatedAt]);
+  }
+  for (const [{ id, price, isActive }, updatedAt] of entries.values()) {
     const known = previous.get(id);
     if (known && updatedAt < known.updatedAt) continue;
     if (
@@ -112,16 +175,35 @@ function HoldCheckout({
   showtime,
   pricing,
   comboOptions = [],
+  comboChecks = [],
+  onReleased,
   comboList,
   customer,
-  holdId,
+  hold,
+  onExpire,
+  onCreated,
   onConfirm,
+  stopNotice,
+  retryNotice,
   form,
 }) {
   const { state, dispatch } = useBooking();
   const { selectedSeats } = state;
+  const { holdId } = hold;
+  const change = useReleaseHold(holdId, onReleased);
+  const deadline = Date.parse(hold.expiresAt);
+  function canProceed() {
+    if (stopNotice || retryNotice || change.busy) return false;
+    if (Date.now() >= deadline) {
+      onExpire();
+      return false;
+    }
+    return Date.now() < Date.parse(showtime.startsAt);
+  }
   const selected = Object.values(state.combos);
-  const quotes = useComboQuotes(comboOptions, comboList?.updatedAt);
+  const quotes = useComboQuotes(comboOptions, comboList?.updatedAt, comboChecks);
+  const checkError = comboChecks.some((check) => check.isError);
+  const checking = comboChecks.some((check) => check.isPending || check.isFetching);
   const [rejectedIds, setRejectedIds] = useState(() => new Set());
   // Remember explicit rejections for this hold even after leaving the catalog page.
   const unavailableIds = new Set(rejectedIds);
@@ -131,8 +213,12 @@ function HoldCheckout({
   if (unavailableIds.size > rejectedIds.size) setRejectedIds(unavailableIds);
   const unavailable = selected.filter((item) => unavailableIds.has(item.id));
   const combos = selected.filter((item) => !unavailableIds.has(item.id));
-  const blocked = unavailable.length > 0;
-  const [acceptedPricing, setAcceptedPricing] = useState(pricing);
+  const blocked = unavailable.length > 0 || checkError;
+  const acceptedPricing = state.acceptedPricing ?? pricing;
+  useEffect(() => {
+    if (!state.acceptedPricing && pricing)
+      dispatch({ type: 'ACCEPT_PRICING', payload: { holdId, pricing } });
+  }, [state.acceptedPricing, dispatch, holdId, pricing]);
   const changes = new Map();
   for (const { id, unitPrice } of combos) {
     const price = quotes.get(id)?.price;
@@ -152,7 +238,7 @@ function HoldCheckout({
 
   function acceptPrices() {
     if (!newQuote) return;
-    setAcceptedPricing(pricing);
+    dispatch({ type: 'ACCEPT_PRICING', payload: { holdId, pricing } });
     for (const combo of updatedCombos) {
       if (changes.has(combo.id)) dispatch({ type: 'SET_COMBO_QTY', payload: combo });
     }
@@ -160,6 +246,7 @@ function HoldCheckout({
 
   // A refetch can update the next quote, but must not rewrite the order in flight.
   const [submitted, setSubmitted] = useState(null);
+  const [uncertain, setUncertain] = useState(false);
   const pending = submitted !== null;
   const step = pending || (state.step === 'checkout' && !blocked) ? 'checkout' : 'combos';
   const contactTitle = customer ? 'Kiểm tra thông tin' : 'Thông tin nhận vé';
@@ -180,6 +267,10 @@ function HoldCheckout({
     previousStep.current = step;
   }, [step]);
 
+  function changeSeats() {
+    if (!submitting.current && canProceed()) change.release();
+  }
+
   function goTo(next) {
     setMessage('');
     dispatch({ type: 'SET_STEP', payload: next });
@@ -196,7 +287,7 @@ function HoldCheckout({
   }
 
   function continueToContact() {
-    if (blocked || missingPrice || !latest) return;
+    if (change.blocked() || checking || blocked || missingPrice || !latest || !canProceed()) return;
     acceptPrices();
     goTo('checkout');
   }
@@ -209,20 +300,48 @@ function HoldCheckout({
   });
 
   async function confirm(guest) {
-    if (submitting.current || missingPrice || blocked || !onConfirm || !holdId || !latest) return;
+    if (
+      change.blocked() ||
+      checking ||
+      submitting.current ||
+      missingPrice ||
+      blocked ||
+      !onConfirm ||
+      !holdId ||
+      !latest ||
+      !canProceed()
+    )
+      return;
     submitting.current = true;
     acceptPrices();
     setMessage('');
     setSubmitted({ showtime, seats: selectedSeats, combos: updatedCombos, totals: latest });
     try {
-      await onConfirm({
+      const result = await onConfirm({
         holdId,
         ...(!customer && { guest }),
         combos: combos.map(({ id, quantity }) => ({ comboId: id, quantity })),
         expectedTotalAmount: latest.totalAmount,
       });
+      // A created booking has consumed the hold, even if the payment URL is still null.
+      if (submitting.current && result?.data?.bookingId) onCreated();
     } catch (error) {
       if (!submitting.current) return;
+      // V22: a lost response is not proof that the hold was unused.
+      // Only a replay of the same booking request can resolve this (C2f).
+      if (
+        !error?.status ||
+        error.status >= 500 ||
+        error.status === 408 ||
+        error.code === 'REQUEST_IN_PROGRESS'
+      ) {
+        setUncertain(true);
+        return;
+      }
+      if (error?.status === 409 && error.code === 'HOLD_EXPIRED') {
+        onExpire();
+        return;
+      }
       if (error?.status === 409 && Object.hasOwn(conflictMessages, error.code)) {
         if (error.code === 'COMBO_UNAVAILABLE' && Array.isArray(error.details?.comboIds)) {
           setRejectedIds((ids) => new Set([...ids, ...error.details.comboIds]));
@@ -251,7 +370,14 @@ function HoldCheckout({
     }
   }
 
-  return (
+  if (uncertain)
+    return (
+      <p role="alert">
+        Chưa xác định được kết quả đặt vé. Vui lòng không đặt lại để tránh trùng đơn.
+      </p>
+    );
+  const notice = !pending && (stopNotice ?? retryNotice);
+  const content = (
     <div className="mx-auto max-w-6xl space-y-7 pt-2 sm:space-y-10">
       <h1 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">Hoàn tất đặt vé</h1>
       <CheckoutSteps step={step} contactTitle={contactTitle} />
@@ -281,16 +407,51 @@ function HoldCheckout({
               formId={formId}
               title={contactTitle}
               pending={pending}
+              onDraft={(values) => dispatch({ type: 'SET_CUSTOMER_INFO', payload: { ...values } })}
               onSubmit={payGuest}
               onBack={() => goTo('combos')}
             />
           )}
         </div>
         <CheckoutSummary
+          changeSeats={
+            change.available && (
+              <ReleaseDialog
+                compact
+                label={change.busy ? 'Đang nhả ghế…' : 'Đổi ghế'}
+                disabled={pending || change.disabled}
+                title="Đổi ghế đã chọn?"
+                onConfirm={changeSeats}
+              >
+                Bạn sẽ nhả ghế {selectedSeats.map((seat) => seat.label).join(', ')}. Người khác có
+                thể chọn các ghế này ngay sau đó.
+              </ReleaseDialog>
+            )
+          }
+          holdTimer={<HoldTimer deadline={deadline} pending={pending} onExpire={onExpire} />}
           {...(submitted ?? { showtime, seats: selectedSeats, combos, totals })}
           priceUpdate={!pending && priceChanged ? { latest, changes, missingPrice } : null}
           onDecrementCombo={step === 'combos' ? decrementCombo : undefined}
         >
+          {!pending && checking && <p role="status">Đang kiểm tra bắp nước…</p>}
+          {!pending && checkError && !checking && (
+            <div role="alert">
+              <p>Chưa kiểm tra được bắp nước đã chọn. Hãy thử lại hoặc bỏ món để tiếp tục.</p>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  comboChecks.filter((check) => check.isError).forEach((check) => check.refetch())
+                }
+              >
+                Kiểm tra lại
+              </Button>
+            </div>
+          )}
+          {change.error && (
+            <p role="alert" className="text-destructive">
+              {change.error}
+            </p>
+          )}
           {message && (
             <p role="alert" className="text-destructive">
               {message}
@@ -301,7 +462,7 @@ function HoldCheckout({
               key={step + ':' + actionKey}
               type="button"
               className="mt-2 h-auto min-h-11 w-full whitespace-normal"
-              disabled={blocked || missingPrice}
+              disabled={change.uncertain || checking || blocked || missingPrice}
               onClick={continueToContact}
             >
               {newQuote
@@ -318,7 +479,9 @@ function HoldCheckout({
               type={customer ? 'button' : 'submit'}
               form={customer ? undefined : formId}
               onClick={customer ? () => confirm() : undefined}
-              disabled={pending || missingPrice || !holdId || !onConfirm}
+              disabled={
+                change.uncertain || checking || pending || missingPrice || !holdId || !onConfirm
+              }
               className="mt-2 h-auto min-h-11 w-full whitespace-normal"
             >
               {pending ? 'Đang xử lý…' : 'Thanh toán ' + formatVND(latest.totalAmount)}{' '}
@@ -328,5 +491,14 @@ function HoldCheckout({
         </CheckoutSummary>
       </div>
     </div>
+  );
+  // Keep the draft and countdown mounted behind recoverable showtime errors.
+  return (
+    <>
+      {notice}
+      <fieldset hidden={!!notice} disabled={!!notice || change.busy} className="min-w-0">
+        {content}
+      </fieldset>
+    </>
   );
 }

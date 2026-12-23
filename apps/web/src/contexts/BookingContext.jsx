@@ -1,3 +1,4 @@
+import { useHoldTransfer } from './useHoldTransfer';
 import { createContext, useContext, useReducer } from 'react';
 import { bookingReducer, initialBookingState } from './bookingReducer';
 
@@ -5,7 +6,19 @@ const BookingContext = createContext(null);
 
 export function BookingProvider({ children }) {
   const [state, dispatch] = useReducer(bookingReducer, initialBookingState);
-  return <BookingContext.Provider value={{ state, dispatch }}>{children}</BookingContext.Provider>;
+  const { trackGuestHold, ...transfer } = useHoldTransfer(state, dispatch);
+  return (
+    <BookingContext.Provider
+      value={{
+        state: { ...state, holdTransfer: transfer.status },
+        dispatch,
+        transfer,
+        trackGuestHold,
+      }}
+    >
+      {children}
+    </BookingContext.Provider>
+  );
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

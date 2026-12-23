@@ -41,7 +41,16 @@ function ContactDetails({ contact }) {
   );
 }
 
-export function CheckoutContact({ customer, title, formId, form, pending, onSubmit, onBack }) {
+export function CheckoutContact({
+  customer,
+  title,
+  formId,
+  form,
+  pending,
+  onSubmit,
+  onBack,
+  onDraft,
+}) {
   const {
     register,
     formState: { errors },
@@ -78,7 +87,7 @@ export function CheckoutContact({ customer, title, formId, form, pending, onSubm
                 </FieldLabel>
                 <Input
                   {...props}
-                  {...register(name)}
+                  {...register(name, { onChange: () => onDraft?.(form.getValues()) })}
                   id={id}
                   readOnly={pending}
                   onKeyDown={(event) => {

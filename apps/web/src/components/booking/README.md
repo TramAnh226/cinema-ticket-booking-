@@ -59,3 +59,13 @@ Với hàng dài, dùng `SeatRow` nhận `label` và nội dung hàng do compone
 Kiểm tra trong trình duyệt với một hàng mẫu 30 ghế ở 360, 768 và 1280 px. Dùng Tab đến ghế cuối rồi Shift+Tab trở về đầu. Viền focus phải nằm trọn trong vùng cuộn và không bị nhãn hàng che. Chọn đủ 8 ghế, kiểm tra danh sách xuống dòng và trang không tràn ngang. RTL kiểm tra tên nhóm hàng, còn vị trí thực tế cần trình duyệt.
 
 Từ thư mục gốc chạy `npm run test -w @cinema/web -- SeatMap.test.jsx SeatSelection.test.jsx SeatMapPage.test.jsx SeatPolling.test.jsx bookingReducer.test.js`. RTL mock `apiFetch`. Khi chạy với seed Screen 3, kiểm tra cột 6, B3 và D9 được chừa trống. Dùng Tab để chuyển qua các ghế khả dụng, Enter hoặc Space để chọn và bỏ chọn. Đổi suất và kiểm tra lựa chọn cũ đã được xóa.
+
+## C · Giữ ghế trong Checkout
+
+Tại `/showtimes/:showtimeId/checkout`, Checkout đọc lượt giữ từ `BookingContext` và đếm ngược theo `expiresAt` của máy chủ. Quay lại sơ đồ ghế không gia hạn hay tự nhả ghế.
+
+- Khi tải lại trang, Customer chờ khôi phục đăng nhập rồi gọi `GET /seat-holds/active` và đối chiếu ghế với sơ đồ. Guest mất token khi tải lại trang nên cần chọn lại ghế.
+- Khi Guest đăng nhập, `useHoldTransfer` gọi `PUT /seat-holds/:id/owner` với cả JWT và token Guest. Nếu tài khoản đã có lượt giữ khác, khách chọn lượt muốn dùng và phải xác nhận trước khi nhả lượt của tài khoản.
+- Khi khách xác nhận đổi ghế, Checkout gọi `DELETE /seat-holds/:id`. Nếu mất phản hồi, Checkout kiểm tra lại lượt giữ hiện tại.
+
+Từ thư mục gốc, chạy `npm run test -w @cinema/web -- CheckoutHold.test.jsx SeatMapCheckout.test.jsx bookingReducer.test.js`. Các test dùng HTTP mô phỏng để kiểm tra bàn giao ghế, khôi phục, chuyển chủ và nhả ghế. Test reducer kiểm tra các thay đổi trạng thái trong bộ nhớ.
