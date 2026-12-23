@@ -64,6 +64,13 @@ export function BookingTicketDetail({
   const isCheckedIn = booking.status === BOOKING_STATUSES.CHECKED_IN;
   const isCancelled = booking.status === BOOKING_STATUSES.CANCELLED;
   const isExpired = booking.status === BOOKING_STATUSES.EXPIRED;
+  const hasActivePaymentSession = isPending && Boolean(booking.paymentUrl);
+  const canCancelBooking = Boolean(booking.canCancel) && !hasActivePaymentSession;
+  const cancelPolicyNotice =
+    booking.cancelPolicyReason ||
+    (hasActivePaymentSession
+      ? 'Đơn đang có phiên thanh toán đang chờ xử lý, vui lòng hoàn tất thanh toán hoặc chờ phiên hết hạn.'
+      : null);
   const maskedPii = isMaskedCustomerInfo(booking.customer);
   const pendingMeta = BOOKING_STATUS_META[BOOKING_STATUSES.PENDING_PAYMENT];
 
@@ -389,16 +396,16 @@ export function BookingTicketDetail({
           </div>
 
           {/* Chính sách & thao tác hủy vé */}
-          {(booking.canCancel || (isConfirmed && booking.cancelPolicyReason)) && (
+          {(canCancelBooking || ((isConfirmed || isPending) && cancelPolicyNotice)) && (
             <>
               <Separator />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted-foreground">
-                  {booking.canCancel
+                  {canCancelBooking
                     ? 'Bạn có thể hủy vé trước giờ chiếu tối thiểu 2 giờ.'
-                    : booking.cancelPolicyReason}
+                    : cancelPolicyNotice}
                 </p>
-                {booking.canCancel && (
+                {canCancelBooking && (
                   <CancelBookingDialog
                     booking={booking}
                     contact={contact}

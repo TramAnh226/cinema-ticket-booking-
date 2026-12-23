@@ -1047,3 +1047,83 @@ test('POST /bookings does not return orphaned paymentUrl when booking is cancell
   assert.equal(storedAfter.payment_url, null);
   assert.equal((await db('booking_seats').where({ booking_id: createdBookingId }))[0].active, false);
 });
+
+test('POST /bookings/:id/cancel blocks pending_payment bookings with active payment session and allows cancel after session fails', async () => {
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold.id,
+    showtime_id: showtime.id,
+    seat_id: seats[0].id,
+  });
+
+  const createRes = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold.id, combos: [], expectedTotalAmount: 80000 });
+  assert.equal(createRes.status, 201);
+  const { bookingId, bookingCode } = createRes.body.data;
+  assert.ok(createRes.body.data.paymentUrl);
+
+  // Lookup, detail và list đều phải trả canCancel = false khi đang có phiên thanh toán hoạt động.
+  const [detailRes, listRes, lookupRes] = await Promise.all([
+    request(app)
+      .get(`/api/v1/bookings/${bookingId}`)
+      .set('Authorization', `Bearer ${customerToken}`),
+    request(app)
+      .get('/api/v1/bookings/me')
+      .set('Authorization', `Bearer ${customerToken}`),
+    request(app)
+      .post('/api/v1/bookings/lookup')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ bookingCode }),
+  ]);
+  assert.equal(detailRes.status, 200);
+  assert.equal(detailRes.body.data.canCancel, false);
+  assert.ok(detailRes.body.data.cancelPolicyReason);
+  assert.equal(listRes.status, 200);
+  assert.equal(listRes.body.data[0].canCancel, false);
+  assert.equal(lookupRes.status, 200);
+  assert.equal(lookupRes.body.data.canCancel, false);
+
+  // Gọi hủy trực tiếp phải bị từ chối với 409 BOOKING_NOT_CANCELLABLE và giữ nguyên ghế.
+  const blockedCancel = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+  assert.equal(blockedCancel.status, 409);
+  assert.equal(blockedCancel.body.error.code, 'BOOKING_NOT_CANCELLABLE');
+  assert.equal((await db('bookings').where({ id: bookingId }).first()).status, 'pending_payment');
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId }))[0].active, true);
+
+  // Sau khi phiên thanh toán thất bại (webhook payment.failed) -> cho phép hủy đơn an toàn.
+  const stored = await db('bookings').where({ id: bookingId }).first();
+  await db.transaction(async (trx) => {
+    await markBookingPaymentSessionFailed(trx, {
+      bookingId,
+      sessionId: stored.payment_session_id,
+    });
+  });
+
+  const detailAfterFail = await request(app)
+    .get(`/api/v1/bookings/${bookingId}`)
+    .set('Authorization', `Bearer ${customerToken}`);
+  assert.equal(detailAfterFail.status, 200);
+  assert.equal(detailAfterFail.body.data.canCancel, true);
+  assert.equal(detailAfterFail.body.data.paymentUrl, null);
+
+  const allowedCancel = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({});
+  assert.equal(allowedCancel.status, 200);
+  assert.equal(allowedCancel.body.data.status, 'cancelled');
+  assert.equal((await db('booking_seats').where({ booking_id: bookingId }))[0].active, false);
+});

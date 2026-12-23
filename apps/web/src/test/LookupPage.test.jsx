@@ -707,4 +707,46 @@ describe('LookupPage non-customer auth omission and stale request protection', (
     expect(screen.getByText('Phim Mới Nhất')).toBeInTheDocument();
     expect(screen.queryByText('Phim Cũ Trả Trễ')).not.toBeInTheDocument();
   });
+
+  it('hides cancel button and shows notice for pending_payment bookings with an active payment session', async () => {
+    const user = userEvent.setup();
+    const pendingWithSession = makeBookingDetail({
+      status: BOOKING_STATUSES.PENDING_PAYMENT,
+      paymentUrl: 'http://localhost:4001/pay/active-session',
+      paymentExpiresAt: '2026-12-20T10:15:00.000Z',
+      canCancel: true, // Kiểm tra luôn lớp phòng vệ phía UI ngay cả khi payload chưa tắt canCancel
+      cancelPolicyReason: null,
+      qrPayload: null,
+    });
+    const pendingWithoutSession = makeBookingDetail({
+      bookingCode: 'RETRY99999',
+      status: BOOKING_STATUSES.PENDING_PAYMENT,
+      paymentUrl: null,
+      paymentExpiresAt: null,
+      canCancel: true,
+      cancelPolicyReason: null,
+      qrPayload: null,
+    });
+
+    apiFetch
+      .mockResolvedValueOnce({ data: pendingWithSession })
+      .mockResolvedValueOnce({ data: pendingWithoutSession });
+
+    renderLookup({
+      initialEntry: '/lookup?bookingCode=K7M4Q9XT2P',
+      user: { id: 'cust-1', email: 'an@example.com', role: ROLES.CUSTOMER },
+    });
+
+    expect(await screen.findByText('Lật Mặt 8')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Hủy vé/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/phiên thanh toán đang chờ xử lý/i)).toBeInTheDocument();
+
+    // Đơn pending_payment không còn paymentUrl (ví dụ sau khi phiên thất bại) vẫn hiển thị nút Hủy vé.
+    const codeInput = screen.getByLabelText('Mã đặt chỗ');
+    await user.clear(codeInput);
+    await user.type(codeInput, 'RETRY99999');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));
+
+    expect(await screen.findByRole('button', { name: /Hủy vé/i })).toBeInTheDocument();
+  });
 });

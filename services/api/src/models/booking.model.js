@@ -17,6 +17,18 @@ import { logger } from '../config/logger.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { createPaymentIdempotencyKey } from '../services/payment.client.js';
 
+function hasBlockingPaymentSession(booking) {
+  if (!booking || booking.status !== BOOKING_STATUSES.PENDING_PAYMENT) {
+    return false;
+  }
+  const sessionId = booking.payment_session_id ?? booking.paymentSessionId ?? null;
+  const sessionStatus = booking.payment_session_status ?? booking.paymentSessionStatus ?? null;
+  if (!sessionId) {
+    return false;
+  }
+  return sessionStatus !== 'failed' && sessionStatus !== 'expired';
+}
+
 function hasReusablePaymentSession(booking, nowMs = Date.now()) {
   if (!booking || booking.status !== BOOKING_STATUSES.PENDING_PAYMENT) {
     return false;
@@ -338,6 +350,14 @@ export function createBookingModel(
         reason: 'Trạng thái đơn đặt vé hiện tại không cho phép hủy',
       };
     }
+    if (hasBlockingPaymentSession(booking)) {
+      return {
+        canCancel: false,
+        code: 'BOOKING_NOT_CANCELLABLE',
+        reason:
+          'Đơn đang có phiên thanh toán đang chờ xử lý, vui lòng hoàn tất thanh toán hoặc chờ phiên hết hạn',
+      };
+    }
     const minCutoffMs = cancelMinMinutes * 60 * 1000;
     const startsAtMs = new Date(showtimeStartsAt).getTime();
     if (startsAtMs - now.getTime() < minCutoffMs) {
@@ -369,6 +389,7 @@ export function createBookingModel(
         'b.seat_subtotal as seatSubtotal',
         'b.combo_subtotal as comboSubtotal',
         'b.total_amount as totalAmount',
+        'b.payment_session_id as paymentSessionId',
         'b.payment_session_status as paymentSessionStatus',
         'b.payment_url as paymentUrl',
         'b.payment_expires_at as paymentExpiresAt',
@@ -425,13 +446,22 @@ export function createBookingModel(
         .orderBy('cb.name', 'asc'),
     ]);
 
-    const cancelInfo = evaluateCancelEligibility({ status: row.status }, row.startsAt);
+    const cancelInfo = evaluateCancelEligibility(
+      {
+        status: row.status,
+        paymentSessionId: row.paymentSessionId,
+        paymentSessionStatus: row.paymentSessionStatus,
+      },
+      row.startsAt,
+    );
     const rawFullName = row.userId ? row.userFullName : row.guestName;
     const rawEmail = row.userId ? row.userEmail : row.guestEmail;
     const rawPhone = row.userId ? row.userPhone : row.guestPhone;
 
     const isPayable =
-      row.status === BOOKING_STATUSES.PENDING_PAYMENT && row.paymentSessionStatus !== 'failed';
+      row.status === BOOKING_STATUSES.PENDING_PAYMENT &&
+      row.paymentSessionStatus !== 'failed' &&
+      row.paymentSessionStatus !== 'expired';
     const hasTicketQr =
       row.status === BOOKING_STATUSES.CONFIRMED || row.status === BOOKING_STATUSES.CHECKED_IN;
 
@@ -1302,6 +1332,8 @@ export function createBookingModel(
             'b.booking_code as bookingCode',
             'b.status',
             'b.total_amount as totalAmount',
+            'b.payment_session_id as paymentSessionId',
+            'b.payment_session_status as paymentSessionStatus',
             'b.created_at as createdAt',
             'b.expires_at as expiresAt',
             'st.id as showtimeId',
@@ -1339,7 +1371,14 @@ export function createBookingModel(
 
       const data = rows.map((row) => {
         const labels = seatMap.get(row.bookingId) ?? [];
-        const cancelInfo = evaluateCancelEligibility({ status: row.status }, row.startsAt);
+        const cancelInfo = evaluateCancelEligibility(
+          {
+            status: row.status,
+            paymentSessionId: row.paymentSessionId,
+            paymentSessionStatus: row.paymentSessionStatus,
+          },
+          row.startsAt,
+        );
         return {
           bookingId: row.bookingId,
           bookingCode: row.bookingCode,
