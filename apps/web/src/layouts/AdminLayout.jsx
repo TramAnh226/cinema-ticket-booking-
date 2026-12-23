@@ -1,4 +1,6 @@
 import { NavLink, Outlet } from 'react-router';
+import { ROLES } from '@cinema/shared';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 
 const navLinkClass = ({ isActive }) =>
   `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
@@ -8,22 +10,48 @@ const navLinkClass = ({ isActive }) =>
   }`;
 
 export default function AdminLayout() {
+  const isAdmin = useOptionalAuth()?.user?.role === ROLES.ADMIN;
+
   return (
-    <div className="grid gap-6 md:grid-cols-[220px_1fr]">
-      <aside className="rounded-2xl border border-border bg-card p-4 text-card-foreground">
-        <nav aria-label="Điều hướng quản trị" className="flex flex-col gap-1">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
+      <aside className="rounded-2xl border border-border bg-card p-2 text-card-foreground lg:p-4">
+        <nav aria-label="Điều hướng quản trị" className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap lg:flex-col">
           <NavLink to="/admin/cinemas" className={navLinkClass}>
             Cụm rạp
           </NavLink>
           <NavLink to="/admin/screens" className={navLinkClass}>
             Phòng chiếu
           </NavLink>
+          <NavLink to="/admin/seats" className={navLinkClass}>
+            Sơ đồ ghế
+          </NavLink>
           <NavLink to="/admin/showtimes" className={navLinkClass}>
             Suất chiếu
           </NavLink>
+          {isAdmin && (
+            <>
+              <NavLink to="/admin/movies" className={navLinkClass}>
+                Phim
+              </NavLink>
+              <NavLink to="/admin/genres" className={navLinkClass}>
+                Thể loại
+              </NavLink>
+            </>
+          )}
+          <NavLink to="/admin/combos" className={navLinkClass}>
+            Combo
+          </NavLink>
+          <NavLink to="/admin/pricing" className={navLinkClass}>
+            Bảng giá
+          </NavLink>
+          {isAdmin && (
+            <NavLink to="/admin/users" className={navLinkClass}>
+              Người dùng
+            </NavLink>
+          )}
         </nav>
       </aside>
-      <section className="min-w-0 rounded-2xl border border-border bg-card p-6 text-card-foreground">
+      <section className="min-w-0 rounded-2xl border border-border bg-card p-3 text-card-foreground sm:p-5 lg:p-6">
         <Outlet />
       </section>
     </div>

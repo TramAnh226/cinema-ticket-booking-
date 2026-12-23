@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import createKnex from 'knex';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { createCatalogModel } from '../src/models/catalog.model.js';
 import { createShowtimeModel } from '../src/models/showtime.model.js';
 import { signAccessToken } from '../src/services/token.service.js';
 
@@ -42,9 +43,13 @@ const requiredMigrations = [
   '202612090001_create_cinemas.js',
   '202612090002_create_screens.js',
   '202612090007_create_showtimes.js',
+  '202612200001_add_movie_poster_public_id.js',
 ];
 
+const removedPosters = [];
 const app = createApp({
+  posterStorage: { async remove(id) { removedPosters.push(id); } },
+  catalogModel: createCatalogModel(db),
   showtimeModel: createShowtimeModel(db),
 });
 
@@ -163,6 +168,25 @@ test('filters by morning time slot and format using real PostgreSQL SQL', async 
   assert.equal(response.body.data[0].format, '2D');
   assert.equal(response.body.data[0].cinemaId, cinemaId);
   assert.equal(response.body.data[0].screenId, screenId);
+});
+
+test('keeps the movie and its showtimes when an admin tries to delete a scheduled movie', async () => {
+  const token = await signAccessToken({ userId: randomUUID(), role: 'admin' });
+  const showtimeIds = () => db('showtimes').where({ movie_id: movieId }).orderBy('id').pluck('id');
+  const posterId = 'cinema/posters/' + randomUUID();
+  await db('movies').where({ id: movieId }).update({ poster_public_id: posterId });
+  const before = await showtimeIds();
+  assert.ok(before.length > 0);
+
+  const response = await request(app)
+    .delete(`/api/v1/movies/${movieId}`)
+    .set('Authorization', `Bearer ${token}`);
+
+  assert.equal(response.status, 409);
+  assert.equal(response.body.error.code, 'RESOURCE_IN_USE');
+  assert.equal((await db('movies').where({ id: movieId }).first()).poster_public_id, posterId);
+  assert.deepEqual(removedPosters, []);
+  assert.deepEqual(await showtimeIds(), before);
 });
 
 test('POST /api/v1/showtimes creates scheduled showtime, prevents overlap, allows back-to-back, rejects inactive screen and enforces manager scope', async () => {

@@ -1,3 +1,4 @@
+import { getVietnamDayType } from '@cinema/shared';
 import { db } from '../db/knex.js';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
@@ -122,14 +123,7 @@ export function createShowtimeModel(connection = db) {
         return null;
       }
 
-      const weekday = new Intl.DateTimeFormat('en-US', {
-        timeZone: TIME_ZONE,
-        weekday: 'short',
-      }).format(new Date(showtime.startsAt));
-
-      const dayType = ['Sat', 'Sun'].includes(weekday)
-        ? 'weekend'
-        : 'weekday';
+      const dayType = getVietnamDayType(showtime.startsAt);
 
       const pricingRule = await connection('pricing_rules')
         .select(

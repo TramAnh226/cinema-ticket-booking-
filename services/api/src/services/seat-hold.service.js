@@ -28,12 +28,14 @@ function seatTaken() {
   return new AppError(409, 'SEAT_TAKEN', 'Ghế đã được giữ hoặc đặt');
 }
 
-function checkSeats(seats, seatIds) {
-  const byId = new Map(seats.map((seat) => [seat.id, seat]));
-  if (seatIds.some((id) => !byId.has(id))) {
+function validateAndOrderSeatIds(seats, seatIds) {
+  const selectedIds = new Set(seatIds);
+  // Preserve the row and column order from listSeats, as in readActive.
+  const selected = seats.filter((seat) => selectedIds.has(seat.id));
+  if (selected.length !== seatIds.length) {
     throw new AppError(404, 'SEAT_NOT_FOUND', 'Ghế không tồn tại hoặc đã ngừng hoạt động');
   }
-  if (seatIds.some((id) => byId.get(id).status !== 'available')) throw seatTaken();
+  if (selected.some((seat) => seat.status !== 'available')) throw seatTaken();
   const result = validateSeatSelection(seats, seatIds);
   if (!result.valid) {
     throw new AppError(422, 'LONE_SEAT_VIOLATION', result.reason, {
@@ -41,6 +43,7 @@ function checkSeats(seats, seatIds) {
       orphanCol: result.orphanCol,
     });
   }
+  return selected.map((seat) => seat.id);
 }
 
 function holdResponse(data) {
@@ -59,8 +62,7 @@ export function createSeatHoldService(connection = db) {
       if (!parsed.success) {
         throw new AppError(422, 'INVALID_SEAT_SELECTION', 'Thông tin giữ ghế không hợp lệ');
       }
-      const showtimeId = parsed.data.showtimeId.toLowerCase();
-      const { seatIds } = parsed.data;
+      const { showtimeId, seatIds } = parsed.data;
 
       try {
         return await connection.transaction(async (trx) => {
@@ -77,8 +79,9 @@ export function createSeatHoldService(connection = db) {
           if (showtime.status !== SHOWTIME_STATUSES.ON_SALE || !showtime.upcoming) {
             throw new AppError(409, 'SHOWTIME_NOT_ON_SALE', 'Suất chiếu không còn mở bán');
           }
-          checkSeats(await model.listSeats(showtimeId, showtime.screen_id), seatIds);
-          const data = await model.insertHold(owner, showtimeId, seatIds, SEAT_HOLD_TTL_SECONDS);
+          const seats = await model.listSeats(showtimeId, showtime.screen_id);
+          const orderedIds = validateAndOrderSeatIds(seats, seatIds);
+          const data = await model.insertHold(owner, showtimeId, orderedIds, SEAT_HOLD_TTL_SECONDS);
           const response = {
             status: 201,
             body: { data },

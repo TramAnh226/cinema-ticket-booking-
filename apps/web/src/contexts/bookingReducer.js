@@ -3,6 +3,7 @@ import { MAX_SEATS_PER_BOOKING } from '@cinema/shared';
 export const initialBookingState = {
   showtimeId: null,
   selectedSeats: [],
+  removedSeatLabels: [],
   combos: {}, // { [comboId]: { id, name, unitPrice, quantity } }
   customerInfo: null,
   holdExpiresAt: null,
@@ -17,6 +18,28 @@ export function bookingReducer(state, action) {
         showtimeId: action.payload.showtimeId,
       };
 
+    case 'SYNC_SEAT_AVAILABILITY': {
+      const { showtimeId, seats } = action.payload;
+      if (state.hold || state.showtimeId !== showtimeId) return state;
+      if (!state.selectedSeats.length && !state.removedSeatLabels.length) return state;
+      const freeSeats = seats.filter((s) => s.status === 'available');
+      const available = new Set(freeSeats.map((s) => s.id));
+      const removed = state.selectedSeats.filter((s) => !available.has(s.id));
+      if (!removed.length) {
+        const labels = state.removedSeatLabels.filter(
+          (label) => !freeSeats.some((s) => s.label === label),
+        );
+        return labels.length === state.removedSeatLabels.length
+          ? state
+          : { ...state, removedSeatLabels: labels };
+      }
+      return {
+        ...state,
+        selectedSeats: state.selectedSeats.filter((s) => available.has(s.id)),
+        removedSeatLabels: removed.map((s) => s.label),
+      };
+    }
+
     case 'TOGGLE_SEAT': {
       const seat = action.payload;
       const exists = state.selectedSeats.some((s) => s.id === seat.id);
@@ -24,6 +47,7 @@ export function bookingReducer(state, action) {
         return {
           ...state,
           selectedSeats: state.selectedSeats.filter((s) => s.id !== seat.id),
+          removedSeatLabels: [],
         };
       }
       if (state.selectedSeats.length >= MAX_SEATS_PER_BOOKING) {
@@ -32,6 +56,7 @@ export function bookingReducer(state, action) {
       return {
         ...state,
         selectedSeats: [...state.selectedSeats, seat],
+        removedSeatLabels: [],
       };
     }
 
