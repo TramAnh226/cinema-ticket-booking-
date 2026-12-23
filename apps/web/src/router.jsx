@@ -1,15 +1,15 @@
 import { createBrowserRouter, Outlet } from 'react-router';
-import { ROLES } from '@cinema/shared';
+import { ROLES } from '@cinema/shared/constants';
 import RequireAdmin from './components/admin/RequireAdmin';
 import AdminLayout from './layouts/AdminLayout';
-import AdminSeatsPage from './pages/admin/AdminSeatsPage';
-import AdminCombosPage from './pages/admin/AdminCombosPage';
-import AdminPricingPage from './pages/admin/AdminPricingPage';
 import { RootLayout } from './layouts/RootLayout';
 import {
   AdminCinemasRoute,
+  AdminCombosRoute,
   AdminDashboardRoute,
+  AdminPricingRoute,
   AdminScreensRoute,
+  AdminSeatsRoute,
   AdminGenresRoute,
   AdminMoviesRoute,
   AdminMovieFormRoute,
@@ -74,7 +74,7 @@ export const router = createBrowserRouter([
             path: 'seats',
             element: (
               <RequireAdmin>
-                <AdminSeatsPage />
+                <AdminSeatsRoute />
               </RequireAdmin>
             ),
           },
@@ -95,7 +95,7 @@ export const router = createBrowserRouter([
             path: 'combos',
             element: (
               <RequireAdmin>
-                <AdminCombosPage />
+                <AdminCombosRoute />
               </RequireAdmin>
             ),
           },
@@ -103,7 +103,7 @@ export const router = createBrowserRouter([
             path: 'pricing',
             element: (
               <RequireAdmin>
-                <AdminPricingPage />
+                <AdminPricingRoute />
               </RequireAdmin>
             ),
           },

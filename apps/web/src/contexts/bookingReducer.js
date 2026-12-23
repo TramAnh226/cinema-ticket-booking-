@@ -1,4 +1,4 @@
-import { MAX_SEATS_PER_BOOKING } from '@cinema/shared';
+import { MAX_SEATS_PER_BOOKING } from '@cinema/shared/constants';
 
 export const initialBookingState = {
   showtimeId: null,

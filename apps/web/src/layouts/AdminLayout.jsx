@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router';
-import { ROLES } from '@cinema/shared';
+import { ROLES } from '@cinema/shared/constants';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 
 const navLinkClass = ({ isActive }) =>

@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router';
-import { ROLES } from '@cinema/shared';
+import { ROLES } from '@cinema/shared/constants';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 
 export default function RequireAdmin({ children, allowedRoles = [ROLES.ADMIN] }) {
