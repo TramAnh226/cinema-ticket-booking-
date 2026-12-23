@@ -2,6 +2,7 @@ import { createBrowserRouter, Outlet } from 'react-router';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
 import AdminLayout from './layouts/AdminLayout';
+import AdminSeatsPage from './pages/admin/AdminSeatsPage';
 import AdminCombosPage from './pages/admin/AdminCombosPage';
 import AdminPricingPage from './pages/admin/AdminPricingPage';
 import { RootLayout } from './layouts/RootLayout';
@@ -72,7 +73,14 @@ export const router = createBrowserRouter([
             ),
           },
           {
-
+            path: 'seats',
+            element: (
+              <RequireAdmin>
+                <AdminSeatsPage />
+              </RequireAdmin>
+            ),
+          },
+          {
             element: (
               <RequireAdmin>
                 <Outlet />

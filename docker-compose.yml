@@ -16,7 +16,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_USER:-postgres} -d cinema_core"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -49,6 +49,10 @@ services:
       API_PORT: 4000
       GLOBAL_RATE_LIMIT_MAX: ${GLOBAL_RATE_LIMIT_MAX:-120}
       GLOBAL_RATE_LIMIT_WINDOW_MS: ${GLOBAL_RATE_LIMIT_WINDOW_MS:-60000}
+      SEAT_HOLD_RATE_LIMIT_MAX: ${SEAT_HOLD_RATE_LIMIT_MAX:-10}
+      SEAT_HOLD_RELEASE_RATE_LIMIT_MAX: ${SEAT_HOLD_RELEASE_RATE_LIMIT_MAX:-20}
+      SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX: ${SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX:-10}
+      SEAT_POLLING_RATE_LIMIT_MAX: ${SEAT_POLLING_RATE_LIMIT_MAX:-240}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       CORE_DATABASE_URL: postgresql://core_user:${CORE_DB_PASSWORD:-core_dev_pass}@postgres:5432/cinema_core
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
@@ -76,7 +80,9 @@ services:
         condition: service_healthy
       api-migrate:
         condition: service_completed_successfully
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
     ports:
       - "${API_PORT:-4000}:4000"
     healthcheck:

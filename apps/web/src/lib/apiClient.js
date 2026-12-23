@@ -75,6 +75,7 @@ export async function createGuestSession() {
       const response = await fetch(`${API_BASE_URL}/guest-sessions`, {
         method: 'POST',
         credentials: 'include',
+        signal: AbortSignal.timeout(12000),
       });
 
       const data = await response.json().catch(() => null);

@@ -24,7 +24,35 @@ Khi chọn ghế, `SeatSelectionSummary` gọi `validateSeatSelection` từ shar
 
 `TicketSubtotal` dùng `calculateBookingTotal` và `pricing` của suất để tính tạm tiền vé. Mỗi ghế đôi tính một lần. Thiếu bảng giá thì hiện thông báo. Giá chính thức do Booking tính lại.
 
+## API giữ ghế dùng chung cho SeatMap và Checkout
+
+Trong `lib/seatHoldApi.js`, truyền trạng thái xác thực hiện tại sau khi khôi phục đăng nhập. Nút **Tiếp tục chọn bắp nước** cần API Hold của A và nhánh Checkout có `state.hold` cùng route `/showtimes/:showtimeId/checkout` của C2d. Khi reducer chưa hỗ trợ Hold, SeatMap không hiển thị nút để tránh tạo lượt giữ không thể tiếp tục.
+
+`useSeatHold` dùng mutation khi khách xác nhận lựa chọn hợp lệ và đã có giá. Trong lúc gửi, khóa nút ghế, tạm dừng polling và hủy GET ghế đang chạy. Khi server xác nhận, gửi `SET_HOLD` và chỉ chuyển trang sau khi Context đã nhận đúng lượt giữ. Reducer bỏ qua `SYNC_SEAT_AVAILABILITY` khi có Hold. Nếu tranh ghế, tải lại sơ đồ để cập nhật lựa chọn và tổng tiền.
+
+- Tạo `const createSeatHold = prepareSeatHold({ showtimeId, seatIds })` một lần cho mỗi thao tác. Gọi `await createSeatHold(auth)` khi khách xác nhận. Chỉ khi đó Guest chưa có token mới cần phiên Guest. Body không chứa giá hoặc người dùng.
+- Nếu mất phản hồi, giữ nguyên hàm để thử lại cùng UUID và body. Hai lần gọi đồng thời dùng chung một Promise. Khi thử lại sau POST, đối chiếu kết quả với `GET /seat-holds/active` vì phản hồi cũ không gia hạn lượt giữ. Tạo thao tác mới khi đổi ghế, đổi chủ hoặc sau lỗi nghiệp vụ. Tôn trọng `retryAfter` trước khi thử lại.
+- Dùng `activeSeatHoldOptions(auth)` với TanStack Query để chia sẻ GET theo chủ. Chỉ dùng kết quả vừa xác minh để tiếp tục. `getActiveSeatHold(auth, signal)` trả về Hold hoặc `null` khi người gọi không có lượt giữ. Không tạo Guest để tra cứu. Khi đổi phiên, hủy và xóa truy vấn cũ bằng `clearActiveSeatHold(queryClient)`.
+- Kết quả Hold gồm `holdId`, `showtimeId`, `seatIds`, `expiresAt`. Backend quản lý `seat_holds` và `seat_hold_items`. Phần ghi vào BookingContext và đếm ngược thuộc C2d.
+
+`SeatHoldBoundary` kiểm tra lượt giữ theo phiên khi vào SeatMap, khi POST chưa rõ kết quả hoặc gặp `ACTIVE_HOLD_EXISTS`. Nếu GET đầu tiên chưa thấy lượt giữ và polling sau đó báo ghế vừa chọn là `held`, xác minh thêm một lần trước khi bỏ ghế. Chỉ GET active xác nhận chủ. Khi khách bấm Back, giữ nguyên hạn và chỉ về Checkout khi khách bấm **Tiếp tục đặt vé** và lượt giữ vẫn hợp lệ. Nếu GET lỗi, cho thử lại và tôn trọng `Retry-After`.
+
+C2e quản lý `state.holdTransfer` tại BookingProvider. SeatMap chờ khi `pending`, cho quay lại Checkout giải quyết khi `conflict` và xác minh khi `idle`. Nếu thiếu dữ liệu ghế trong Context, Checkout khôi phục từ API theo đúng suất. C phụ trách xác nhận nhả, chuyển chủ và kiểm tra lại combo. Guest mất token sau F5 cần chọn lại.
+
+### Guest đăng nhập trong lúc gửi yêu cầu giữ ghế
+
+`useSeatHold` gọi đồng bộ `trackGuestHold({ showtimeId, selectedSeats, promise, recover })` từ BookingProvider trước khi hủy polling hoặc gửi POST. Provider giữ thao tác trong ref và trả `false` nếu đã có thao tác chưa giải quyết. Khi đó B không gửi thêm yêu cầu. Khi chưa ghép Provider của C, SeatMap vẫn xử lý theo luồng cũ.
+
+- Khi Guest vẫn chọn ghế trên SeatMap, B xử lý kết quả. Khi đăng nhập, C giữ token Guest trong RAM, đặt `holdTransfer` thành `pending` và tiếp quản thao tác. Chỉ xử lý kết quả còn khớp thao tác và tài khoản đích. Không dispatch trùng với B.
+- `promise` trả Hold đã kiểm tra phiên Guest gốc, suất, ghế và hạn. Nếu đăng nhập trước khi gửi, lỗi `HOLD_NOT_SENT` cho biết chưa có POST. Nếu phiên Guest gốc thay đổi, dừng xử lý kết quả cũ.
+- Khi mất phản hồi, `await recover()` chỉ đọc GET active bằng token Guest gốc. Kết quả `null` có thể đến trước khi POST hoàn tất. Nếu khách yêu cầu thử lại, `await recover({ retry: true })` kiểm tra lại trước, chỉ phát lại POST chưa rõ kết quả với đúng key và body khi cần, rồi đối chiếu GET active. Không dùng JWT, refresh hoặc tạo Guest mới để phục hồi.
+- C dùng PUT chuyển chủ với cả hai token, quản lý xung đột và dọn ref sau khi giải quyết. B không nhả ghế hoặc tự chuyển chủ.
+
 ## Kiểm thử
+
+Trong `SeatHoldFlow.test.jsx`, kiểm tra Back, mất phản hồi POST, polling đến sau, đổi phiên và chuyển chủ với API và phần C mô phỏng. Khi ghép A/B/C, thử Back rồi tiếp tục và đối chiếu cùng holdId, expiresAt, một POST duy nhất. Giả lập mất phản hồi 201 sau khi server lưu thành công, sau đó thử lỗi GET active và kiểm tra nút thử lại.
+
+Chạy `npm run test -w @cinema/web -- seatHoldApi.test.js` để kiểm tra API giữ ghế qua apiClient thật và HTTP mô phỏng. `SeatHoldFlow.test.jsx` mô phỏng API và phần nhận Hold của C2d, kiểm tra điều kiện tiếp tục, khóa ghế, hủy polling, retry và chuyển trang. Để kiểm tra thực tế, ghép A/B/C, mở hai phiên Guest riêng, cùng chọn một ghế rồi tiếp tục trước lần polling kế tiếp. Chỉ một phiên được chuyển sang Checkout.
 
 Với hàng dài, dùng `SeatRow` nhận `label` và nội dung hàng do component cha bố trí. Đặt chiều rộng tối thiểu cho khung chung các hàng để sơ đồ cuộn ngang trong SeatMap. Nhãn hàng bám bên trái khi cuộn.
 

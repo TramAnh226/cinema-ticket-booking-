@@ -22,6 +22,9 @@ export default function AdminLayout() {
           <NavLink to="/admin/screens" className={navLinkClass}>
             Phòng chiếu
           </NavLink>
+          <NavLink to="/admin/seats" className={navLinkClass}>
+            Sơ đồ ghế
+          </NavLink>
           {isAdmin && (
             <>
               <NavLink to="/admin/movies" className={navLinkClass}>
