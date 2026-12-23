@@ -13,7 +13,7 @@ import { env, loadEnv } from '../src/config/env.js';
 import { httpLogger } from '../src/config/logger.js';
 import { errorHandler } from '../src/middlewares/errorHandler.js';
 import { defaultJsonBody, jsonBody } from '../src/middlewares/jsonBody.js';
-import { createGlobalRateLimiter } from '../src/middlewares/security.js';
+import { buildHelmetMiddleware, createGlobalRateLimiter } from '../src/middlewares/security.js';
 import { validateBody, validateParams, validateQuery } from '../src/middlewares/validate.js';
 import { getCloudinaryCloudName } from '../src/utils/posterUrl.js';
 
@@ -28,6 +28,38 @@ describe('@cinema/api base app', () => {
     expect(res.body.service).toBe('@cinema/api');
     expect(res.headers['x-request-id']).toBeTruthy();
     expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('configures CSP image origins and upgrade-insecure-requests by environment', async () => {
+    const originalNodeEnv = env.NODE_ENV;
+    const originalAllowedOrigins = env.allowedOrigins;
+
+    try {
+      env.NODE_ENV = 'development';
+      env.allowedOrigins = ['http://localhost:5173'];
+
+      const devApp = express();
+      devApp.use(buildHelmetMiddleware());
+      devApp.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+
+      const devRes = await request(devApp).get('/health');
+      const devCsp = devRes.headers['content-security-policy'];
+      expect(devCsp).toContain("img-src 'self' data: https: http://localhost:5173");
+      expect(devCsp).not.toContain('upgrade-insecure-requests');
+
+      env.NODE_ENV = 'production';
+      const prodApp = express();
+      prodApp.use(buildHelmetMiddleware());
+      prodApp.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+
+      const prodRes = await request(prodApp).get('/health');
+      const prodCsp = prodRes.headers['content-security-policy'];
+      expect(prodCsp).toContain("img-src 'self' data: https: http://localhost:5173");
+      expect(prodCsp).toContain('upgrade-insecure-requests');
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+      env.allowedOrigins = originalAllowedOrigins;
+    }
   });
 
   it('GET /openapi.json returns valid OpenAPI 3.1 document', async () => {
