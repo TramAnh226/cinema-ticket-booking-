@@ -32,7 +32,7 @@ describe('GET /api/v1/admin/analytics/dashboard', () => {
       to: '2026-12-01T00:00:00.000Z',
     });
     expect(res.status).toBe(422);
-    expect(res.body.code).toBe('INVALID_DATE_RANGE');
+    expect(res.body.error.code).toBe('INVALID_DATE_RANGE');
     expect(analyticsModel.getDashboard).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fetchAdminAnalytics } from '@/lib/adminAnalyticsApi';
+import { Link } from 'react-router';
+import { ROLES } from '@cinema/shared';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 
 function dateInputValue(date) {
   return date.toISOString().slice(0, 10);
@@ -18,10 +21,24 @@ function rangeStart(days) {
 }
 
 export default function AdminDashboardPage() {
+  const { user } = useOptionalAuth() ?? {};
+  if (user?.role === ROLES.STAFF) {
+    return (
+      <section className="space-y-4">
+        <h1 className="text-xl font-bold">Bảng điều khiển Vận hành & Quản trị</h1>
+        <Link className="text-primary underline" to="/staff/check-in">Soát vé</Link>
+      </section>
+    );
+  }
+  if (![ROLES.ADMIN, ROLES.MANAGER].includes(user?.role)) return null;
+  return <AnalyticsDashboard user={user} />;
+}
+
+function AnalyticsDashboard({ user }) {
   const [from, setFrom] = useState(() => rangeStart(29));
   const [to, setTo] = useState(() => dateInputValue(new Date()));
   const query = useQuery({
-    queryKey: ['admin-analytics', from, to],
+    queryKey: ['admin-analytics', user.id, user.role, user.cinemaIds, from, to],
     queryFn: () => fetchAdminAnalytics({
       from: new Date(`${from}T00:00:00.000Z`).toISOString(),
       to: new Date(`${to}T23:59:59.999Z`).toISOString(),
