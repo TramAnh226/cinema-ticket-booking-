@@ -15,7 +15,7 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ['packages/**/*.js', 'services/**/*.js', 'scripts/**/*.mjs'],
+    files: ['packages/**/*.js', 'services/**/*.js', 'scripts/**/*.mjs', 'e2e/**/*.js', 'playwright.config.mjs'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',
