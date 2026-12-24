@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
-import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { env } from './config/env.js';
 import { createPaymentApiController } from './controllers/api/payment.controller.js';
@@ -11,7 +10,8 @@ import { createV1Router } from './routes/api/v1.routes.js';
 import { createPayRouter } from './routes/pay.routes.js';
 import { createPaymentService } from './services/payment.service.js';
 
-export const logger = pino({ level: env.NODE_ENV === 'test' ? 'silent' : 'info' });
+import { logger } from './config/logger.js';
+export { logger };
 
 export function createPaymentApp({ paymentModel, fetchImpl = fetch, retryDelaysMs, now } = {}) {
   const app = express();
