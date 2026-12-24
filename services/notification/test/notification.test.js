@@ -174,6 +174,30 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
     expect(sentMails).toHaveLength(1);
   });
 
+  it('retries a failed email with the same idempotency key without creating a second log', async () => {
+    const token = await signToken();
+    const key = 'b1a7fb14-929e-5fa4-9df6-b9d4c997b726';
+    const send = () => request(app)
+      .post('/api/v1/notifications/send')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send({ template: 'verify-email', to: 'retry@example.com', data: { verifyUrl: 'https://cinevn.local/verify' } });
+
+    shouldFailMailer = true;
+    const failed = await send();
+    expect(failed.status).toBe(502);
+    expect(emailLogModel.logs).toHaveLength(1);
+    expect(emailLogModel.logs[0].status).toBe('failed');
+
+    shouldFailMailer = false;
+    const retried = await send();
+    expect(retried.status).toBe(202);
+    expect(retried.body.emailLogId).toBe(emailLogModel.logs[0].id);
+    expect(emailLogModel.logs).toHaveLength(1);
+    expect(emailLogModel.logs[0].status).toBe('sent');
+    expect(sentMails).toHaveLength(1);
+  });
+
   it('returns 409 REQUEST_IN_PROGRESS when a matching idempotency key is pending', async () => {
     let releaseMailer;
     let markStarted;
