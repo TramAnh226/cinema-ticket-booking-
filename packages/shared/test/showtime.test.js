@@ -8,22 +8,35 @@ import {
 } from '../src/index.js';
 
 describe('Showtime list query schema', () => {
-  it('accepts a valid query with all filters', () => {
+  it('accepts a valid query with all filters including movieId and pagination', () => {
     const query = {
       cinemaId: '00000000-0000-4000-8000-000000000001',
+      movieId: '00000000-0000-4000-8000-000000000002',
       date: '2026-12-09',
       format: '2D',
       timeSlot: 'evening',
+      page: '2',
+      pageSize: '50',
     };
 
-    expect(showtimeListQuerySchema.parse(query)).toEqual(query);
+    expect(showtimeListQuerySchema.parse(query)).toEqual({
+      cinemaId: '00000000-0000-4000-8000-000000000001',
+      movieId: '00000000-0000-4000-8000-000000000002',
+      date: '2026-12-09',
+      format: '2D',
+      timeSlot: 'evening',
+      page: 2,
+      pageSize: 50,
+    });
   });
 
-  it('accepts a query with only the required date', () => {
+  it('accepts a query with only the required date and applies pagination defaults', () => {
     expect(showtimeListQuerySchema.parse({
       date: '2026-12-09',
     })).toEqual({
       date: '2026-12-09',
+      page: 1,
+      pageSize: 20,
     });
   });
 
@@ -32,8 +45,11 @@ describe('Showtime list query schema', () => {
     { date: '09-12-2026' },
     { date: '2026-02-30' },
     { date: '2026-12-09', cinemaId: 'invalid-uuid' },
+    { date: '2026-12-09', movieId: 'invalid-uuid' },
     { date: '2026-12-09', format: '4DX' },
     { date: '2026-12-09', timeSlot: 'midnight' },
+    { date: '2026-12-09', page: '0' },
+    { date: '2026-12-09', pageSize: '101' },
     { date: '2026-12-09', unknown: 'value' },
   ])('rejects invalid query %j', (query) => {
     expect(showtimeListQuerySchema.safeParse(query).success).toBe(false);

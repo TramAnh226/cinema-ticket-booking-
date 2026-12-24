@@ -36,6 +36,9 @@ function createBookingTestApp({
   paymentClientOverrides = {},
   notificationClientOverrides = {},
   lookupRateLimitMax,
+  bookingCreateRateLimitMax,
+  bookingPaymentSessionRateLimitMax,
+  bookingCancelRateLimitMax,
 } = {}) {
   const bookingModel = {
     createBookingFromHold: vi.fn().mockResolvedValue({
@@ -246,6 +249,9 @@ function createBookingTestApp({
     optionalCustomerActor,
     idempotencyModel,
     lookupRateLimitMax,
+    bookingCreateRateLimitMax,
+    bookingPaymentSessionRateLimitMax,
+    bookingCancelRateLimitMax,
   });
 
   return { app, bookingModel, paymentClient, notificationClient };
@@ -1171,5 +1177,279 @@ describe('cancelBooking decouples HTTP response from slow or failing notificatio
     await new Promise((resolve) => setImmediate(resolve));
     await new Promise((resolve) => setImmediate(resolve));
     expect(asyncRejectClient.sendBookingCancelled).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Booking endpoint dedicated rate limits and payment session guards', () => {
+  it('enforces dedicated rate limit on POST /api/v1/bookings with 429 RATE_LIMITED and Retry-After', async () => {
+    const { app } = createBookingTestApp({ bookingCreateRateLimitMax: 2 });
+    const customerToken = await makeCustomerToken();
+
+    for (let i = 0; i < 2; i += 1) {
+      const res = await request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .set('Idempotency-Key', randomUUID())
+        .send({ holdId: HOLD_ID, combos: [], expectedTotalAmount: 150000 });
+      expect(res.status).toBe(201);
+    }
+
+    const blocked = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ holdId: HOLD_ID, combos: [], expectedTotalAmount: 150000 });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
+    expect(blocked.headers['retry-after']).toBeTruthy();
+  });
+
+  it('enforces dedicated rate limits on POST /bookings/:id/payment-sessions and POST /bookings/:id/cancel', async () => {
+    const { app } = createBookingTestApp({
+      bookingPaymentSessionRateLimitMax: 2,
+      bookingCancelRateLimitMax: 2,
+    });
+
+    for (let i = 0; i < 2; i += 1) {
+      const payOk = await request(app)
+        .post(`/api/v1/bookings/${BOOKING_ID}/payment-sessions`)
+        .send({ contact: 'guest@example.com' });
+      expect(payOk.status).toBe(200);
+
+      const cancelOk = await request(app)
+        .post(`/api/v1/bookings/${BOOKING_ID}/cancel`)
+        .send({ contact: 'guest@example.com' });
+      expect(cancelOk.status).toBe(200);
+    }
+
+    const payBlocked = await request(app)
+      .post(`/api/v1/bookings/${BOOKING_ID}/payment-sessions`)
+      .send({ contact: 'guest@example.com' });
+    expect(payBlocked.status).toBe(429);
+    expect(payBlocked.body.error.code).toBe('RATE_LIMITED');
+    expect(payBlocked.headers['retry-after']).toBeTruthy();
+
+    const cancelBlocked = await request(app)
+      .post(`/api/v1/bookings/${BOOKING_ID}/cancel`)
+      .send({ contact: 'guest@example.com' });
+    expect(cancelBlocked.status).toBe(429);
+    expect(cancelBlocked.body.error.code).toBe('RATE_LIMITED');
+    expect(cancelBlocked.headers['retry-after']).toBeTruthy();
+  });
+
+  it('hides paymentUrl/paymentExpiresAt in getCustomerBookingById when session is expired or past paymentExpiresAt', async () => {
+    const showtimeStartsAt = new Date(Date.now() + 5 * 60 * 60 * 1000);
+    let sessionStatus = 'expired';
+    let paymentExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({ id: BOOKING_ID, user_id: CUSTOMER_ID }),
+        };
+      }
+      if (table === 'bookings as b') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          leftJoin: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({
+            bookingId: BOOKING_ID,
+            bookingCode: 'K7M4Q9XT2P',
+            userId: CUSTOMER_ID,
+            status: 'pending_payment',
+            seatSubtotal: 80000,
+            comboSubtotal: 0,
+            totalAmount: 80000,
+            paymentSessionStatus: sessionStatus,
+            paymentUrl: 'https://payment.example.com/pay/stale',
+            paymentExpiresAt,
+            expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+            cancelledAt: null,
+            checkedInAt: null,
+            createdAt: new Date(),
+            guestName: null,
+            guestEmail: null,
+            guestPhone: null,
+            userFullName: 'Nguyễn Văn A',
+            userEmail: 'customer@example.com',
+            userPhone: '0901234567',
+            showtimeId: '55555555-5555-4555-8555-555555555555',
+            startsAt: showtimeStartsAt,
+            endsAt: new Date(showtimeStartsAt.getTime() + 2 * 60 * 60 * 1000),
+            format: '2D',
+            movieId: '66666666-6666-4666-8666-666666666666',
+            movieTitle: 'Phim Test',
+            posterUrl: null,
+            cinemaId: '77777777-7777-4777-8777-777777777777',
+            cinemaName: 'CineVN Q1',
+            cinemaAddress: '123 Lê Lợi',
+            screenId: '88888888-8888-4888-8888-888888888888',
+            screenName: 'Screen 1',
+          })),
+        };
+      }
+      if (table === 'booking_seats as bs') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockReturnThis(),
+          then: (resolve) => resolve([]),
+        };
+      }
+      if (table === 'booking_combos as bc') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockResolvedValue([]),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const bookingModel = createBookingModel(conn);
+
+    // Case 1: paymentSessionStatus = 'expired' -> ẩn paymentUrl
+    const expiredStatusDetail = await bookingModel.getCustomerBookingById({
+      bookingId: BOOKING_ID,
+      userId: CUSTOMER_ID,
+    });
+    expect(expiredStatusDetail.paymentUrl).toBeNull();
+    expect(expiredStatusDetail.paymentExpiresAt).toBeNull();
+
+    // Case 2: paymentSessionStatus = 'pending' nhưng paymentExpiresAt <= now -> ẩn paymentUrl
+    sessionStatus = 'pending';
+    paymentExpiresAt = new Date(Date.now() - 60 * 1000);
+    const pastExpiryDetail = await bookingModel.getCustomerBookingById({
+      bookingId: BOOKING_ID,
+      userId: CUSTOMER_ID,
+    });
+    expect(pastExpiryDetail.paymentUrl).toBeNull();
+    expect(pastExpiryDetail.paymentExpiresAt).toBeNull();
+
+    // Case 3: paymentSessionStatus = 'pending' và paymentExpiresAt > now -> trả paymentUrl
+    paymentExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
+    const activeDetail = await bookingModel.getCustomerBookingById({
+      bookingId: BOOKING_ID,
+      userId: CUSTOMER_ID,
+    });
+    expect(activeDetail.paymentUrl).toBe('https://payment.example.com/pay/stale');
+    expect(activeDetail.paymentExpiresAt).toBe(paymentExpiresAt.toISOString());
+  });
+
+  it('prevents a stale createOrReusePaymentSession attempt from overwriting a newer attempt paymentUrl', async () => {
+    const showtimeId = '55555555-5555-4555-8555-555555555555';
+    const bookingRow = {
+      id: BOOKING_ID,
+      booking_code: 'K7M4Q9XT2P',
+      showtime_id: showtimeId,
+      user_id: CUSTOMER_ID,
+      guest_email: null,
+      guest_phone: null,
+      status: 'pending_payment',
+      total_amount: 150000,
+      payment_attempt_count: 1,
+      payment_session_id: '11111111-1111-4111-8111-111111111110',
+      payment_session_status: 'failed',
+      payment_url: null,
+      payment_expires_at: null,
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    };
+    const showtimeRow = {
+      id: showtimeId,
+      status: 'on_sale',
+      starts_at: new Date(Date.now() + 3 * 60 * 60 * 1000),
+    };
+
+    const makeBookingsQuery = () => {
+      let whereFilter = {};
+      let requireNullSession = false;
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        where: vi.fn((filter) => {
+          if (filter && typeof filter === 'object') {
+            whereFilter = { ...whereFilter, ...filter };
+          }
+          return query;
+        }),
+        whereNull: vi.fn((col) => {
+          if (col === 'payment_session_id') requireNullSession = true;
+          return query;
+        }),
+        forUpdate: vi.fn().mockReturnThis(),
+        first: vi.fn(async () => ({ ...bookingRow })),
+        update: vi.fn((patch) => {
+          const matchesWhere = Object.entries(whereFilter).every(
+            ([key, val]) => bookingRow[key] === val,
+          );
+          const canApply =
+            matchesWhere && (!requireNullSession || bookingRow.payment_session_id === null);
+          if (canApply) {
+            Object.assign(bookingRow, patch);
+          }
+          const resultRows = canApply ? [{ ...bookingRow }] : [];
+          return {
+            returning: vi.fn().mockResolvedValue(resultRows),
+            then: (resolve) => resolve(resultRows.length),
+          };
+        }),
+      };
+      return query;
+    };
+
+    const trx = vi.fn((table) => {
+      if (table === 'showtimes') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({ ...showtimeRow })),
+        };
+      }
+      if (table === 'bookings') return makeBookingsQuery();
+      throw new Error(`Unexpected trx table: ${table}`);
+    });
+    trx.raw = vi.fn().mockResolvedValue({ rows: [{ now: new Date() }] });
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') return makeBookingsQuery();
+      throw new Error(`Unexpected conn table: ${table}`);
+    });
+    conn.transaction = vi.fn(async (cb) => cb(trx));
+
+    const newerExpiresAt = new Date(Date.now() + 9 * 60 * 1000);
+    const paymentClient = {
+      createSession: vi.fn(async () => {
+        // Giả lập attempt #3 đã chạy nhanh hơn và ghi payment_url mới trước khi attempt #2 trả về.
+        bookingRow.payment_attempt_count = 3;
+        bookingRow.payment_session_id = '33333333-3333-4333-8333-333333333333';
+        bookingRow.payment_session_status = 'pending';
+        bookingRow.payment_url = 'https://payment.example.com/pay/attempt-3';
+        bookingRow.payment_expires_at = newerExpiresAt;
+
+        return {
+          sessionId: '22222222-2222-4222-8222-222222222220',
+          paymentUrl: 'https://payment.example.com/pay/stale-attempt-2',
+          expiresAt: new Date(Date.now() + 8 * 60 * 1000).toISOString(),
+        };
+      }),
+    };
+
+    const bookingModel = createBookingModel(conn);
+    const res = await bookingModel.createOrReusePaymentSession({
+      bookingId: BOOKING_ID,
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      paymentClient,
+      requestId: 'req-stale-attempt',
+    });
+
+    // Không bị ghi đè bởi attempt #2 chậm; tái sử dụng link mới nhất của attempt #3.
+    expect(bookingRow.payment_url).toBe('https://payment.example.com/pay/attempt-3');
+    expect(res.created).toBe(false);
+    expect(res.data.paymentUrl).toBe('https://payment.example.com/pay/attempt-3');
   });
 });

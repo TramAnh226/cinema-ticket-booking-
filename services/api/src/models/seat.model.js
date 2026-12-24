@@ -15,6 +15,7 @@ export function createSeatModel(connection = db) {
               ON c.id = sc.cinema_id
               AND c.is_active = true
             WHERE st.id = ?
+              AND st.status <> 'scheduled'
           )
           SELECT
             s.id AS id,

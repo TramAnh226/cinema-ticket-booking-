@@ -53,6 +53,9 @@ export function createV1Router(options = {}) {
       optionalCustomerActor,
       idempotencyModel: options.idempotencyModel,
       lookupRateLimitMax: options.lookupRateLimitMax,
+      bookingCreateRateLimitMax: options.bookingCreateRateLimitMax,
+      bookingPaymentSessionRateLimitMax: options.bookingPaymentSessionRateLimitMax,
+      bookingCancelRateLimitMax: options.bookingCancelRateLimitMax,
     }),
   );
   router.use(

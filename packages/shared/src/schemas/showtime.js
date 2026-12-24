@@ -8,6 +8,8 @@ export const showtimeListQuerySchema = z
   .object({
     cinemaId: z.uuid('ID rạp không hợp lệ').optional(),
 
+    movieId: z.uuid('ID phim không hợp lệ').optional(),
+
     date: z.iso.date('Ngày không hợp lệ, định dạng YYYY-MM-DD'),
 
     format: formatEnum.optional(),
@@ -15,6 +17,10 @@ export const showtimeListQuerySchema = z
     timeSlot: z
       .enum(['morning', 'afternoon', 'evening', 'night'])
       .optional(),
+
+    page: z.coerce.number().int().min(1).default(1),
+
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
   })
   .strict();
 

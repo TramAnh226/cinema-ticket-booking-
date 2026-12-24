@@ -78,11 +78,21 @@ export function registerShowtimePaths(registry) {
     }),
   );
 
+  const showtimePagination = registry.register(
+    'ShowtimePagination',
+    z.object({
+      page: z.number().int().min(1),
+      pageSize: z.number().int().min(1).max(100),
+      total: z.number().int().min(0),
+      totalPages: z.number().int().min(0),
+    }),
+  );
+
   registry.registerPath({
     method: 'get',
     path: '/api/v1/showtimes',
     operationId: 'listShowtimes',
-    summary: 'Danh sách suất chiếu theo rạp, ngày, định dạng và khung giờ',
+    summary: 'Danh sách suất chiếu sắp tới theo phim, rạp, ngày, định dạng và khung giờ (có phân trang)',
     tags: ['Showtime'],
     security: [],
     request: {
@@ -95,6 +105,7 @@ export function registerShowtimePaths(registry) {
           'application/json': {
             schema: z.object({
               data: z.array(showtime),
+              pagination: showtimePagination,
             }),
           },
         },
@@ -109,7 +120,7 @@ export function registerShowtimePaths(registry) {
     method: 'get',
     path: '/api/v1/showtimes/{id}',
     operationId: 'getShowtimeById',
-    summary: 'Chi tiết suất chiếu và bảng giá',
+    summary: 'Chi tiết suất chiếu công khai (ẩn suất scheduled) và bảng giá',
     tags: ['Showtime'],
     security: [],
     request: {
