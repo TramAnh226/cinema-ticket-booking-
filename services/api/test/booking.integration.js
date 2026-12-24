@@ -213,14 +213,21 @@ beforeEach(async () => {
     })
     .returning('*');
 
-  // 2026-12-24 19:00+07:00 (Thursday = weekday)
+  // Next Thursday at 19:00 in Vietnam keeps the weekday price and cancellation window valid.
+  const { rows } = await db.raw(`
+    SELECT (
+      date_trunc('week', statement_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')
+      + interval '10 days 19 hours'
+    ) AT TIME ZONE 'Asia/Ho_Chi_Minh' AS starts_at
+  `);
+  const startsAt = rows[0].starts_at;
   [showtime] = await db('showtimes')
     .insert({
       movie_id: movie.id,
       screen_id: screen.id,
       format: '2D',
-      starts_at: '2026-12-24T12:00:00.000Z',
-      ends_at: '2026-12-24T14:00:00.000Z',
+      starts_at: startsAt,
+      ends_at: new Date(startsAt.getTime() + movie.duration_minutes * 60_000),
       status: 'on_sale',
     })
     .returning('*');
