@@ -11,9 +11,10 @@ import {
   AdminCinemasRoute,
   AdminDashboardRoute,
   AdminGenresRoute,
-  AdminMoviesRoute,
   AdminMovieFormRoute,
+  AdminMoviesRoute,
   AdminScreensRoute,
+  AdminShowtimesRoute,
   AdminUsersRoute,
   BookingDetailRoute,
   CheckoutRoute,
@@ -96,6 +97,14 @@ export const router = createBrowserRouter([
             element: (
               <RequireAdmin>
                 <AdminSeatsPage />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'showtimes',
+            element: (
+              <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER]}>
+                <AdminShowtimesRoute />
               </RequireAdmin>
             ),
           },
