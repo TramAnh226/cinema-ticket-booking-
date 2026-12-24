@@ -25,6 +25,27 @@ const slugField = (max) =>
     .max(max)
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug không hợp lệ');
 const nullableText = (max) => z.string().trim().max(max).nullable().optional();
+
+export function isLocalPosterUrl(value) {
+  return typeof value === 'string' && localPoster.test(value);
+}
+
+export function isSupportedPosterUrl(value) {
+  if (typeof value !== 'string') return false;
+  if (isLocalPosterUrl(value)) return true;
+  try {
+    const parsed = new URL(value);
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    return parsed.protocol === 'https:' &&
+      parsed.hostname === 'res.cloudinary.com' &&
+      !parsed.username && !parsed.password &&
+      /^[a-z0-9_-]+$/i.test(parts[0] ?? '') &&
+      parts[1] === 'image' && parts[2] === 'upload' &&
+      Boolean(parts[3]);
+  } catch {
+    return false;
+  }
+}
 const genreFields = {
   name: z.string().trim().min(1, 'Tên thể loại không được rỗng').max(100),
   slug: slugField(100),

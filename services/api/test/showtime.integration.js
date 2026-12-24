@@ -498,7 +498,7 @@ test('POST /showtimes enforces movie duration', async () => {
   assert.equal(exactDuration.status, 201);
 });
 
-test('PATCH /showtimes/:id enforces ended movie only when movieId changes', async () => {
+test('PATCH /showtimes/:id rejects edits and opening sales for ended movies', async () => {
   const adminToken = await signAccessToken({ userId: randomUUID(), role: 'admin', cinemaIds: [] });
 
   const created = await request(app)
@@ -530,15 +530,98 @@ test('PATCH /showtimes/:id enforces ended movie only when movieId changes', asyn
   assert.equal(switchToEnded.status, 409);
   assert.equal(switchToEnded.body.error.code, 'MOVIE_ENDED');
 
-  // Chuyển trực tiếp phim gốc sang ended để mô phỏng phim ngừng chiếu sau khi đã lên lịch suất.
+  // Simulate a legacy inconsistent row: the catalog API now prevents this transition.
   await db('movies').where({ id: movieId }).update({ status: 'ended' });
 
   const editFormatOnly = await request(app)
     .patch(`/api/v1/showtimes/${created.body.data.id}`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ format: '3D' });
-  assert.equal(editFormatOnly.status, 200);
-  assert.equal(editFormatOnly.body.data.format, '3D');
+  assert.equal(editFormatOnly.status, 409);
+  assert.equal(editFormatOnly.body.error.code, 'MOVIE_ENDED');
+
+  const openSale = await request(app)
+    .patch(`/api/v1/showtimes/${created.body.data.id}/status`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ status: 'on_sale' });
+  assert.equal(openSale.status, 409);
+  assert.equal(openSale.body.error.code, 'MOVIE_ENDED');
+});
+
+test('PATCH /movies/:id rejects ending a movie with unfinished scheduled/on-sale or started showtimes', async () => {
+  const adminToken = await signAccessToken({ userId: randomUUID(), role: 'admin', cinemaIds: [] });
+  await db('showtimes').where({ movie_id: movieId }).delete();
+
+  for (const status of ['scheduled', 'on_sale', 'started']) {
+    const now = Date.now();
+    const startsAt = new Date(now - 30 * 60 * 1000);
+    const endsAt = new Date(now + 90 * 60 * 1000);
+    await db('showtimes').insert({
+      movie_id: movieId,
+      screen_id: screenId,
+      format: '2D',
+      starts_at: startsAt,
+      ends_at: endsAt,
+      status,
+    });
+
+    const response = await request(app)
+      .patch(`/api/v1/movies/${movieId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'ended' });
+    assert.equal(response.status, 409);
+    assert.equal(response.body.error.code, 'MOVIE_HAS_ACTIVE_SHOWTIMES');
+    assert.equal((await db('movies').where({ id: movieId }).first()).status, 'now_showing');
+    await db('showtimes').where({ movie_id: movieId }).delete();
+  }
+});
+
+test('PATCH /movies/:id allows ending a movie after its showtimes have completed', async () => {
+  const adminToken = await signAccessToken({ userId: randomUUID(), role: 'admin', cinemaIds: [] });
+  await db('showtimes').where({ movie_id: movieId }).update({ status: 'completed' });
+
+  const response = await request(app)
+    .patch(`/api/v1/movies/${movieId}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ status: 'ended' });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.status, 'ended');
+});
+
+test('concurrent movie ending and showtime creation cannot leave an ended movie with a new showtime', async () => {
+  const adminToken = await signAccessToken({ userId: randomUUID(), role: 'admin', cinemaIds: [] });
+  await db('showtimes').where({ movie_id: movieId }).delete();
+  const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const endsAt = new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);
+  const headers = { Authorization: `Bearer ${adminToken}` };
+
+  const [createResponse, endResponse] = await Promise.all([
+    request(app).post('/api/v1/showtimes').set(headers).send({
+      movieId,
+      screenId,
+      format: '2D',
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+    }),
+    request(app).patch(`/api/v1/movies/${movieId}`).set(headers).send({ status: 'ended' }),
+  ]);
+  const movie = await db('movies').where({ id: movieId }).first();
+  const createdShowtimes = await db('showtimes')
+    .where({ movie_id: movieId })
+    .whereIn('status', ['scheduled', 'on_sale', 'started']);
+
+  if (movie.status === 'ended') {
+    assert.equal(endResponse.status, 200);
+    assert.equal(createResponse.status, 409);
+    assert.equal(createResponse.body.error.code, 'MOVIE_ENDED');
+    assert.equal(createdShowtimes.length, 0);
+  } else {
+    assert.equal(movie.status, 'now_showing');
+    assert.equal(createResponse.status, 201);
+    assert.equal(endResponse.status, 409);
+    assert.equal(endResponse.body.error.code, 'MOVIE_HAS_ACTIVE_SHOWTIMES');
+    assert.ok(createdShowtimes.some((showtime) => showtime.id === createResponse.body.data.id));
+  }
 });
 
 test('PATCH /showtimes/:id enforces duration when only one end changes', async () => {

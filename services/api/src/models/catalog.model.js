@@ -1,5 +1,6 @@
 import { db } from '../db/knex.js';
 import { escapeMovieSearch, movieSearchExpression } from '../db/movie-search.js';
+import { isLocalPosterUrl } from '@cinema/shared';
 
 const movieColumns = {
   title: 'title',
@@ -23,6 +24,18 @@ function movieWriteRow(input) {
       .filter(([field]) => Object.hasOwn(input, field))
       .map(([field, column]) => [column, input[field]]),
   );
+}
+
+function validatePosterUrl(input) {
+  if (
+    Object.hasOwn(input, 'posterUrl') &&
+    input.posterUrl !== null &&
+    !isLocalPosterUrl(input.posterUrl)
+  ) {
+    throw Object.assign(new Error('Đường dẫn poster không thuộc allowlist'), {
+      code: 'INVALID_POSTER_URL',
+    });
+  }
 }
 
 async function requireGenres(trx, ids) {
@@ -134,6 +147,7 @@ export function createCatalogModel(connection = db) {
       return connection('genres').where({ id }).delete();
     },
     async createMovie(input) {
+      validatePosterUrl(input);
       return connection.transaction(async (trx) => {
         await requireGenres(trx, input.genreIds);
         const [movie] = await trx('movies').insert(movieWriteRow(input)).returning('id');
@@ -144,6 +158,7 @@ export function createCatalogModel(connection = db) {
       });
     },
     async updateMovie(id, input) {
+      validatePosterUrl(input);
       return connection.transaction(async (trx) => {
         const existing = await trx('movies').where({ id }).forUpdate().first();
         if (!existing) return undefined;
@@ -156,6 +171,29 @@ export function createCatalogModel(connection = db) {
           throw Object.assign(new Error('Phim đang chiếu cần phân loại tuổi'), {
             code: 'INVALID_MOVIE_STATE',
           });
+        }
+        if (existing.status !== 'ended' && merged.status === 'ended') {
+          const activeShowtime = await trx('showtimes')
+            .select('id')
+            .where({ movie_id: id })
+            .andWhere((query) =>
+              query
+                .where((scheduled) =>
+                  scheduled
+                    .whereIn('status', ['scheduled', 'on_sale'])
+                    .where('ends_at', '>', trx.fn.now()),
+                )
+                .orWhere((started) =>
+                  started.where('status', 'started'),
+                ),
+            )
+            .first();
+          if (activeShowtime) {
+            throw Object.assign(
+              new Error('Không thể kết thúc phim khi còn suất chiếu đang hoạt động'),
+              { code: 'MOVIE_HAS_ACTIVE_SHOWTIMES' },
+            );
+          }
         }
         if (input.genreIds) await requireGenres(trx, input.genreIds);
         await trx('movies')

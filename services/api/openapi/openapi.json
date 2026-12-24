@@ -2934,7 +2934,7 @@
             "description": "Không tìm thấy tài nguyên"
           },
           "409": {
-            "description": "Slug trùng hoặc cần thay ảnh Cloudinary qua API poster"
+            "description": "Slug trùng, phim còn suất chiếu hoạt động hoặc cần thay ảnh Cloudinary qua API poster"
           },
           "422": {
             "description": "Dữ liệu đầu vào sai schema hoặc vi phạm quy tắc nghiệp vụ phim/thể loại"
@@ -4156,7 +4156,7 @@
             }
           },
           "409": {
-            "description": "Suất chiếu không còn scheduled, trùng khung giờ hoặc đổi sang phim đã ngừng chiếu (MOVIE_ENDED)",
+            "description": "Suất chiếu không còn scheduled, trùng khung giờ hoặc phim đã ngừng chiếu (MOVIE_ENDED)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4818,7 +4818,7 @@
             }
           },
           "409": {
-            "description": "Chuyển trạng thái không hợp lệ",
+            "description": "Chuyển trạng thái không hợp lệ hoặc phim đã ngừng chiếu (MOVIE_ENDED)",
             "content": {
               "application/json": {
                 "schema": {
