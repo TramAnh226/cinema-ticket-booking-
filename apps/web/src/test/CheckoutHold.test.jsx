@@ -1017,6 +1017,57 @@ it('payment: a Guest 401 does not refresh JWT or retry until the Guest asks', as
   expect(api.book).toHaveBeenCalledTimes(1);
 });
 
+it.each(['immediate', 'delayed'])(
+  'payment: a Customer 401 refreshes JWT once and opens the %s retry response',
+  async (timing) => {
+    const { api, click } = await readyToBook(false);
+    api.book.mockReturnValueOnce(createdBooking());
+    const { promise, resolve } = Promise.withResolvers();
+    api.payment.mockReturnValueOnce(error(401, 'INVALID_TOKEN'));
+    if (timing === 'delayed') api.payment.mockReturnValueOnce(promise);
+    await click(/^Thanh toán/);
+    await waitFor(() => expect(api.payment).toHaveBeenCalledTimes(2));
+    if (timing === 'delayed') await act(async () => resolve(ok(session())));
+    await waitFor(() => expect(api.redirect).toHaveBeenCalledWith(paymentUrl));
+    expect(api.redirect).toHaveBeenCalledTimes(1);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(api.payment).toHaveBeenCalledTimes(2);
+    const [[url, first], [retryUrl, retry]] = api.payment.mock.calls;
+    expect(retryUrl).toBe(url);
+    expect(first.headers.get('Authorization')).toBe('Bearer jwt');
+    expect(retry.headers.get('Authorization')).toBe('Bearer renewed');
+    expect(retry.headers.has('X-Guest-Token')).toBe(false);
+    expect(retry.body).toBeUndefined();
+    expect(api.book).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('payment: shows an immediate expiry error after refreshing the Customer JWT', async () => {
+  const { api, click } = await readyToBook(false);
+  api.book.mockReturnValueOnce(createdBooking());
+  api.payment
+    .mockReturnValueOnce(error(401, 'INVALID_TOKEN'))
+    .mockReturnValueOnce(error(409, 'BOOKING_EXPIRED'));
+  await click(/^Thanh toán/);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Đơn đã hết hạn');
+  expect(api.redirect).not.toHaveBeenCalled();
+  expect(api.payment).toHaveBeenCalledTimes(2);
+});
+
+it('payment: ignores an immediate result if refresh changes the account', async () => {
+  const { api, click, auth } = await readyToBook(false);
+  api.book.mockReturnValueOnce(createdBooking());
+  api.refresh.mockReturnValueOnce(
+    Response.json({ user: { ...member, id: 'other' }, accessToken: 'other-jwt' }),
+  );
+  api.active.mockReturnValueOnce(ok(null));
+  api.payment.mockReturnValueOnce(error(401, 'INVALID_TOKEN'));
+  await click(/^Thanh toán/);
+  await waitFor(() => expect(auth().user.id).toBe('other'));
+  expect(api.redirect).not.toHaveBeenCalled();
+  expect(screen.queryByText(bookingCode)).toBeNull();
+});
+
 it('payment: replaces a booking URL from another origin before redirecting a Guest', async () => {
   const { api, click } = await readyToBook();
   api.book.mockReturnValueOnce(await withPayment({ paymentUrl: 'https://other.example/pay/1' }));
@@ -1128,7 +1179,7 @@ it('payment: retries a slow service only on demand and ignores double clicks', a
   expect(api.payment).toHaveBeenCalledTimes(2);
   expect(api.book).toHaveBeenCalledTimes(1);
 });
-it.each(['switch', 'leave'])('payment: no late navigation on %s', async (mode) => {
+it.each(['switch', 'logout', 'leave'])('payment: no late navigation on %s', async (mode) => {
   const { api, auth, click, back } = await readyToBook(false);
   const { promise, resolve } = Promise.withResolvers();
   api.book.mockReturnValueOnce(createdBooking());
@@ -1138,6 +1189,8 @@ it.each(['switch', 'leave'])('payment: no late navigation on %s', async (mode) =
   if (mode === 'switch') {
     api.active.mockReturnValueOnce(ok(null));
     act(() => auth().setSession({ ...member, id: 'other' }, 'next'));
+  } else if (mode === 'logout') {
+    act(() => auth().clearSession());
   } else await back();
   await act(async () => resolve(ok(session())));
   expect(api.redirect).not.toHaveBeenCalled();

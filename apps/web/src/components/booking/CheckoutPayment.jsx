@@ -40,13 +40,18 @@ export function CheckoutPayment({ order, view, onRedirectToPayment = redirect })
   const terminal = Object.hasOwn(messages, paymentError);
   const mutationKey = ['checkout', 'payment', owner, bookingId];
   const pending = useIsMutating({ mutationKey }) > 0;
-  const { mutateAsync } = useMutation({
+  const { mutate, data, error, isSuccess, isError, reset } = useMutation({
     mutationKey,
     retry: false,
     gcTime: 0,
     networkMode: 'always',
-    mutationFn: async () => {
+    onError: (error) => {
+      if (error.status === 429) setNow(Date.now());
+    },
+    mutationFn: async (fresh) => {
       if (ownerOf(currentAuth.current) !== owner) throw new Error('Phiên đã thay đổi.');
+      // A replay or Back may point to a failed session even before its deadline.
+      if (fresh && paymentLink(receipt, bookingId)) return receipt;
       return createBookingPaymentSession({
         bookingId,
         contact,
@@ -69,47 +74,50 @@ export function CheckoutPayment({ order, view, onRedirectToPayment = redirect })
   }, [waiting, retryAt, now]);
 
   const proceed = useCallback(
-    async (fresh = false) => {
+    (fresh = false) => {
       if (busy.current || pending || terminal || waiting || ownerOf(currentAuth.current) !== owner)
         return;
       busy.current = true;
       dispatch({ type: 'PAYMENT_STARTED', payload: { bookingId } });
-      try {
-        // Only the first visit following a new POST can trust its initial link.
-        // A replay or Back may point to a failed session, even before its deadline.
-        let url = fresh && paymentLink(receipt, bookingId);
-        if (!url) url = paymentLink(await mutateAsync(), bookingId);
-        if (ownerOf(currentAuth.current) !== owner) return;
-        if (!url) throw new Error('Chưa có phiên thanh toán hợp lệ.');
-        onRedirectToPayment(url);
-      } catch (error) {
-        if (ownerOf(currentAuth.current) !== owner) return;
-        const limited = error.status === 429;
-        dispatch({
-          type: 'PAYMENT_FAILED',
-          payload: {
-            bookingId,
-            code: limited ? 'RATE_LIMITED' : error.code || 'PAYMENT_SERVICE_UNAVAILABLE',
-            retryAt: limited ? Date.now() + (Number(error.retryAfter) || 5) * 1000 : null,
-          },
-        });
-        setNow(Date.now());
-      } finally {
-        busy.current = false;
-      }
+      mutate(fresh);
     },
-    [
-      bookingId,
-      dispatch,
-      mutateAsync,
-      onRedirectToPayment,
-      owner,
-      pending,
-      receipt,
-      terminal,
-      waiting,
-    ],
+    [bookingId, dispatch, mutate, owner, pending, terminal, waiting],
   );
+
+  // Refresh can update apiClient before React commits the new JWT. Keep the result
+  // until the current Auth context confirms the same owner, or this view unmounts.
+  useEffect(() => {
+    if ((!isSuccess && !isError) || !busy.current || ownerOf(auth) !== owner) return;
+    busy.current = false;
+    reset();
+    try {
+      if (isError) throw error;
+      const url = paymentLink(data, bookingId);
+      if (!url) throw new Error('Chưa có phiên thanh toán hợp lệ.');
+      onRedirectToPayment(url);
+    } catch (failure) {
+      const limited = failure.status === 429;
+      dispatch({
+        type: 'PAYMENT_FAILED',
+        payload: {
+          bookingId,
+          code: limited ? 'RATE_LIMITED' : failure.code || 'PAYMENT_SERVICE_UNAVAILABLE',
+          retryAt: limited ? Date.now() + (Number(failure.retryAfter) || 5) * 1000 : null,
+        },
+      });
+    }
+  }, [
+    auth,
+    bookingId,
+    data,
+    dispatch,
+    error,
+    isError,
+    isSuccess,
+    onRedirectToPayment,
+    owner,
+    reset,
+  ]);
 
   useEffect(() => {
     if (paymentView !== view) return;
