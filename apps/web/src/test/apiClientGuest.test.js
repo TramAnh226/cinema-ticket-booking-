@@ -156,4 +156,56 @@ describe('apiClient guest token & Idempotency-Key retry behavior', () => {
       requestId: 'req-429-xyz',
     });
   });
+
+  it('omits Authorization and X-Guest-Token headers when omitAuth is true', async () => {
+    setInMemoryAccessToken('staff-jwt-token');
+    setInMemoryGuestToken('guest-ram-token');
+
+    const fetchMock = vi.fn(async (url, init) => {
+      const headers = new Headers(init.headers);
+      expect(headers.get('Authorization')).toBeNull();
+      expect(headers.get('X-Guest-Token')).toBeNull();
+      return new Response(JSON.stringify({ data: { bookingCode: 'GUEST1234' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await apiFetch('/bookings/lookup', {
+      method: 'POST',
+      body: JSON.stringify({ bookingCode: 'GUEST1234', contact: 'guest@example.com' }),
+      omitAuth: true,
+    });
+    expect(res.data.bookingCode).toBe('GUEST1234');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not attempt /auth/refresh when /auth/change-password returns 401 INVALID_CREDENTIALS', async () => {
+    setInMemoryAccessToken('valid-jwt');
+    const fetchMock = vi.fn(async (url) => {
+      expect(url).toMatch(/\/auth\/change-password$/);
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'INVALID_CREDENTIALS',
+            message: 'Mật khẩu hiện tại không đúng',
+          },
+        }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      apiFetch('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: 'Wrong', newPassword: 'NewPassword1' }),
+      }),
+    ).rejects.toMatchObject({
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

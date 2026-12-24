@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { POSTER_CLOUD_NAME } from '@cinema/shared/constants';
 import { z } from 'zod';
 import { createEnvLoader } from '@cinema/shared/env';
 
@@ -45,6 +46,15 @@ function isValidTrustProxyString(value) {
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  CLOUDINARY_URL: z
+    .string()
+    .default('')
+    .refine(
+      (value) =>
+        !value ||
+        new RegExp('^cloudinary://[0-9]+:[a-zA-Z0-9_-]+@' + POSTER_CLOUD_NAME + '$').test(value),
+      'Cấu hình Cloudinary không hợp lệ',
+    ),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
   GLOBAL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
@@ -74,9 +84,7 @@ const envSchema = z.object({
   CORE_DATABASE_URL: z.string().min(1),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   PUBLIC_API_URL: z.string().default('http://localhost:4000'),
-  JWT_ACCESS_SECRET: z
-    .string()
-    .min(32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 ký tự'),
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 ký tự'),
   JWT_ISSUER: z.string().default('cinema-core-api'),
   JWT_AUDIENCE: z.string().default('cinema-web-client'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
@@ -89,6 +97,7 @@ const envSchema = z.object({
   IDEMPOTENCY_LOCK_TTL_SECONDS: z.coerce.number().int().min(5).max(300).default(60),
   SEAT_HOLD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   SEAT_HOLD_RELEASE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   SEAT_POLLING_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(240),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   COOKIE_SECURE: z
@@ -100,6 +109,10 @@ const envSchema = z.object({
   PAYMENT_WEBHOOK_SECRET: z.string().min(16),
   NOTIFICATION_SERVICE_URL: z.string().default('http://localhost:4002'),
   SERVICE_TOKEN_PRIVATE_KEY_PEM: z.string().optional().default(''),
+  BOOKING_PAYMENT_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+  BOOKING_EXPIRY_BUFFER_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
+  BOOKING_EXPIRY_JOB_INTERVAL_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
+  BOOKING_CANCEL_MIN_MINUTES: z.coerce.number().int().min(0).max(1440).default(120),
 });
 
 const parseEnv = createEnvLoader({

@@ -214,4 +214,125 @@ describe('DataTable', () => {
     expect(screen.getByText('R2')).toBeInTheDocument();
     expect(screen.getByText('Phòng 2')).toBeInTheDocument();
   });
+
+  it('uses default error fallback, hides emptyMessage on error, and omits retry button without onRetry', () => {
+    render(
+      <DataTable
+        columns={BASE_COLUMNS}
+        data={[]}
+        error={{}}
+        emptyMessage="Không có bản ghi nào"
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Đã xảy ra lỗi.');
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Không có bản ghi nào')).not.toBeInTheDocument();
+  });
+
+  it('supports string accessor, passes rowIndex to cell renderer, and keeps numeric 0 instead of dash', () => {
+    const columns = [
+      { key: 'displayName', header: 'Tên rạp', accessor: 'name' },
+      { key: 'count', header: 'Số phòng' },
+      { key: 'index', header: 'STT', align: 'right', cell: (_row, rowIndex) => rowIndex + 1 },
+    ];
+    const rows = [
+      { id: '1', name: 'CineVN A', count: 0 },
+      { id: '2', name: 'CineVN B', count: undefined },
+    ];
+
+    render(<DataTable columns={columns} data={rows} />);
+
+    expect(screen.getByText('CineVN A')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+    const indexHeader = screen.getByRole('columnheader', { name: 'STT' });
+    expect(indexHeader).toHaveAttribute('scope', 'col');
+    expect(indexHeader).toHaveClass('text-right');
+    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it('uses default search placeholder and aria-label and handles null searchValue safely', async () => {
+    const user = userEvent.setup();
+    const onSearchChange = vi.fn();
+
+    render(
+      <DataTable
+        columns={BASE_COLUMNS}
+        data={SAMPLE_ROWS}
+        searchValue={null}
+        onSearchChange={onSearchChange}
+      />,
+    );
+
+    const searchbox = screen.getByRole('searchbox', { name: 'Tìm kiếm...' });
+    expect(searchbox).toHaveValue('');
+    await user.type(searchbox, 'A');
+    expect(onSearchChange).toHaveBeenCalledWith('A');
+  });
+
+  it('toggles desc back to asc and omits sort controls when onSortChange is not provided', async () => {
+    const user = userEvent.setup();
+    const onSortChange = vi.fn();
+    const sortableColumns = [{ key: 'name', header: 'Tên', sortable: true }];
+
+    const { rerender } = render(
+      <DataTable
+        columns={sortableColumns}
+        data={SAMPLE_ROWS}
+        sortBy="name"
+        sortOrder="desc"
+        onSortChange={onSortChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Tên' }));
+    expect(onSortChange).toHaveBeenLastCalledWith('name', 'asc');
+
+    rerender(<DataTable columns={sortableColumns} data={SAMPLE_ROWS} />);
+    const header = screen.getByRole('columnheader', { name: 'Tên' });
+    expect(header).not.toHaveAttribute('aria-sort');
+    expect(within(header).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('disables both pagination buttons on a single/empty page and hides pagination without onPageChange', () => {
+    const { rerender } = render(
+      <DataTable
+        columns={BASE_COLUMNS}
+        data={SAMPLE_ROWS}
+        pagination={{ page: 1, pageSize: 2, total: 2, totalPages: 1 }}
+        onPageChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
+
+    rerender(
+      <DataTable
+        columns={BASE_COLUMNS}
+        data={[]}
+        pagination={{ page: 1, pageSize: 2, total: 0, totalPages: 0 }}
+        onPageChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
+
+    rerender(
+      <DataTable
+        columns={BASE_COLUMNS}
+        data={SAMPLE_ROWS}
+        pagination={{ page: 1, pageSize: 2, total: 6, totalPages: 3 }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Trang trước' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Trang sau' })).not.toBeInTheDocument();
+  });
+
+  it('renders empty state with colSpan=1 when columns is empty', () => {
+    render(<DataTable columns={[]} data={[]} />);
+    expect(screen.getByText('Không có dữ liệu.')).toHaveAttribute('colSpan', '1');
+  });
 });

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  posterUploadSchema,
   catalogIdParamsSchema,
   catalogSlugParamsSchema,
   genreListQuerySchema,
@@ -13,11 +14,32 @@ import {
 import { createCatalogController } from '../../controllers/api/catalog.controller.js';
 import { createCatalogModel } from '../../models/catalog.model.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js';
-import { authenticate, authorize } from '../../middlewares/auth.js';
+import { authenticate as defaultAuthenticate, authorize } from '../../middlewares/auth.js';
+import { jsonBody } from '../../middlewares/jsonBody.js';
+import { createRateLimiter } from '../../middlewares/security.js';
+import { createPosterStorage } from '../../services/poster.service.js';
 
-export function createCatalogRouter(model = createCatalogModel()) {
+export function createCatalogRouter(
+  model = createCatalogModel(),
+  { authenticate = defaultAuthenticate, posterStorage = createPosterStorage() } = {},
+) {
   const router = Router();
-  const controller = createCatalogController(model);
+  const controller = createCatalogController(model, posterStorage);
+  const posterLimiter = createRateLimiter({ max: 20, keyGenerator: (req) => req.user.id });
+  const posterGuards = [
+    authenticate,
+    authorize('admin'),
+    posterLimiter,
+    validateParams(catalogIdParamsSchema),
+  ];
+  router.put(
+    '/movies/:id/poster',
+    ...posterGuards,
+    jsonBody('512kb'),
+    validateBody(posterUploadSchema),
+    controller.putPoster,
+  );
+  router.delete('/movies/:id/poster', ...posterGuards, controller.deletePoster);
   router.get('/genres', validateQuery(genreListQuerySchema), controller.listGenres);
   router.get('/genres/:id', validateParams(catalogIdParamsSchema), controller.getGenre);
   router.get('/movies', validateQuery(movieListQuerySchema), controller.listMovies);

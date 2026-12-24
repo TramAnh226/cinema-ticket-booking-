@@ -6,8 +6,9 @@ const seatIds = Array.from({ length: 9 }, (_, i) => `e085c962-424a-41a8-8ee8-3d9
 const validHold = { showtimeId, seatIds: [seatIds[0]] };
 
 describe('createSeatHoldSchema', () => {
-  it('accepts a single seat', () => {
-    expect(createSeatHoldSchema.parse(validHold)).toEqual(validHold);
+  it('normalizes showtime and seat UUIDs for a single seat', () => {
+    const input = { showtimeId: showtimeId.toUpperCase(), seatIds: [seatIds[0].toUpperCase()] };
+    expect(createSeatHoldSchema.parse(input)).toEqual(validHold);
   });
 
   it('accepts eight distinct seats', () => {
@@ -31,9 +32,9 @@ describe('createSeatHoldSchema', () => {
 });
 
 describe('seatHoldIdParamsSchema', () => {
-  it('requires a UUID for the hold route parameter', () => {
+  it('validates and normalizes the hold UUID', () => {
     const params = { id: '40d623da-a9bc-4780-ac52-292a1e76c003' };
-    expect(seatHoldIdParamsSchema.parse(params)).toEqual(params);
+    expect(seatHoldIdParamsSchema.parse({ id: params.id.toUpperCase() })).toEqual(params);
     expect(seatHoldIdParamsSchema.safeParse({ id: 'invalid' }).success).toBe(false);
   });
 });

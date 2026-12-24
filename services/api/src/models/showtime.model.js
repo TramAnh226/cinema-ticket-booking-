@@ -1,3 +1,4 @@
+import { getVietnamDayType } from '@cinema/shared';
 import { db } from '../db/knex.js';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
@@ -38,6 +39,26 @@ function toShowtimeOpsDto(row) {
 
 export function createShowtimeModel(connection = db) {
   return {
+    async listShareShowtimes(movieId) {
+      return connection('showtimes as st')
+        .join('screens as sc', 'sc.id', 'st.screen_id')
+        .join('cinemas as c', 'c.id', 'sc.cinema_id')
+        .select(
+          'st.id',
+          'st.starts_at as startsAt',
+          'st.format',
+          'c.name as cinemaName',
+          'sc.name as screenName',
+        )
+        .where('st.movie_id', movieId)
+        .where('st.status', 'on_sale')
+        .where('st.starts_at', '>', connection.fn.now())
+        .where('c.is_active', true)
+        .where('sc.is_active', true)
+        .orderBy('st.starts_at', 'asc')
+        .limit(30);
+    },
+
     async listShowtimes({ cinemaId, date, format, timeSlot }) {
       const [startTime, endTime] = timeSlot
         ? TIME_SLOT_RANGES[timeSlot]
@@ -122,14 +143,7 @@ export function createShowtimeModel(connection = db) {
         return null;
       }
 
-      const weekday = new Intl.DateTimeFormat('en-US', {
-        timeZone: TIME_ZONE,
-        weekday: 'short',
-      }).format(new Date(showtime.startsAt));
-
-      const dayType = ['Sat', 'Sun'].includes(weekday)
-        ? 'weekend'
-        : 'weekday';
+      const dayType = getVietnamDayType(showtime.startsAt);
 
       const pricingRule = await connection('pricing_rules')
         .select(
@@ -232,6 +246,7 @@ export function createShowtimeModel(connection = db) {
         const movie = await trx('movies')
           .select('id', 'title', 'status', 'duration_minutes')
           .where({ id: movieId })
+          .forUpdate()
           .first();
         if (!movie) {
           throw makeDomainError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
@@ -331,16 +346,13 @@ export function createShowtimeModel(connection = db) {
         const movie = await trx('movies')
           .select('id', 'title', 'status', 'duration_minutes')
           .where({ id: nextMovieId })
+          .forUpdate()
           .first();
         if (!movie) {
           throw makeDomainError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
         }
 
-        if (
-          patch.movieId !== undefined &&
-          patch.movieId !== current.movie_id &&
-          movie.status === 'ended'
-        ) {
+        if (movie.status === 'ended') {
           throw makeDomainError(409, 'MOVIE_ENDED', 'Phim đã ngừng chiếu');
         }
 
@@ -422,6 +434,18 @@ export function createShowtimeModel(connection = db) {
             'INVALID_SHOWTIME_STATUS_TRANSITION',
             'Chuyển trạng thái suất chiếu không hợp lệ',
           );
+        }
+
+        const movie = await trx('movies')
+          .select('id', 'status')
+          .where({ id: current.movie_id })
+          .forUpdate()
+          .first();
+        if (!movie) {
+          throw makeDomainError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy phim');
+        }
+        if (movie.status === 'ended' && nextStatus !== 'completed') {
+          throw makeDomainError(409, 'MOVIE_ENDED', 'Phim đã ngừng chiếu');
         }
 
         const [updated] = await trx('showtimes')

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  posterUrlSchema,
   catalogIdParamsSchema,
   catalogSlugParamsSchema,
   movieListQuerySchema,
   movieSuggestQuerySchema,
+  isLocalPosterUrl,
+  isSupportedPosterUrl,
 } from '../src/index.js';
 import {
   createMovieSchema,
@@ -25,6 +28,29 @@ describe('Catalog write schemas', () => {
     expect(createMovieSchema.parse(validMovie)).toEqual(validMovie);
     expect(updateMovieSchema.parse({ title: 'Tên mới' })).toEqual({ title: 'Tên mới' });
     expect(updateMovieSchema.parse({ releaseDate: null })).toEqual({ releaseDate: null });
+  });
+  it('accepts project poster URLs in responses but rejects client-supplied CDN paths', () => {
+    const url =
+      'https://res.cloudinary.com/x9plhzeb/image/upload/v123/cinema/posters/00000000-0000-4000-8000-000000000001.webp';
+    const localUrl = '/images/movies/demo.svg';
+    expect(posterUrlSchema.safeParse(url).success).toBe(true);
+    expect(isSupportedPosterUrl(url)).toBe(true);
+    expect(isLocalPosterUrl(localUrl)).toBe(true);
+    expect(isLocalPosterUrl(url)).toBe(false);
+    expect(updateMovieSchema.safeParse({ posterUrl: url }).success).toBe(false);
+    expect(createMovieSchema.safeParse({ ...validMovie, posterUrl: url }).success).toBe(false);
+    expect(createMovieSchema.safeParse({ ...validMovie, posterUrl: localUrl }).success).toBe(true);
+    expect(updateMovieSchema.safeParse({ posterUrl: null }).success).toBe(true);
+    for (const invalid of [
+      url.replace('x9plhzeb', 'other'),
+      url.replace('https:', 'http:'),
+      url.replace('.com/', '.com.evil/'),
+      url.replace('posters/', 'posters/../'),
+    ]) {
+      expect(posterUrlSchema.safeParse(invalid).success).toBe(false);
+    }
+    expect(isSupportedPosterUrl('https://evil.example/poster.jpg')).toBe(false);
+    expect(isSupportedPosterUrl('http://res.cloudinary.com/cinevn/image/upload/demo.jpg')).toBe(false);
   });
   it.each([
     { title: ' ' },

@@ -1,0 +1,329 @@
+import { z } from 'zod';
+import {
+  bookingCreatedDataSchema,
+  bookingDetailDataSchema,
+  bookingHistoryItemSchema,
+  bookingIdParamsSchema,
+  bookingLookupRequestSchema,
+  bookingPaymentSessionDataSchema,
+  cancelBookingRequestSchema,
+  catalogPaginationSchema,
+  createBookingPaymentSessionSchema,
+  createBookingSchema,
+  myBookingsQuerySchema,
+  staffCheckInRequestSchema,
+  staffShowtimeParamsSchema,
+} from '@cinema/shared';
+
+export function registerBookingPaths(registry) {
+  const BookingCreatedData = registry.register('BookingCreatedData', bookingCreatedDataSchema);
+  const BookingPaymentSessionData = registry.register(
+    'BookingPaymentSessionData',
+    bookingPaymentSessionDataSchema,
+  );
+  const BookingDetailData = registry.register('BookingDetailData', bookingDetailDataSchema);
+  const BookingHistoryItem = registry.register('BookingHistoryItem', bookingHistoryItemSchema);
+  const BookingHistoryPagination = registry.register(
+    'BookingHistoryPagination',
+    catalogPaginationSchema,
+  );
+  const StaffCheckInData = z.object({
+    bookingId: z.uuid(),
+    bookingCode: z.string(),
+    status: z.literal('checked_in'),
+    checkedInAt: z.string(),
+    qrPayload: z.string(),
+    seats: z.array(z.string()),
+    showtime: z.object({
+      id: z.uuid(),
+      movieId: z.uuid(),
+      movieTitle: z.string(),
+      posterUrl: z.string().nullable(),
+      cinemaId: z.uuid(),
+      cinemaName: z.string(),
+      cinemaAddress: z.string().nullable(),
+      screenId: z.uuid(),
+      screenName: z.string(),
+      startsAt: z.string(),
+      endsAt: z.string(),
+      format: z.string(),
+    }),
+  });
+  const StaffAudienceData = z.object({
+    showtime: z.object({
+      id: z.uuid(),
+      movieTitle: z.string(),
+      cinemaName: z.string(),
+      screenName: z.string(),
+      startsAt: z.string(),
+      format: z.string(),
+    }),
+    audience: z.array(z.object({
+      bookingId: z.uuid(),
+      bookingCode: z.string(),
+      customerName: z.string().nullable(),
+      status: z.enum(['confirmed', 'checked_in']),
+      checkedInAt: z.string().nullable(),
+      seats: z.array(z.string()),
+    })),
+  });
+  const StaffShowtimeData = z.object({
+    id: z.uuid(),
+    movieTitle: z.string(),
+    cinemaId: z.uuid(),
+    cinemaName: z.string(),
+    screenName: z.string(),
+    startsAt: z.string(),
+    format: z.enum(['2D', '3D', 'IMAX']),
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/staff/showtimes',
+    operationId: 'listStaffShowtimes',
+    tags: ['Staff'],
+    summary: 'Suất chiếu sắp tới thuộc cụm rạp nhân viên được gán',
+    security: [{ bearerAuth: [] }],
+    responses: {
+      200: { description: 'Các suất đang mở bán', content: { 'application/json': { schema: z.object({ data: z.array(StaffShowtimeData) }) } } },
+      401: { description: 'Access token không hợp lệ' },
+      403: { description: 'Vai trò không được phép' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/staff/bookings/check-in',
+    operationId: 'checkInBooking',
+    tags: ['Staff'],
+    summary: 'Soát vé theo mã đặt chỗ hoặc nội dung QR',
+    description: 'Chỉ đơn confirmed được chuyển sang checked_in. Cụm rạp lấy từ suất chiếu và được đối chiếu với cinemaIds trong JWT; đơn thuộc cụm khác trả 404. Thay đổi phân công nhân viên có hiệu lực khi JWT được làm mới, tối đa 15 phút.',
+    security: [{ bearerAuth: [] }],
+    request: {
+      body: { required: true, content: { 'application/json': { schema: staffCheckInRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Đã soát vé', content: { 'application/json': { schema: z.object({ data: StaffCheckInData }) } } },
+      401: { description: 'Access token không hợp lệ' },
+      403: { description: 'Vai trò không được phép soát vé' },
+      404: { description: 'Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác' },
+      409: { description: 'Đơn chưa confirmed hoặc đã được xử lý' },
+      422: { description: 'Mã đặt chỗ không hợp lệ' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/staff/showtimes/{showtimeId}/audience',
+    operationId: 'listShowtimeAudienceForStaff',
+    tags: ['Staff'],
+    summary: 'Danh sách khán giả của suất chiếu trong cụm rạp được gán',
+    description: 'Chỉ trả các đơn confirmed/checked_in. Cụm rạp được lấy từ suất chiếu và đối chiếu với cinemaIds trong JWT; yêu cầu ngoài phạm vi trả 404. Thay đổi phân công có hiệu lực khi JWT được làm mới, tối đa 15 phút.',
+    security: [{ bearerAuth: [] }],
+    request: { params: staffShowtimeParamsSchema },
+    responses: {
+      200: { description: 'Danh sách khán giả', content: { 'application/json': { schema: z.object({ data: StaffAudienceData }) } } },
+      401: { description: 'Access token không hợp lệ' },
+      403: { description: 'Vai trò không được phép xem danh sách' },
+      404: { description: 'Không tìm thấy suất chiếu hoặc suất thuộc cụm rạp khác' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/bookings',
+    operationId: 'createBooking',
+    tags: ['Bookings'],
+    summary: 'Tạo đơn đặt vé từ lượt giữ ghế (Customer JWT hoặc Guest X-Guest-Token)',
+    security: [{ bearerAuth: [] }],
+    request: {
+      headers: z.object({
+        'Idempotency-Key': z.string().uuid().openapi({
+          description: 'UUID chống tạo đơn trùng khi retry (bắt buộc)',
+        }),
+        'X-Guest-Token': z.string().optional().openapi({
+          description: 'Token phiên khách vãng lai nếu chưa đăng nhập',
+        }),
+      }),
+      body: {
+        required: true,
+        content: {
+          'application/json': { schema: createBookingSchema },
+        },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Tạo đơn đặt vé thành công (trạng thái pending_payment)',
+        headers: {
+          Location: {
+            description: 'Đường dẫn chi tiết đơn đặt vé',
+            schema: { type: 'string' },
+          },
+        },
+        content: {
+          'application/json': { schema: z.object({ data: BookingCreatedData }) },
+        },
+      },
+      400: { description: 'JSON sai cú pháp hoặc thiếu/sai Idempotency-Key' },
+      401: { description: 'Thiếu hoặc sai JWT / Guest token' },
+      403: { description: 'Vai trò không được phép đặt vé' },
+      404: { description: 'Không tìm thấy lượt giữ ghế hợp lệ' },
+      409: {
+        description:
+          'Xung đột trạng thái (HOLD_EXPIRED, SHOWTIME_NOT_ON_SALE, PRICE_CHANGED, COMBO_UNAVAILABLE, PRICE_UNAVAILABLE, REQUEST_IN_PROGRESS)',
+      },
+      422: { description: 'Dữ liệu body sai schema hoặc dùng lại Idempotency-Key cho nội dung khác' },
+      429: { description: 'Vượt giới hạn yêu cầu' },
+      500: { description: 'Lỗi hệ thống; không trả chi tiết SQL' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/bookings/{id}/payment-sessions',
+    operationId: 'createOrReuseBookingPaymentSession',
+    tags: ['Bookings'],
+    summary: 'Tạo mới hoặc lấy lại phiên thanh toán cho đơn pending_payment còn hạn',
+    security: [],
+    request: {
+      params: bookingIdParamsSchema,
+      body: {
+        required: false,
+        content: {
+          'application/json': { schema: createBookingPaymentSessionSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Trả lại phiên thanh toán đang còn hạn',
+        content: {
+          'application/json': { schema: z.object({ data: BookingPaymentSessionData }) },
+        },
+      },
+      201: {
+        description: 'Khởi tạo phiên thanh toán mới thành công',
+        content: {
+          'application/json': { schema: z.object({ data: BookingPaymentSessionData }) },
+        },
+      },
+      400: { description: 'ID đơn đặt vé không hợp lệ' },
+      401: { description: 'JWT không hợp lệ' },
+      403: { description: 'Vai trò không được phép' },
+      404: { description: 'Không tìm thấy đơn hoặc sai thông tin chủ đơn' },
+      409: { description: 'Đơn đã hết hạn (BOOKING_EXPIRED) hoặc không còn chờ thanh toán' },
+      422: { description: 'Body không hợp lệ' },
+      502: { description: 'Không kết nối được Payment Service' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/bookings/lookup',
+    operationId: 'lookupBooking',
+    tags: ['Bookings'],
+    summary: 'Tra cứu vé theo mã đặt chỗ (Customer JWT hoặc Guest email/SĐT, che PII khi Guest)',
+    security: [],
+    request: {
+      body: {
+        required: true,
+        content: {
+          'application/json': { schema: bookingLookupRequestSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Tra cứu thành công (Cache-Control: no-store)',
+        content: {
+          'application/json': { schema: z.object({ data: BookingDetailData }) },
+        },
+      },
+      404: { description: 'Không tìm thấy đơn hoặc sai thông tin xác thực' },
+      422: { description: 'Mã đặt chỗ hoặc thông tin liên hệ không hợp lệ' },
+      429: { description: 'Vượt giới hạn tra cứu' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/bookings/me',
+    operationId: 'listMyBookings',
+    tags: ['Bookings'],
+    summary: 'Lịch sử đặt vé của Customer đang đăng nhập',
+    security: [{ bearerAuth: [] }],
+    request: { query: myBookingsQuerySchema },
+    responses: {
+      200: {
+        description: 'Danh sách đơn đặt vé có phân trang',
+        content: {
+          'application/json': {
+            schema: z.object({
+              data: z.array(BookingHistoryItem),
+              pagination: BookingHistoryPagination,
+            }),
+          },
+        },
+      },
+      400: { description: 'Tham số phân trang/trạng thái không hợp lệ' },
+      401: { description: 'Chưa xác thực' },
+      403: { description: 'Chỉ Customer được xem lịch sử đặt vé cá nhân' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/bookings/{id}',
+    operationId: 'getMyBookingById',
+    tags: ['Bookings'],
+    summary: 'Chi tiết đơn đặt vé và vé điện tử QR của Customer chủ đơn',
+    security: [{ bearerAuth: [] }],
+    request: { params: bookingIdParamsSchema },
+    responses: {
+      200: {
+        description: 'Chi tiết đơn đặt vé',
+        content: {
+          'application/json': { schema: z.object({ data: BookingDetailData }) },
+        },
+      },
+      400: { description: 'ID không hợp lệ' },
+      401: { description: 'Chưa xác thực' },
+      403: { description: 'Không có quyền' },
+      404: { description: 'Không tìm thấy đơn đặt vé' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/bookings/{id}/cancel',
+    operationId: 'cancelBooking',
+    tags: ['Bookings'],
+    summary: 'Hủy đơn đặt vé theo chính sách (trước giờ chiếu tối thiểu 2 giờ)',
+    security: [],
+    request: {
+      params: bookingIdParamsSchema,
+      body: {
+        required: false,
+        content: {
+          'application/json': { schema: cancelBookingRequestSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Hủy vé thành công và nhả ghế',
+        content: {
+          'application/json': { schema: z.object({ data: BookingDetailData }) },
+        },
+      },
+      400: { description: 'ID đơn đặt vé không hợp lệ' },
+      404: { description: 'Không tìm thấy đơn hoặc sai thông tin chủ đơn' },
+      409: {
+        description:
+          'Không thể hủy (BOOKING_ALREADY_CANCELLED, BOOKING_NOT_CANCELLABLE, CANCEL_WINDOW_CLOSED)',
+      },
+      422: { description: 'Thiếu hoặc sai định dạng dữ liệu đầu vào' },
+    },
+  });
+}

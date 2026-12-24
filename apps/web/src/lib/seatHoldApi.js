@@ -62,7 +62,8 @@ async function guestRequest(owner, post) {
   const result = await response.json().catch(() => null);
   checkGuest(owner);
   if (!response.ok) {
-    throw Object.assign(holdError(result?.error?.code, 'Chưa thể xác minh lượt giữ của khách.'), {
+    const message = result?.error?.message || 'Chưa thể xác minh lượt giữ của khách.';
+    throw Object.assign(holdError(result?.error?.code, message), {
       status: response.status,
       retryAfter: Number(response.headers.get('Retry-After')) || undefined,
     });

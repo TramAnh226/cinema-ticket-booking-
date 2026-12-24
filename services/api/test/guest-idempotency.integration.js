@@ -183,3 +183,163 @@ test('createKnexIdempotencyModel preserves committed 201 on post-commit 409/422 
   assert.equal(replay2.headers.location, '/api/v1/bookings/b-pg-1');
   assert.equal(replay2.body.data.paymentUrl, 'https://payment.example/pg-1');
 });
+
+test('createKnexIdempotencyModel allows lock takeover after 60s expiry and blocks stale owner', async () => {
+  const ownerKey = `customer:${randomUUID()}`;
+  const operation = 'POST /api/v1/bookings';
+  const idempotencyKey = randomUUID();
+  const requestHash = 'a'.repeat(64);
+  const differentHash = 'b'.repeat(64);
+  const lockToken1 = randomUUID();
+  const lockToken2 = randomUUID();
+  const now = new Date();
+  const lockExpiresAt = new Date(now.getTime() + 60_000);
+  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+  // 1. Request 1 acquires the processing lock
+  const firstAcquire = await idempotencyModel.acquire({
+    ownerKey,
+    operation,
+    idempotencyKey,
+    requestHash,
+    lockToken: lockToken1,
+    lockExpiresAt,
+    expiresAt,
+    now,
+  });
+  assert.equal(firstAcquire.outcome, 'acquired');
+  assert.equal(firstAcquire.record.status, 'processing');
+  assert.equal(firstAcquire.record.lock_token, lockToken1);
+
+  // 2. While lock is active: same hash -> in_progress, different hash -> reused_different_body
+  const inProgress = await idempotencyModel.acquire({
+    ownerKey,
+    operation,
+    idempotencyKey,
+    requestHash,
+    lockToken: randomUUID(),
+    lockExpiresAt,
+    expiresAt,
+    now,
+  });
+  assert.equal(inProgress.outcome, 'in_progress');
+
+  const reused = await idempotencyModel.acquire({
+    ownerKey,
+    operation,
+    idempotencyKey,
+    requestHash: differentHash,
+    lockToken: randomUUID(),
+    lockExpiresAt,
+    expiresAt,
+    now,
+  });
+  assert.equal(reused.outcome, 'reused_different_body');
+
+  const stillLocked = await db('idempotency_keys')
+    .where({ owner_key: ownerKey, operation, idempotency_key: idempotencyKey })
+    .first();
+  assert.equal(stillLocked.lock_token, lockToken1);
+
+  // 3. Move lock_expires_at into the past so Request 2 can take over
+  await db('idempotency_keys')
+    .where({ owner_key: ownerKey, operation, idempotency_key: idempotencyKey })
+    .update({ lock_expires_at: new Date(now.getTime() - 1_000) });
+
+  const takeoverAcquire = await idempotencyModel.acquire({
+    ownerKey,
+    operation,
+    idempotencyKey,
+    requestHash,
+    lockToken: lockToken2,
+    lockExpiresAt: new Date(now.getTime() + 60_000),
+    expiresAt,
+    now,
+  });
+  assert.equal(takeoverAcquire.outcome, 'acquired');
+  assert.equal(takeoverAcquire.record.lock_token, lockToken2);
+  assert.notEqual(takeoverAcquire.record.lock_token, lockToken1);
+
+  // 4. Stale Request 1 cannot record, saveResult, or release Request 2's lock
+  await assert.rejects(
+    () =>
+      db.transaction((trx) =>
+        idempotencyModel.recordInTransaction(trx, {
+          ownerKey,
+          operation,
+          idempotencyKey,
+          lockToken: lockToken1,
+          status: 201,
+          body: { data: { bookingId: 'stale-booking' } },
+          headers: { Location: '/api/v1/bookings/stale-booking' },
+        }),
+      ),
+    (err) => err instanceof AppError && err.statusCode === 409 && err.code === 'REQUEST_IN_PROGRESS',
+  );
+
+  const staleSaveBefore = await idempotencyModel.saveResult({
+    ownerKey,
+    operation,
+    idempotencyKey,
+    lockToken: lockToken1,
+    status: 201,
+    body: { data: { bookingId: 'stale-booking' } },
+  });
+  assert.equal(staleSaveBefore, false);
+
+  const staleRelease = await idempotencyModel.releaseProcessing({
+    ownerKey,
+    operation,
+    idempotencyKey,
+    lockToken: lockToken1,
+  });
+  assert.equal(staleRelease, 0);
+
+  const afterStaleAttempts = await db('idempotency_keys')
+    .where({ owner_key: ownerKey, operation, idempotency_key: idempotencyKey })
+    .first();
+  assert.equal(afterStaleAttempts.status, 'processing');
+  assert.equal(afterStaleAttempts.lock_token, lockToken2);
+
+  // 5. Request 2 commits 201, stale owner still cannot overwrite, replay returns Request 2's 201
+  const winnerBody = { data: { bookingId: 'winner-booking', paymentUrl: null } };
+  const winnerHeaders = { Location: '/api/v1/bookings/winner-booking' };
+  const recorded = await db.transaction((trx) =>
+    idempotencyModel.recordInTransaction(trx, {
+      ownerKey,
+      operation,
+      idempotencyKey,
+      lockToken: lockToken2,
+      status: 201,
+      body: winnerBody,
+      headers: winnerHeaders,
+    }),
+  );
+  assert.equal(recorded.status, 'completed');
+  assert.equal(recorded.response_status, 201);
+
+  const staleSaveAfter = await idempotencyModel.saveResult({
+    ownerKey,
+    operation,
+    idempotencyKey,
+    lockToken: lockToken1,
+    status: 201,
+    body: { data: { bookingId: 'stale-booking' } },
+  });
+  assert.equal(staleSaveAfter, false);
+
+  const replay = await idempotencyModel.acquire({
+    ownerKey,
+    operation,
+    idempotencyKey,
+    requestHash,
+    lockToken: randomUUID(),
+    lockExpiresAt,
+    expiresAt,
+    now,
+  });
+  assert.equal(replay.outcome, 'replay');
+  assert.equal(replay.record.response_status, 201);
+  assert.deepEqual(replay.record.response_body, winnerBody);
+  assert.deepEqual(replay.record.response_headers, winnerHeaders);
+});

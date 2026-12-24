@@ -6,14 +6,17 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_password_change_me}
+      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:-core_dev_pass}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_pass}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_dev_pass}
       TZ: Asia/Ho_Chi_Minh
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+      - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_USER:-postgres} -d cinema_core"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -46,8 +49,12 @@ services:
       API_PORT: 4000
       GLOBAL_RATE_LIMIT_MAX: ${GLOBAL_RATE_LIMIT_MAX:-120}
       GLOBAL_RATE_LIMIT_WINDOW_MS: ${GLOBAL_RATE_LIMIT_WINDOW_MS:-60000}
+      SEAT_HOLD_RATE_LIMIT_MAX: ${SEAT_HOLD_RATE_LIMIT_MAX:-10}
+      SEAT_HOLD_RELEASE_RATE_LIMIT_MAX: ${SEAT_HOLD_RELEASE_RATE_LIMIT_MAX:-20}
+      SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX: ${SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX:-10}
+      SEAT_POLLING_RATE_LIMIT_MAX: ${SEAT_POLLING_RATE_LIMIT_MAX:-240}
       TRUST_PROXY: ${TRUST_PROXY:-false}
-      CORE_DATABASE_URL: postgresql://core_user:core_dev_pass@postgres:5432/cinema_core
+      CORE_DATABASE_URL: postgresql://core_user:${CORE_DB_PASSWORD:-core_dev_pass}@postgres:5432/cinema_core
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev_jwt_access_secret_must_be_at_least_32_bytes_long_12345}
@@ -73,7 +80,9 @@ services:
         condition: service_healthy
       api-migrate:
         condition: service_completed_successfully
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
     ports:
       - "${API_PORT:-4000}:4000"
     healthcheck:
@@ -95,7 +104,7 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       TZ: Asia/Ho_Chi_Minh
       PAYMENT_PORT: 4001
-      PAYMENT_DATABASE_URL: postgresql://payment_user:payment_dev_pass@postgres:5432/cinema_payment
+      PAYMENT_DATABASE_URL: postgresql://payment_user:${PAYMENT_DB_PASSWORD:-payment_dev_pass}@postgres:5432/cinema_payment
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
       PAYMENT_API_KEY: ${PAYMENT_API_KEY:-dev_payment_api_key_at_least_32_chars_long_abcdef}
       CORE_API_INTERNAL_URL: http://api:4000
@@ -134,11 +143,13 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       TZ: Asia/Ho_Chi_Minh
       NOTIFICATION_PORT: 4002
-      NOTIFICATION_DATABASE_URL: postgresql://notification_user:notification_dev_pass@postgres:5432/cinema_notification
+      NOTIFICATION_DATABASE_URL: postgresql://notification_user:${NOTIFICATION_DB_PASSWORD:-notification_dev_pass}@postgres:5432/cinema_notification
       SERVICE_TOKEN_PUBLIC_KEY_PEM: ${SERVICE_TOKEN_PUBLIC_KEY_PEM:-}
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      SMTP_SECURE: "false"
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: "${SMTP_FROM:-Cinema Booking <no-reply@cinema.local>}"
 
   notification:
@@ -169,6 +180,7 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:4000/api/v1}
+        VITE_PAYMENT_ORIGIN: ${VITE_PAYMENT_ORIGIN:-http://localhost:4001}
         VITE_APP_NAME: ${VITE_APP_NAME:-Cinema Ticket Booking}
     container_name: cinema-web
     restart: unless-stopped
