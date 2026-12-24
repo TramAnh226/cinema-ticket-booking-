@@ -156,6 +156,7 @@ function setup({ guest = true, local = true, other = false, realBooking = false 
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   setInMemoryGuestToken(null);
   setInMemoryAccessToken(null);
@@ -676,6 +677,7 @@ function createdBooking(seatSubtotal = 75000, comboSubtotal = 65000) {
   );
 }
 async function readyToBook(guest = true) {
+  vi.stubEnv('VITE_PAYMENT_ORIGIN', 'https://payment.example.com');
   const fixture = setup({ guest, realBooking: true });
   const { start, click } = fixture;
   await start();
@@ -989,6 +991,36 @@ it.each([true, false])(
     expect(api.book).toHaveBeenCalledTimes(1);
   },
 );
+it('payment: replaces a booking URL from another origin before redirecting a Guest', async () => {
+  const { api, click } = await readyToBook();
+  api.book.mockReturnValueOnce(await withPayment({ paymentUrl: 'https://other.example/pay/1' }));
+  await click(/^Thanh toán/);
+  await waitFor(() => expect(api.redirect).toHaveBeenCalledTimes(1));
+  expect(api.redirect).toHaveBeenCalledWith(paymentUrl);
+  expect(api.payment).toHaveBeenCalledTimes(1);
+  expect(api.payment.mock.calls[0][0]).toMatch('/bookings/' + seatId(9) + '/payment-sessions');
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+
+it('payment: blocks a session URL from another origin and lets the Customer retry', async () => {
+  const { api, click } = await readyToBook(false);
+  api.book.mockReturnValueOnce(createdBooking());
+  api.payment.mockReturnValueOnce(
+    ok(session({ paymentUrl: 'https://payment.example.com:8443/pay/1' })),
+  );
+  await click(/^Thanh toán/);
+  await screen.findByRole('alert');
+  expect(api.redirect).not.toHaveBeenCalled();
+  expect(api.payment).toHaveBeenCalledTimes(1);
+  await click('Thử lại thanh toán');
+  await waitFor(() => expect(api.redirect).toHaveBeenCalledWith(paymentUrl));
+  expect(api.payment).toHaveBeenCalledTimes(2);
+  for (const [url] of api.payment.mock.calls) {
+    expect(url).toMatch('/bookings/' + seatId(9) + '/payment-sessions');
+  }
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+
 it('payment: a replay rechecks even a seemingly valid link and retains Guest contact', async () => {
   const { api, click } = await readyToBook();
   api.book

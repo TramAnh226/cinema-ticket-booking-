@@ -8,6 +8,7 @@ import { ownerOf } from '@/lib/checkoutHoldApi';
 import { createBookingPaymentSession } from '@/lib/bookingApi';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { validatePaymentUrl } from './bookingStatus';
 
 const messages = {
   BOOKING_EXPIRED: 'Đơn đã hết hạn thanh toán.',
@@ -19,13 +20,8 @@ const messages = {
 function paymentLink(session, bookingId) {
   if (session?.bookingId !== bookingId || !(Date.parse(session.paymentExpiresAt) > Date.now()))
     return null;
-  try {
-    const url = new URL(session.paymentUrl);
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
-    return url.href;
-  } catch {
-    return null;
-  }
+  const checked = validatePaymentUrl(session.paymentUrl);
+  return checked.valid ? checked.url : null;
 }
 
 function redirect(url) {
