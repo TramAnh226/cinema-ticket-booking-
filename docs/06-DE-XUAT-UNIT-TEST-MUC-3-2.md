@@ -14,7 +14,7 @@
 - Để không xé quá nhỏ các file chỉ có 1–2 schema (như `Seat Status`), nhóm mình **gom theo module nghiệp vụ / file trong `packages/shared/src/schemas/`** sao cho mỗi nhóm đạt **≥ 8 cases**:
   - `Auth / User` (Trâm Anh)
   - `Payment Webhook` (Trâm Anh)
-  - `Catalog & Poster` (Anh Thư)
+  - `Catalog & Poster` (Anh Thư — đã có 26 cases, tính chung 1 module và bổ sung `posterUploadSchema` cùng các schema chưa test trực tiếp trong `catalog.js`)
   - `Pricing & Combos` (Hoàng Nhi — hiện 7, thêm 1–2 cases)
   - `Seats` (Hoàng Nhi — hiện 7, thêm 1–2 cases)
   - `Booking` (Trọng Hiếu — hiện 4, thêm cho đủ ≥ 8 cases)
@@ -59,7 +59,8 @@ Trong `packages/shared/src/schemas/` hiện có 2 schema cho 2 đầu của lu�
 | Thành viên | Module còn thiếu / cần bổ sung | Hiện có | Mục tiêu | File test đề xuất (tách riêng theo module) |
 |---|---|---|---|---|
 | **Anh Thư** | `Tính giá` (`calculateSeatPrice`, `calculateBookingTotal`, `getVietnamDayType`) | 3 | ≥ 8 | `packages/shared/test/pricing-calc.test.js` |
-| **Anh Thư** | Zod: `Guest Checkout` (`guestCheckoutInfoSchema`) + `Poster Upload` (`posterUploadSchema`) + phần `Catalog` còn thiếu | 0 | ≥ 8 mỗi nhóm | `packages/shared/test/guest-checkout.test.js`, `packages/shared/test/catalog.test.js` |
+| **Anh Thư** | Zod: `Guest Checkout` (`guestCheckoutInfoSchema`) | 0 | ≥ 8 | `packages/shared/test/guest-checkout.test.js` |
+| **Anh Thư** | Zod: `Catalog & Poster` (tính chung 1 module; bổ sung `posterUploadSchema`, `genreListQuerySchema`, response/suggestion schemas còn thiếu) | 26 | ≥ 8 (đã đạt, bổ sung phần thiếu) | `packages/shared/test/catalog.test.js` |
 | **Trâm Anh** | `HMAC Core API` (`webhookHmac.js`) | 0 | ≥ 8 | `services/api/test/webhook-hmac.unit.test.js` |
 | **Trâm Anh** | `Ed25519` phía ký (`signNotificationServiceToken`) | 0 | ≥ 8 | `services/api/test/token-service.unit.test.js` |
 | **Trâm Anh** | Zod: `Auth/User` + `Payment Webhook` (`paymentWebhookSchema`) | 3 / 0 | ≥ 8 mỗi nhóm | `packages/shared/test/auth-user.test.js`, `packages/shared/test/payment-webhook.test.js` |
