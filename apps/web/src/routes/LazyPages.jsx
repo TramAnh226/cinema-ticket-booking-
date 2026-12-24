@@ -1,4 +1,3 @@
-
 import { lazy, Suspense } from 'react';
 import { HomeSkeleton } from '@/components/catalog/HomeSkeleton';
 
@@ -15,6 +14,7 @@ const LazyResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage'));
 const LazyProfilePage = lazy(() => import('../pages/ProfilePage'));
 const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
+const LazyStaffCheckinPage = lazy(() => import('../pages/StaffCheckinPage'));
 const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
 const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
 const LazyAdminGenresPage = lazy(() => import('../pages/admin/AdminGenresPage'));
@@ -70,6 +70,30 @@ export function VerifyEmailRoute() {
   );
 }
 
+export function ForgotPasswordRoute() {
+  return (
+    <PageSuspense>
+      <LazyForgotPasswordPage />
+    </PageSuspense>
+  );
+}
+
+export function ResetPasswordRoute() {
+  return (
+    <PageSuspense>
+      <LazyResetPasswordPage />
+    </PageSuspense>
+  );
+}
+
+export function ProfileRoute() {
+  return (
+    <PageSuspense>
+      <LazyProfilePage />
+    </PageSuspense>
+  );
+}
+
 export function LookupRoute() {
   return (
     <PageSuspense>
@@ -102,26 +126,10 @@ export function MovieOverviewRoute() {
   );
 }
 
-export function ForgotPasswordRoute() {
+export function StaffCheckinRoute() {
   return (
     <PageSuspense>
-      <LazyForgotPasswordPage />
-    </PageSuspense>
-  );
-}
-
-export function ResetPasswordRoute() {
-  return (
-    <PageSuspense>
-      <LazyResetPasswordPage />
-    </PageSuspense>
-  );
-}
-
-export function ProfileRoute() {
-  return (
-    <PageSuspense>
-      <LazyProfilePage />
+      <LazyStaffCheckinPage />
     </PageSuspense>
   );
 }

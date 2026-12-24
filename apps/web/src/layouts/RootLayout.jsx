@@ -62,7 +62,12 @@ export function RootLayout() {
               <span>Tra cứu vé</span>
             </NavLink>
             {auth?.isAuthenticated && ['admin', 'manager', 'staff'].includes(auth.user?.role) && (
-              <NavLink to="/admin" className={navClass}>Quản trị</NavLink>
+              <>
+                <NavLink to="/staff/check-in" className={navClass}>Soát vé</NavLink>
+                {['admin', 'manager'].includes(auth.user?.role) && (
+                  <NavLink to="/admin" className={navClass}>Quản trị</NavLink>
+                )}
+              </>
             )}
             {auth?.isAuthenticated ? (
               <>

@@ -8,7 +8,11 @@ export function createPaymentModel(knexInstance = db) {
 
     async findByIdempotencyKey(idempotencyKey) {
       if (!idempotencyKey) return null;
-      return knexInstance('payment_transactions')
+      await knexInstance('payment_idempotency_keys')
+        .where({ idempotency_key: idempotencyKey })
+        .where('expires_at', '<=', knexInstance.fn.now())
+        .del();
+      return knexInstance('payment_idempotency_keys')
         .where({ idempotency_key: idempotencyKey })
         .first();
     },
@@ -18,6 +22,7 @@ export function createPaymentModel(knexInstance = db) {
         .insert({
           session_id: data.sessionId,
           booking_ref: data.bookingRef,
+          booking_code: data.bookingCode ?? null,
           amount: data.amount,
           currency: data.currency ?? 'VND',
           description: data.description ?? null,
@@ -28,6 +33,53 @@ export function createPaymentModel(knexInstance = db) {
         })
         .returning('*');
       return row;
+    },
+
+    async claimIdempotencyKey({ idempotencyKey, payloadHash, expiresAt }) {
+      return knexInstance.transaction(async (trx) => {
+        await trx('payment_idempotency_keys')
+          .where({ idempotency_key: idempotencyKey })
+          .where('expires_at', '<=', trx.fn.now())
+          .del();
+
+        const existing = await trx('payment_idempotency_keys')
+          .where({ idempotency_key: idempotencyKey })
+          .forUpdate()
+          .first();
+
+        if (existing) {
+          return { claimed: false, existing };
+        }
+
+        const [record] = await trx('payment_idempotency_keys')
+          .insert({
+            idempotency_key: idempotencyKey,
+            payload_hash: payloadHash,
+            status: 'processing',
+            expires_at: expiresAt,
+          })
+          .returning('*');
+        return { claimed: true, record };
+      });
+    },
+
+    async completeIdempotencyKey(idempotencyKey, { responseStatus, responseBody }) {
+      const [row] = await knexInstance('payment_idempotency_keys')
+        .where({ idempotency_key: idempotencyKey })
+        .update({
+          status: 'completed',
+          response_status: responseStatus,
+          response_body: responseBody,
+          updated_at: knexInstance.fn.now(),
+        })
+        .returning('*');
+      return row ?? null;
+    },
+
+    async releaseIdempotencyKey(idempotencyKey) {
+      await knexInstance('payment_idempotency_keys')
+        .where({ idempotency_key: idempotencyKey, status: 'processing' })
+        .del();
     },
 
     async updateTransactionStatus(sessionId, { status, paidAt = null }) {

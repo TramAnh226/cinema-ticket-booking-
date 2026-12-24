@@ -17,14 +17,15 @@ import {
   CheckoutRoute,
   ForgotPasswordRoute,
   HomeRoute,
-  MovieListRoute,
-  MovieOverviewRoute,
   SeatMapRoute,
   LoginRoute,
   LookupRoute,
+  MovieListRoute,
+  MovieOverviewRoute,
   ProfileRoute,
   RegisterRoute,
   ResetPasswordRoute,
+  StaffCheckinRoute,
   VerifyEmailRoute,
 } from './routes/LazyPages';
 
@@ -45,6 +46,7 @@ export const router = createBrowserRouter([
       { path: 'reset-password', element: <ResetPasswordRoute /> },
       { path: 'profile', element: <ProfileRoute /> },
       { path: 'lookup', element: <LookupRoute /> },
+      { path: 'staff/check-in', element: <StaffCheckinRoute /> },
       {
         path: 'admin',
         element: (

@@ -7,12 +7,12 @@ export function createPaymentApiController(paymentService) {
             ? req.headers['idempotency-key'].trim()
             : undefined;
 
-        const { created, session } = await paymentService.createSession(req.body ?? {}, {
+        const { statusCode, session } = await paymentService.createSession(req.body ?? {}, {
           headerIdempotencyKey,
         });
 
-        if (created) res.location(session.paymentUrl);
-        res.status(created ? 201 : 200).json(session);
+        res.location(session.paymentUrl);
+        res.status(statusCode).json(session);
       } catch (err) {
         next(err);
       }

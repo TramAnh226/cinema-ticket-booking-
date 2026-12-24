@@ -5,19 +5,20 @@ import { defaultPaymentModel } from '../models/payment.model.js';
 import { signWebhookPayload } from '../utils/hmac.js';
 
 const DEFAULT_SESSION_TTL_MS = 10 * 60 * 1000;
+const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const WEBHOOK_RETRY_DELAYS_MS = [1000, 5000, 30_000, 120_000, 600_000];
 export const WEBHOOK_RETRY_INTERVAL_MS = 5000;
 const WEBHOOK_MAX_ATTEMPTS = WEBHOOK_RETRY_DELAYS_MS.length + 1;
 
 export const createSessionSchema = z.object({
-  bookingRef: z.string().trim().min(1, 'bookingRef là bắt buộc').max(64),
+  bookingRef: z.string().uuid('bookingRef phải là UUID hợp lệ'),
+  bookingCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{8,16}$/, 'bookingCode không hợp lệ'),
   amount: z.coerce.number().int().positive(),
-  currency: z.literal('VND').default('VND'),
+  currency: z.literal('VND'),
   description: z.string().trim().max(255).optional(),
   expiresAt: z.string().datetime().optional(),
-  returnUrl: z.string().url().optional(),
-  idempotencyKey: z.string().trim().min(1).max(128).optional(),
-});
+  returnUrl: z.string().url(),
+}).strict();
 
 export const simulateOutcomeSchema = z.object({
   outcome: z.enum(['paid', 'failed', 'expired']),
@@ -60,7 +61,7 @@ export function isAllowedReturnUrl(returnUrl, clientOrigin = env.CLIENT_ORIGIN) 
 
 export function buildSafeReturnUrl(tx, clientOrigin = env.CLIENT_ORIGIN) {
   const fallbackBase = getAllowedClientOrigins(clientOrigin)[0] ?? 'http://localhost:5173';
-  const fallbackUrl = `${fallbackBase}/lookup?bookingCode=${encodeURIComponent(tx.booking_ref)}`;
+  const fallbackUrl = `${fallbackBase}/lookup?bookingCode=${encodeURIComponent(tx.booking_code ?? '')}`;
 
   if (!tx.return_url || !isAllowedReturnUrl(tx.return_url, clientOrigin)) {
     return fallbackUrl;
@@ -73,9 +74,6 @@ export function formatSessionResponse(tx) {
   return {
     sessionId: tx.session_id,
     bookingRef: tx.booking_ref,
-    amount: tx.amount,
-    currency: tx.currency,
-    status: tx.status,
     paymentUrl: `${basePaymentUrl}/pay/${tx.session_id}`,
     expiresAt:
       tx.expires_at instanceof Date ? tx.expires_at.toISOString() : String(tx.expires_at),
@@ -198,6 +196,34 @@ export function createPaymentService({
     return { tx: updatedTx, webhookSent };
   }
 
+  function hashIdempotencyPayload(data) {
+    return crypto.createHash('sha256').update(JSON.stringify({
+      bookingRef: data.bookingRef,
+      bookingCode: data.bookingCode,
+      amount: data.amount,
+      currency: data.currency,
+      description: data.description ?? null,
+      expiresAt: data.expiresAt ?? null,
+      returnUrl: data.returnUrl,
+    })).digest('hex');
+  }
+
+  function replayOrReject(existing, payloadHash) {
+    if (existing.payload_hash !== payloadHash) {
+      const err = new Error('Idempotency-Key đã được dùng với payload khác');
+      err.status = 422;
+      err.code = 'IDEMPOTENCY_KEY_REUSED';
+      throw err;
+    }
+    if (existing.status !== 'completed' || !existing.response_body || !existing.response_status) {
+      const err = new Error('Yêu cầu cùng Idempotency-Key đang được xử lý');
+      err.status = 409;
+      err.code = 'REQUEST_IN_PROGRESS';
+      throw err;
+    }
+    return { statusCode: existing.response_status, session: existing.response_body };
+  }
+
   return {
     async createSession(input, { headerIdempotencyKey } = {}) {
       const parsed = createSessionSchema.safeParse(input);
@@ -205,45 +231,61 @@ export function createPaymentService({
         const err = new Error('Dữ liệu tạo phiên thanh toán không hợp lệ');
         err.status = 422;
         err.code = 'VALIDATION_ERROR';
-        err.details = parsed.error.flatten().fieldErrors;
+        err.details = { fieldErrors: parsed.error.flatten().fieldErrors };
         throw err;
       }
 
       const data = parsed.data;
-      if (data.returnUrl && !isAllowedReturnUrl(data.returnUrl)) {
+      if (!isAllowedReturnUrl(data.returnUrl)) {
         const err = new Error('returnUrl không thuộc origin được phép');
         err.status = 422;
         err.code = 'INVALID_RETURN_URL';
         throw err;
       }
 
-      const idempotencyKey = data.idempotencyKey || headerIdempotencyKey || null;
-      if (idempotencyKey) {
-        const existing = await paymentModel.findByIdempotencyKey(idempotencyKey);
-        if (existing) {
-          const samePayload = existing.booking_ref === data.bookingRef &&
-            Number(existing.amount) === data.amount && existing.currency === data.currency &&
-            (existing.return_url ?? null) === (data.returnUrl ?? null);
-          if (!samePayload) {
-            const err = new Error('Idempotency-Key đã được dùng với payload khác');
-            err.status = 422;
-            err.code = 'IDEMPOTENCY_KEY_REUSED';
-            throw err;
-          }
-          return { created: false, session: formatSessionResponse(existing) };
-        }
+      if (!headerIdempotencyKey || !z.uuid().safeParse(headerIdempotencyKey).success) {
+        const err = new Error('Idempotency-Key phải là UUID hợp lệ');
+        err.status = 422;
+        err.code = 'VALIDATION_ERROR';
+        err.details = {
+          fieldErrors: { 'Idempotency-Key': ['Idempotency-Key phải là UUID hợp lệ'] },
+        };
+        throw err;
       }
+
+      const idempotencyKey = headerIdempotencyKey;
+      const payloadHash = hashIdempotencyPayload(data);
+      let claim;
+      try {
+        claim = await paymentModel.claimIdempotencyKey({
+          idempotencyKey,
+          payloadHash,
+          expiresAt: new Date(now() + IDEMPOTENCY_TTL_MS),
+        });
+      } catch (cause) {
+        if (cause.code !== '23505' && !cause.constraint?.includes('payment_idempotency_keys')) {
+          throw cause;
+        }
+        const existing = await paymentModel.findByIdempotencyKey(idempotencyKey);
+        if (existing) return replayOrReject(existing, payloadHash);
+        const err = new Error('Yêu cầu cùng Idempotency-Key đang được xử lý');
+        err.status = 409;
+        err.code = 'REQUEST_IN_PROGRESS';
+        throw err;
+      }
+      if (!claim.claimed) return replayOrReject(claim.existing, payloadHash);
 
       const sessionId = crypto.randomUUID();
       const expiresAt = data.expiresAt
         ? new Date(data.expiresAt)
-        : new Date(Date.now() + DEFAULT_SESSION_TTL_MS);
+        : new Date(now() + DEFAULT_SESSION_TTL_MS);
 
       let tx;
       try {
         tx = await paymentModel.createTransaction({
           sessionId,
           bookingRef: data.bookingRef,
+          bookingCode: data.bookingCode,
           amount: data.amount,
           currency: data.currency,
           description: data.description ?? null,
@@ -253,35 +295,16 @@ export function createPaymentService({
           expiresAt,
         });
       } catch (cause) {
-        if (
-          idempotencyKey &&
-          (cause.code === '23505' || cause.constraint?.includes('idempotency'))
-        ) {
-          const existing = await paymentModel.findByIdempotencyKey(idempotencyKey);
-          if (existing) {
-            const samePayload = existing.booking_ref === data.bookingRef &&
-              Number(existing.amount) === data.amount && existing.currency === data.currency &&
-              (existing.return_url ?? null) === (data.returnUrl ?? null);
-            if (!samePayload) {
-              const err = new Error('Idempotency-Key đã được dùng với payload khác');
-              err.status = 422;
-              err.code = 'IDEMPOTENCY_KEY_REUSED';
-              throw err;
-            }
-            const err = new Error('Yêu cầu cùng Idempotency-Key đang được xử lý');
-            err.status = 409;
-            err.code = 'REQUEST_IN_PROGRESS';
-            throw err;
-          }
-          const err = new Error('Yêu cầu cùng Idempotency-Key đang được xử lý');
-          err.status = 409;
-          err.code = 'REQUEST_IN_PROGRESS';
-          throw err;
-        }
+        await paymentModel.releaseIdempotencyKey(idempotencyKey);
         throw cause;
       }
 
-      return { created: true, session: formatSessionResponse(tx) };
+      const session = formatSessionResponse(tx);
+      await paymentModel.completeIdempotencyKey(idempotencyKey, {
+        responseStatus: 201,
+        responseBody: session,
+      });
+      return { statusCode: 201, session };
     },
 
     async getSessionForDisplay(sessionId, { requestId } = {}) {

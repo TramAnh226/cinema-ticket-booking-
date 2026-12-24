@@ -7,8 +7,8 @@ export * from './showtime.js';
 export * from './seat.js';
 export * from './masterdata.js';
 export * from './seats.js';
-export * from './pricing-combos.js';
 export * from './booking.js';
+export * from './pricing-combos.js';
 
 export const vietnamPhoneSchema = z
   .string()
