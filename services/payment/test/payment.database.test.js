@@ -71,6 +71,7 @@ databaseTest('only one concurrent request claims a payment idempotency key in Po
       table.integer('response_status').nullable();
       table.jsonb('response_body').nullable();
       table.timestamp('expires_at', { useTz: true }).notNullable();
+      table.timestamp('lock_expires_at', { useTz: true }).nullable();
       table.timestamps(true, true);
     });
 

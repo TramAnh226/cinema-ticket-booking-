@@ -60,6 +60,13 @@ jobs:
           PAYMENT_API_KEY: ci_test_payment_api_key_at_least_32_characters
           PAYMENT_WEBHOOK_SECRET: ci_test_webhook_secret_at_least_32_characters
 
+      - name: Run SOA PostgreSQL Recovery Tests
+        run: npm test --workspace=@cinema/payment --workspace=@cinema/notification
+        env:
+          NODE_ENV: test
+          PAYMENT_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
+          NOTIFICATION_TEST_DATABASE_URL: ${{ env.CORE_TEST_DATABASE_URL }}
+
       - name: Run Catalog PostgreSQL Integration Tests
         run: npm run test:catalog:db --workspace=@cinema/api
         env:

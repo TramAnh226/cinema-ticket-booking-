@@ -174,10 +174,10 @@ export function createNotificationService({
       throw makeError(422, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency-Key đã được dùng với payload khác');
     }
     if (existing.status === 'sent') return { replay: true, row: existing };
-    if (existing.status === 'pending') {
-      throw makeError(409, 'REQUEST_IN_PROGRESS', 'Yêu cầu gửi email đang được xử lý');
+    if (existing.status === 'uncertain') {
+      throw makeError(409, 'EMAIL_DELIVERY_UNCERTAIN', 'Cần đối chiếu SMTP trước khi gửi lại email');
     }
-    const claimed = await emailLogModel.claimFailedLog?.(existing.id);
+    const claimed = await emailLogModel.claimRetryableLog(existing.id, payloadHash);
     if (!claimed) throw makeError(409, 'REQUEST_IN_PROGRESS', 'Yêu cầu gửi email đang được xử lý');
     return { replay: false, row: claimed };
   }
@@ -256,8 +256,12 @@ export function createNotificationService({
         }
       }
 
+      const delivery = await emailLogModel.beginDelivery(logRow.id, logRow.lock_token);
+      if (!delivery) throw makeError(409, 'REQUEST_IN_PROGRESS', 'Yêu cầu gửi email đang được xử lý');
+      let smtpAccepted = false;
       try {
         await mailer.sendMail({
+          messageId: `<cinema-${logRow.id}@notifications.local>`,
           from: env.SMTP_FROM,
           to,
           subject: rendered.subject,
@@ -265,14 +269,27 @@ export function createNotificationService({
           html: rendered.html,
           ...(attachments.length ? { attachments } : {}),
         });
-        await emailLogModel.updateLog(logRow.id, { status: 'sent', errorMessage: null, sentAt: new Date() });
+        smtpAccepted = true;
+        const saved = await emailLogModel.updateLog(logRow.id,
+          { status: 'sent', errorMessage: null, sentAt: new Date() }, logRow.lock_token);
+        if (!saved) throw new Error('Delivery ownership changed');
         return { accepted: true, emailLogId: logRow.id, template, to };
       } catch (err) {
-        logger?.error?.({ requestId, err: err?.message }, 'Gửi email thất bại');
-        await emailLogModel.updateLog(logRow.id, {
-          status: 'failed', errorMessage: err?.message ?? 'SMTP error', sentAt: null,
-        });
-        throw makeError(502, 'EMAIL_SEND_FAILED', 'Không thể gửi email qua máy chủ SMTP');
+        const definitelyRejected = !smtpAccepted && (
+          ['EDNS', 'EAUTH', 'EENVELOPE'].includes(err?.code) ||
+          (err?.code === 'ECONNECTION' && err?.command === 'CONN') ||
+          (err?.responseCode >= 400 && err?.responseCode < 600)
+        );
+        const code = definitelyRejected ? 'EMAIL_SEND_FAILED' : 'EMAIL_DELIVERY_UNCERTAIN';
+        logger?.error?.({ requestId, emailLogId: logRow.id, code }, 'Gửi email thất bại');
+        try {
+          await emailLogModel.updateLog(logRow.id, {
+            status: definitelyRejected ? 'failed' : 'uncertain', errorMessage: code, sentAt: null,
+          }, logRow.lock_token);
+        } catch {
+          // Keep sending state; expiry turns it into uncertain, never a blind retry.
+        }
+        throw makeError(502, code, 'Không thể xác nhận gửi email qua máy chủ SMTP');
       }
     },
   };
