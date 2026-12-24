@@ -1,7 +1,7 @@
 import { db } from '../db/knex.js';
 
-function dateBucket(query) {
-  return query.select(db.raw("date_trunc('day', st.starts_at)::date::text as date"));
+function dateBucket(query, connection) {
+  return query.select(connection.raw("date_trunc('day', st.starts_at)::date::text as date"));
 }
 
 function analyticsBase(connection, { from, to, cinemaIds = null }) {
@@ -46,7 +46,7 @@ function metricsFor(connection, base, groupColumn = null) {
       connection.raw('coalesce(sum(seat_capacity.capacity), 0)::integer as capacity'),
     );
 
-  if (groupColumn === 'date') dateBucket(query);
+  if (groupColumn === 'date') dateBucket(query, connection);
   if (groupColumn === 'movie') query.select('m.id as id', 'm.title as label');
   if (groupColumn === 'cinema') query.select('c.id as id', 'c.name as label');
   if (groupColumn === 'date') query.groupBy('date');
