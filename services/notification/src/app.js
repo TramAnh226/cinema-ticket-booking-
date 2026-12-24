@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
-import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { env } from './config/env.js';
 import { createNotificationApiController } from './controllers/api/notification.controller.js';
@@ -9,7 +8,8 @@ import * as systemController from './controllers/system.controller.js';
 import { createV1Router } from './routes/api/v1.routes.js';
 import { createNotificationService } from './services/notification.service.js';
 
-export const logger = pino({ level: env.NODE_ENV === 'test' ? 'silent' : 'info' });
+import { logger } from './config/logger.js';
+export { logger };
 
 export function createNotificationApp({
   getPublicKeyPem = () => env.SERVICE_TOKEN_PUBLIC_KEY_PEM,

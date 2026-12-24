@@ -348,6 +348,7 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
           NODE_ENV: 'production',
           NOTIFICATION_DATABASE_URL:
             'postgresql://notification_user:notification_dev_pass@localhost:5432/cinema_notification',
+          SERVICE_TOKEN_PUBLIC_KEY_PEM: publicPem,
         }),
       ).toThrow(/Insecure production environment/);
     } finally {
@@ -357,6 +358,7 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
     const prodEnv = loadEnv({
       NODE_ENV: 'production',
       NOTIFICATION_DATABASE_URL: 'postgresql://prod_notif:strong@db:5432/cinema_notification',
+      SERVICE_TOKEN_PUBLIC_KEY_PEM: publicPem,
     });
     expect(prodEnv.NODE_ENV).toBe('production');
   });

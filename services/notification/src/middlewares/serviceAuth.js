@@ -29,6 +29,8 @@ export function buildServiceTokenVerifier({ getPublicKeyPem, requiredScope = 'ma
         algorithms: ['EdDSA'],
         issuer: 'cinema-core-api',
         audience: 'notification-service',
+        maxTokenAge: '60s',
+        requiredClaims: ['exp'],
       });
 
       const scopes = String(payload.scope || '').split(/\s+/).filter(Boolean);
