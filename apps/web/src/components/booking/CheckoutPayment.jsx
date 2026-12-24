@@ -47,7 +47,11 @@ export function CheckoutPayment({ order, view, onRedirectToPayment = redirect })
     networkMode: 'always',
     mutationFn: async () => {
       if (ownerOf(currentAuth.current) !== owner) throw new Error('Phiên đã thay đổi.');
-      return createBookingPaymentSession({ bookingId, contact });
+      return createBookingPaymentSession({
+        bookingId,
+        contact,
+        omitAuth: !currentAuth.current.user,
+      });
     },
   });
 

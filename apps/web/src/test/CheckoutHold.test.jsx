@@ -52,6 +52,7 @@ function setup({ guest = true, local = true, other = false, realBooking = false 
   const hold = holdAction([seat]).payload;
   const api = {
     book: vi.fn(),
+    refresh: vi.fn(() => Response.json({ user: member, accessToken: 'renewed' })),
     payment: vi.fn(() => ok(session())),
     redirect: vi.fn(),
     active: vi.fn(() => ok(hold)),
@@ -66,6 +67,7 @@ function setup({ guest = true, local = true, other = false, realBooking = false 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url, options) => {
+      if (url.endsWith('/auth/refresh')) return api.refresh();
       if (url.endsWith('/payment-sessions')) return api.payment(url, options);
       if (url.endsWith('/bookings')) return api.book(options);
       if (url.endsWith('/seat-holds/active')) return api.active(options);
@@ -982,6 +984,8 @@ it.each([true, false])(
     expect(options.headers.has('Idempotency-Key')).toBe(false);
     expect(options.body).toBe(guest ? JSON.stringify({ contact: 'an@example.com' }) : undefined);
     expect(options.headers.get('Authorization')).toBe(guest ? null : 'Bearer jwt');
+    expect(options.headers.has('X-Guest-Token')).toBe(false);
+    expect(api.book.mock.calls[0][0].headers.get('X-Guest-Token')).toBe(guest ? 'fixture' : null);
     expect(state().customerInfo).toBeNull();
     expect(state().order.contact).toBe(guest ? 'an@example.com' : undefined);
     expect(screen.getByRole('link', { name: 'Tra cứu vé' })).toHaveAttribute(
@@ -991,6 +995,28 @@ it.each([true, false])(
     expect(api.book).toHaveBeenCalledTimes(1);
   },
 );
+it('payment: a Guest 401 does not refresh JWT or retry until the Guest asks', async () => {
+  const { api, click } = await readyToBook();
+  api.book.mockReturnValueOnce(createdBooking());
+  api.payment.mockReturnValueOnce(error(401, 'UNAUTHORIZED'));
+  await click(/^Thanh toán/);
+  await screen.findByRole('alert');
+  expect(api.refresh).not.toHaveBeenCalled();
+  expect(api.payment).toHaveBeenCalledTimes(1);
+  expect(api.redirect).not.toHaveBeenCalled();
+
+  await click('Thử lại thanh toán');
+  await waitFor(() => expect(api.redirect).toHaveBeenCalledWith(paymentUrl));
+  expect(api.payment).toHaveBeenCalledTimes(2);
+  for (const [url, options] of api.payment.mock.calls) {
+    expect(url).toMatch('/bookings/' + seatId(9) + '/payment-sessions');
+    expect(options.body).toBe(JSON.stringify({ contact: member.email }));
+    expect(options.headers.has('Authorization')).toBe(false);
+    expect(options.headers.has('X-Guest-Token')).toBe(false);
+  }
+  expect(api.book).toHaveBeenCalledTimes(1);
+});
+
 it('payment: replaces a booking URL from another origin before redirecting a Guest', async () => {
   const { api, click } = await readyToBook();
   api.book.mockReturnValueOnce(await withPayment({ paymentUrl: 'https://other.example/pay/1' }));
