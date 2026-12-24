@@ -42,6 +42,8 @@ export function useCatalogMutation(resource) {
 }
 
 export function movieError(error) {
+  if (error.code === 'MOVIE_HAS_ACTIVE_SHOWTIMES')
+    return 'Chưa thể kết thúc phim vì vẫn còn suất chiếu chưa kết thúc.';
   if (error.code === 'RESOURCE_IN_USE')
     return 'Phim đang được sử dụng. Hãy kiểm tra các suất chiếu liên quan trước khi xóa.';
   if (error.status === 403) return 'Bạn không có quyền quản lý phim.';

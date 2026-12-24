@@ -12,6 +12,11 @@ import SeatMapPage from '../pages/SeatMapPage';
 vi.mock('../lib/apiClient', () => ({ apiFetch: vi.fn(), clearInMemoryGuestToken: vi.fn() }));
 vi.mock('../lib/seatHoldApi', () => ({ prepareSeatHold: vi.fn(), activeSeatHoldOptions: vi.fn() }));
 vi.mock('../contexts/AuthContext', () => ({ useOptionalAuth: vi.fn() }));
+// These SeatMap tests drive transfer status through TransferControls.
+// SeatMapCheckout.test.jsx exercises the real provider and Guest handoff.
+vi.mock('../contexts/useHoldTransfer', () => ({
+  useHoldTransfer: (state) => ({ status: state.holdTransfer }),
+}));
 // Simulate Checkout's hold actions and transfer state alongside the real B selection reducer.
 vi.mock('../contexts/bookingReducer', async (importOriginal) => {
   const original = await importOriginal();

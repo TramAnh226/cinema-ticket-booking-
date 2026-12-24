@@ -1,8 +1,16 @@
 import { Router } from 'express';
-import * as shareController from '../controllers/share.controller.js';
+import { catalogSlugParamsSchema } from '@cinema/shared';
+import { createShareController } from '../controllers/share.controller.js';
+import { createCatalogModel } from '../models/catalog.model.js';
+import { createShowtimeModel } from '../models/showtime.model.js';
+import { validateParams } from '../middlewares/validate.js';
 
-const router = Router();
-
-router.get('/movies/:slug', shareController.showMovieShare);
-
-export default router;
+export function createShareRouter({
+  catalogModel = createCatalogModel(),
+  showtimeModel = createShowtimeModel(),
+} = {}) {
+  const router = Router();
+  const controller = createShareController({ catalogModel, showtimeModel });
+  router.get('/movies/:slug', validateParams(catalogSlugParamsSchema), controller.showMovieShare);
+  return router;
+}

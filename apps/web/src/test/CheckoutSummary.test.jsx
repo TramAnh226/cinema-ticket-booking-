@@ -1,3 +1,4 @@
+import { showId, seatId, holdAction } from './holdFixture';
 import { SEAT_TYPES } from '@cinema/shared';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,21 +7,25 @@ import { BookingProvider, useBooking } from '@/contexts/BookingContext';
 import { CheckoutPage } from '@/pages/CheckoutPage';
 
 const showtime = {
-  id: 'show-1',
+  id: showId,
   movieTitle: 'Mùa hè bên sông',
   format: '2D',
   cinemaName: 'CineVN Quận 1',
   screenName: 'Phòng 2',
-  startsAt: '2026-12-17T13:00:00Z',
+  startsAt: '2099-12-17T13:00:00Z',
 };
 
 function BookingFixture() {
   const { dispatch } = useBooking();
   function selectSeats() {
     dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId: showtime.id } });
-    for (const label of ['D4', 'D5']) {
-      dispatch({ type: 'TOGGLE_SEAT', payload: { id: label, label, type: SEAT_TYPES.NORMAL } });
+    for (const [index, label] of ['D4', 'D5'].entries()) {
+      dispatch({
+        type: 'TOGGLE_SEAT',
+        payload: { id: seatId(index), label, type: SEAT_TYPES.NORMAL },
+      });
     }
+    dispatch(holdAction([{ id: seatId(0) }, { id: seatId(1) }]));
     dispatch({ type: 'SET_STEP', payload: 'combos' });
   }
   return (

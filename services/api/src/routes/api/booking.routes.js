@@ -9,6 +9,8 @@ import {
   createBookingPaymentSessionSchema,
   createBookingSchema,
   myBookingsQuerySchema,
+  staffCheckInRequestSchema,
+  staffShowtimeParamsSchema,
 } from '@cinema/shared';
 
 import { env } from '../../config/env.js';
@@ -19,7 +21,10 @@ import {
   authenticateOrGuest as defaultAuthenticateOrGuest,
   authorize,
   createOwnerAuthMiddlewares,
+  scopeToCinema,
 } from '../../middlewares/auth.js';
+import { AppError } from '../../middlewares/errorHandler.js';
+
 import { createOptionalCustomerActor } from '../../middlewares/bookingAuth.js';
 import { idempotency } from '../../middlewares/idempotency.js';
 import { createRateLimiter, noStorePersonalData } from '../../middlewares/security.js';
@@ -152,6 +157,61 @@ export function createBookingRouter({
     optionalCustomerActor,
     validateBody(cancelBookingRequestSchema.optional()),
     controller.cancelBooking,
+  );
+
+  const loadStaffBooking = async (req, _res, next) => {
+    try {
+      const booking = await bookingModel.findBookingByCodeForStaff(req.validatedBody.bookingCode);
+      if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
+      req.staffBooking = booking;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  const loadStaffShowtimeCinema = async (req, _res, next) => {
+    try {
+      const cinemaId = await bookingModel.findCinemaIdForShowtime(
+        req.validatedParams.showtimeId,
+      );
+      if (!cinemaId) throw new AppError(404, 'SHOWTIME_NOT_FOUND', 'Không tìm thấy suất chiếu');
+      req.staffCinemaId = cinemaId;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  const staffRoles = authorize(ROLES.STAFF, ROLES.MANAGER, ROLES.ADMIN);
+  router.post(
+    '/staff/bookings/check-in',
+    noStorePersonalData,
+    authenticate,
+    staffRoles,
+    validateBody(staffCheckInRequestSchema),
+    loadStaffBooking,
+    scopeToCinema((req) => req.staffBooking.cinemaId),
+    controller.checkInBooking,
+  );
+
+  router.get(
+    '/staff/showtimes',
+    noStorePersonalData,
+    authenticate,
+    staffRoles,
+    controller.listStaffShowtimes,
+  );
+
+  router.get(
+    '/staff/showtimes/:showtimeId/audience',
+    noStorePersonalData,
+    authenticate,
+    staffRoles,
+    validateParams(staffShowtimeParamsSchema),
+    loadStaffShowtimeCinema,
+    scopeToCinema((req) => req.staffCinemaId),
+    controller.listShowtimeAudience,
   );
 
   return router;

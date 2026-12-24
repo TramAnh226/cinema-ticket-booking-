@@ -424,6 +424,196 @@ export function createBookingModel(
   }
 
   return {
+    async findBookingByCodeForStaff(bookingCode) {
+      const normalizedCode = String(bookingCode ?? '').trim().toUpperCase();
+      const row = await connection('bookings as b')
+        .join('showtimes as st', 'st.id', 'b.showtime_id')
+        .join('screens as sc', 'sc.id', 'st.screen_id')
+        .join('cinemas as c', 'c.id', 'sc.cinema_id')
+        .join('movies as m', 'm.id', 'st.movie_id')
+        .leftJoin('users as u', 'u.id', 'b.user_id')
+        .select(
+          'b.id as bookingId',
+          'b.booking_code as bookingCode',
+          'b.status',
+          'b.checked_in_at as checkedInAt',
+          'b.showtime_id as showtimeId',
+          'c.id as cinemaId',
+          'c.name as cinemaName',
+          'sc.name as screenName',
+          'm.title as movieTitle',
+          'st.starts_at as startsAt',
+          'st.format',
+          connection.raw('COALESCE(u.full_name, b.guest_name) as customerName'),
+        )
+        .where('b.booking_code', normalizedCode)
+        .first();
+      if (!row) return null;
+
+      const seats = await connection('booking_seats as bs')
+        .join('seats as s', 's.id', 'bs.seat_id')
+        .select('s.row_label as rowLabel', 's.col_number as colNumber')
+        .where({ 'bs.booking_id': row.bookingId, 'bs.active': true })
+        .orderBy('s.row_label')
+        .orderBy('s.col_number');
+
+      return {
+        bookingId: row.bookingId,
+        bookingCode: row.bookingCode,
+        status: row.status,
+        checkedInAt: toIsoOrNull(row.checkedInAt),
+        customerName: row.customerName,
+        cinemaId: row.cinemaId,
+        showtimeId: row.showtimeId,
+        showtime: {
+          movieTitle: row.movieTitle,
+          cinemaName: row.cinemaName,
+          screenName: row.screenName,
+          startsAt: toIsoOrNull(row.startsAt),
+          format: row.format,
+        },
+        seats: seats.map((seat) => ({
+          rowLabel: seat.rowLabel,
+          colNumber: Number(seat.colNumber),
+          label: `${seat.rowLabel}${seat.colNumber}`,
+        })),
+      };
+    },
+
+    async findCinemaIdForShowtime(showtimeId) {
+      const row = await connection('showtimes as st')
+        .join('screens as sc', 'sc.id', 'st.screen_id')
+        .join('cinemas as c', 'c.id', 'sc.cinema_id')
+        .select('c.id as cinemaId')
+        .where('st.id', showtimeId)
+        .first();
+      return row?.cinemaId ?? null;
+    },
+
+    async listUpcomingShowtimesForStaff(cinemaIds, { includeAll = false } = {}) {
+      const query = connection('showtimes as st')
+        .join('screens as sc', 'sc.id', 'st.screen_id')
+        .join('cinemas as c', 'c.id', 'sc.cinema_id')
+        .join('movies as m', 'm.id', 'st.movie_id')
+        .select(
+          'st.id as showtimeId',
+          'st.starts_at as startsAt',
+          'st.format',
+          'c.id as cinemaId',
+          'c.name as cinemaName',
+          'sc.name as screenName',
+          'm.title as movieTitle',
+        )
+        .where('st.status', 'on_sale')
+        .where('st.starts_at', '>', connection.fn.now())
+        .where('c.is_active', true)
+        .where('sc.is_active', true)
+        .orderBy('st.starts_at')
+        .limit(100);
+      if (!includeAll) {
+        if (!cinemaIds?.length) return [];
+        query.whereIn('c.id', cinemaIds);
+      }
+      const rows = await query;
+      return rows.map((row) => ({
+        id: row.showtimeId,
+        movieTitle: row.movieTitle,
+        cinemaId: row.cinemaId,
+        cinemaName: row.cinemaName,
+        screenName: row.screenName,
+        startsAt: toIsoOrNull(row.startsAt),
+        format: row.format,
+      }));
+    },
+
+    async listShowtimeAudienceForStaff(showtimeId) {
+      const showtime = await connection('showtimes as st')
+        .join('screens as sc', 'sc.id', 'st.screen_id')
+        .join('cinemas as c', 'c.id', 'sc.cinema_id')
+        .join('movies as m', 'm.id', 'st.movie_id')
+        .select(
+          'st.id as showtimeId',
+          'st.starts_at as startsAt',
+          'st.format',
+          'c.id as cinemaId',
+          'c.name as cinemaName',
+          'sc.name as screenName',
+          'm.title as movieTitle',
+        )
+        .where('st.id', showtimeId)
+        .first();
+      if (!showtime) return null;
+
+      const rows = await connection('bookings as b')
+        .leftJoin('users as u', 'u.id', 'b.user_id')
+        .select(
+          'b.id as bookingId',
+          'b.booking_code as bookingCode',
+          'b.status',
+          'b.checked_in_at as checkedInAt',
+          connection.raw('COALESCE(u.full_name, b.guest_name) as customerName'),
+        )
+        .where('b.showtime_id', showtimeId)
+        .whereIn('b.status', [BOOKING_STATUSES.CONFIRMED, BOOKING_STATUSES.CHECKED_IN])
+        .orderBy('b.booking_code');
+
+      const seats = rows.length
+        ? await connection('booking_seats as bs')
+            .join('seats as s', 's.id', 'bs.seat_id')
+            .select('bs.booking_id as bookingId', 's.row_label as rowLabel', 's.col_number as colNumber')
+            .whereIn('bs.booking_id', rows.map((row) => row.bookingId))
+            .where('bs.active', true)
+            .orderBy('s.row_label')
+            .orderBy('s.col_number')
+        : [];
+      const seatMap = new Map();
+      for (const seat of seats) {
+        if (!seatMap.has(seat.bookingId)) seatMap.set(seat.bookingId, []);
+        seatMap.get(seat.bookingId).push(`${seat.rowLabel}${seat.colNumber}`);
+      }
+
+      return {
+        showtime: {
+          id: showtime.showtimeId,
+          movieTitle: showtime.movieTitle,
+          cinemaName: showtime.cinemaName,
+          screenName: showtime.screenName,
+          startsAt: toIsoOrNull(showtime.startsAt),
+          format: showtime.format,
+        },
+        audience: rows.map((row) => ({
+          bookingId: row.bookingId,
+          bookingCode: row.bookingCode,
+          customerName: row.customerName,
+          status: row.status,
+          checkedInAt: toIsoOrNull(row.checkedInAt),
+          seats: seatMap.get(row.bookingId) ?? [],
+        })),
+      };
+    },
+
+    async checkInBooking({ bookingId, actor = 'staff' }) {
+      return connection.transaction(async (trx) => {
+        const updated = await applyBookingTransition(trx, {
+          bookingId,
+          to: BOOKING_STATUSES.CHECKED_IN,
+          actor,
+          allowedFromStatuses: [BOOKING_STATUSES.CONFIRMED],
+        });
+        if (!updated) return null;
+        const detail = await loadBookingDetailById(trx, bookingId, { maskPii: false });
+        return {
+          bookingId: detail.bookingId,
+          bookingCode: detail.bookingCode,
+          status: detail.status,
+          checkedInAt: detail.checkedInAt,
+          qrPayload: detail.qrPayload,
+          seats: detail.seats.map((seat) => `${seat.rowLabel}${seat.colNumber}`),
+          showtime: detail.showtime,
+        };
+      });
+    },
+
     async createBookingFromHold({ actor, input, idempotency, paymentClient, requestId }) {
       if (actor.type === 'guest' && !input.guest) {
         throw new AppError(

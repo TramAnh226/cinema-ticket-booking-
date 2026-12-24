@@ -418,7 +418,7 @@ test('validates age ratings on PATCH against the stored movie status', async () 
   );
   assert.equal((await adminRequest('patch', path).send({ ageRating: null })).status, 422);
   assert.equal(
-    (await adminRequest('patch', path).send({ status: 'ended', ageRating: null })).status,
+    (await adminRequest('patch', path).send({ status: 'coming_soon', ageRating: null })).status,
     200,
   );
 });

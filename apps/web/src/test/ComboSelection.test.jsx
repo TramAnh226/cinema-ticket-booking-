@@ -1,3 +1,4 @@
+import { showId, seatId, holdAction } from './holdFixture';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
@@ -12,15 +13,16 @@ const options = [
 function Fixture() {
   const { dispatch } = useBooking();
   function start() {
-    dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId: 'show' } });
-    dispatch({ type: 'TOGGLE_SEAT', payload: { id: '1', label: 'D4', type: 'normal' } });
+    dispatch({ type: 'INIT_SHOWTIME', payload: { showtimeId: showId } });
+    dispatch({ type: 'TOGGLE_SEAT', payload: { id: seatId(0), label: 'D4', type: 'normal' } });
+    dispatch(holdAction([{ id: seatId(0) }]));
     dispatch({ type: 'SET_STEP', payload: 'combos' });
   }
   return (
     <>
       <button onClick={start}>Chọn ghế</button>
       <CheckoutPage
-        showtime={{ id: 'show', startsAt: '2026-12-17T13:00:00Z' }}
+        showtime={{ id: showId, startsAt: '2099-12-17T13:00:00Z' }}
         pricing={{ basePrice: 75000 }}
         comboOptions={options}
       />

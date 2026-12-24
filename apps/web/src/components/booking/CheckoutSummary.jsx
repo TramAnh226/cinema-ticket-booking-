@@ -64,6 +64,8 @@ export function CheckoutSummary({
   seats,
   combos,
   totals,
+  holdTimer,
+  changeSeats,
   priceUpdate,
   onDecrementCombo,
   children,
@@ -81,7 +83,8 @@ export function CheckoutSummary({
           <Ticket className="size-5 text-brand" aria-hidden="true" />
           Tóm tắt đơn vé
         </h2>
-        <div className="flex items-start justify-between gap-3 border-t pt-4">
+        {holdTimer}
+        <div className="flex items-start justify-between gap-3">
           <p className="text-xl font-bold tracking-tight wrap-anywhere">{showtime.movieTitle}</p>
           <Badge variant="secondary" className="mt-1">
             {showtime.format}
@@ -110,6 +113,7 @@ export function CheckoutSummary({
               </li>
             ))}
           </ul>
+          {changeSeats}
         </div>
       </Card>
       <Card className="order-last gap-3 px-5 py-5 sm:px-6 lg:rounded-t-none lg:border-t lg:border-dashed">

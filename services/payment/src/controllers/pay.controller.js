@@ -43,7 +43,7 @@ function renderNotFoundPage() {
 
 function renderCheckoutPage(tx, safeReturnUrl) {
   const safeSessionId = escapeHtml(tx.session_id);
-  const safeBookingRef = escapeHtml(tx.booking_ref);
+  const safeBookingRef = escapeHtml(tx.booking_code || tx.booking_ref);
   const safeDescription = escapeHtml(tx.description || 'Thanh toán vé xem phim CineVN');
   const safeAmount = escapeHtml(formatVND(tx.amount));
   const safeExpiresAt = escapeHtml(formatDateTimeVN(tx.expires_at));
