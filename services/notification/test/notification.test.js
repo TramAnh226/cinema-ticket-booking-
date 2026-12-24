@@ -4,7 +4,11 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNotificationApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
-import { renderEmailTemplate, sanitizeHttpUrl } from '../src/services/notification.service.js';
+import {
+  buildTransportOptions,
+  renderEmailTemplate,
+  sanitizeHttpUrl,
+} from '../src/services/notification.service.js';
 import { escapeHtml } from '../src/utils/emailHelpers.js';
 
 function createInMemoryEmailLogModel() {
@@ -174,6 +178,30 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
     expect(sentMails).toHaveLength(1);
   });
 
+  it('retries a failed email with the same idempotency key without creating a second log', async () => {
+    const token = await signToken();
+    const key = 'b1a7fb14-929e-5fa4-9df6-b9d4c997b726';
+    const send = () => request(app)
+      .post('/api/v1/notifications/send')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send({ template: 'verify-email', to: 'retry@example.com', data: { verifyUrl: 'https://cinevn.local/verify' } });
+
+    shouldFailMailer = true;
+    const failed = await send();
+    expect(failed.status).toBe(502);
+    expect(emailLogModel.logs).toHaveLength(1);
+    expect(emailLogModel.logs[0].status).toBe('failed');
+
+    shouldFailMailer = false;
+    const retried = await send();
+    expect(retried.status).toBe(202);
+    expect(retried.body.emailLogId).toBe(emailLogModel.logs[0].id);
+    expect(emailLogModel.logs).toHaveLength(1);
+    expect(emailLogModel.logs[0].status).toBe('sent');
+    expect(sentMails).toHaveLength(1);
+  });
+
   it('returns 409 REQUEST_IN_PROGRESS when a matching idempotency key is pending', async () => {
     let releaseMailer;
     let markStarted;
@@ -331,5 +359,35 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
       NOTIFICATION_DATABASE_URL: 'postgresql://prod_notif:strong@db:5432/cinema_notification',
     });
     expect(prodEnv.NODE_ENV).toBe('production');
+  });
+
+  it('supports optional SMTP_USER/SMTP_PASS auth and rejects half-configured credentials', () => {
+    const localEnv = loadEnv({ NODE_ENV: 'development' });
+    expect(localEnv.SMTP_USER).toBe('');
+    expect(localEnv.SMTP_PASS).toBe('');
+    expect(buildTransportOptions(localEnv)).not.toHaveProperty('auth');
+
+    const cloudEnv = loadEnv({
+      NODE_ENV: 'development',
+      SMTP_HOST: 'smtp.example.com',
+      SMTP_PORT: '587',
+      SMTP_SECURE: 'false',
+      SMTP_USER: 'apikey',
+      SMTP_PASS: 'secret-pass',
+    });
+    expect(buildTransportOptions(cloudEnv)).toEqual({
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+      auth: { user: 'apikey', pass: 'secret-pass' },
+    });
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'development', SMTP_USER: 'only-user' })).toThrow();
+      expect(() => loadEnv({ NODE_ENV: 'development', SMTP_PASS: 'only-pass' })).toThrow();
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });

@@ -52,3 +52,45 @@ databaseTest('only one concurrent status update wins in PostgreSQL', async () =>
     await admin.destroy();
   }
 });
+
+databaseTest('only one concurrent request claims a payment idempotency key in PostgreSQL', async () => {
+  const databaseUrl = process.env.PAYMENT_TEST_DATABASE_URL;
+  const schema = `payment_idempotency_${crypto.randomUUID().replaceAll('-', '')}`;
+  const admin = knex({ client: 'pg', connection: databaseUrl });
+  let db;
+  let schemaCreated = false;
+
+  try {
+    await admin.raw('CREATE SCHEMA ??', [schema]);
+    schemaCreated = true;
+    db = knex({ client: 'pg', connection: databaseUrl, searchPath: [schema], pool: { min: 0, max: 5 } });
+    await db.schema.createTable('payment_idempotency_keys', (table) => {
+      table.string('idempotency_key', 128).primary();
+      table.string('payload_hash', 64).notNullable();
+      table.string('status', 20).notNullable();
+      table.integer('response_status').nullable();
+      table.jsonb('response_body').nullable();
+      table.timestamp('expires_at', { useTz: true }).notNullable();
+      table.timestamps(true, true);
+    });
+
+    const model = createPaymentModel(db);
+    const input = {
+      idempotencyKey: crypto.randomUUID(),
+      payloadHash: 'a'.repeat(64),
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const claims = await Promise.all([
+      model.claimIdempotencyKey(input),
+      model.claimIdempotencyKey(input),
+    ]);
+
+    expect(claims.filter((result) => result.claimed)).toHaveLength(1);
+    expect(claims.filter((result) => !result.claimed)).toHaveLength(1);
+    expect(await db('payment_idempotency_keys').where({ idempotency_key: input.idempotencyKey })).toHaveLength(1);
+  } finally {
+    if (db) await db.destroy();
+    if (schemaCreated) await admin.raw('DROP SCHEMA ?? CASCADE', [schema]);
+    await admin.destroy();
+  }
+});
