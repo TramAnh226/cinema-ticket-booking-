@@ -1,29 +1,83 @@
-import { Link } from 'react-router';
-import { ROLES } from '@cinema/shared';
-import { useOptionalAuth } from '@/contexts/AuthContext';
-import { Button } from '@/components/ui/button';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { fetchAdminAnalytics } from '@/lib/adminAnalyticsApi';
+
+function dateInputValue(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function money(value) {
+  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value || 0);
+}
+
+function rangeStart(days) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() - days);
+  return dateInputValue(date);
+}
 
 export default function AdminDashboardPage() {
-  const auth = useOptionalAuth();
-  const isAdmin = auth?.user?.role === ROLES.ADMIN;
+  const [from, setFrom] = useState(() => rangeStart(29));
+  const [to, setTo] = useState(() => dateInputValue(new Date()));
+  const query = useQuery({
+    queryKey: ['admin-analytics', from, to],
+    queryFn: () => fetchAdminAnalytics({
+      from: new Date(`${from}T00:00:00.000Z`).toISOString(),
+      to: new Date(`${to}T23:59:59.999Z`).toISOString(),
+    }),
+    enabled: Boolean(from && to && from <= to),
+  });
+  const data = query.data?.data;
+  const daily = useMemo(() => data?.daily ?? [], [data]);
 
   return (
     <section className="space-y-6 rounded-2xl border border-border bg-card p-6 text-card-foreground">
-      <div>
-        <h1 className="text-xl font-bold">Bảng điều khiển Vận hành & Quản trị</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Route được tách bundle riêng bằng React.lazy() để giữ kích thước tải ban đầu nhỏ hơn 250 KB
-          (gzip).
-        </p>
-      </div>
-
-      {isAdmin && (
-        <div className="flex flex-wrap gap-3">
-          <Button asChild>
-            <Link to="/admin/users">Quản lý Người dùng & Phân quyền</Link>
-          </Button>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold">Dashboard thống kê</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Doanh thu, số vé và tỉ lệ lấp đầy theo thời gian.</p>
         </div>
+        <div className="flex flex-wrap gap-3">
+          <label className="grid gap-1 text-sm">Từ ngày<input className="rounded-md border border-input bg-background px-3 py-2" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+          <label className="grid gap-1 text-sm">Đến ngày<input className="rounded-md border border-input bg-background px-3 py-2" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+        </div>
+      </div>
+      {from > to && <p role="alert" className="text-sm text-destructive">Ngày bắt đầu phải trước ngày kết thúc.</p>}
+      {query.isPending && <p role="status" className="text-sm text-muted-foreground">Đang tải thống kê...</p>}
+      {query.isError && <p role="alert" className="text-sm text-destructive">Không thể tải dashboard. Vui lòng thử lại.</p>}
+      {data && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Metric label="Doanh thu" value={money(data.totals.revenue)} />
+            <Metric label="Đơn đã xác nhận" value={data.totals.bookings.toLocaleString('vi-VN')} />
+            <Metric label="Vé đã bán" value={data.totals.tickets.toLocaleString('vi-VN')} />
+            <Metric label="Tỉ lệ lấp đầy" value={`${data.totals.occupancyRate}%`} />
+          </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <ChartPanel title="Doanh thu theo ngày">
+              <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis tickFormatter={(value) => `${Math.round(value / 1000000)}tr`} /><Tooltip formatter={(value) => money(value)} /><Line type="monotone" dataKey="revenue" name="Doanh thu" stroke="hsl(var(--primary))" strokeWidth={2} /></LineChart></ResponsiveContainer>
+            </ChartPanel>
+            <ChartPanel title="Tỉ lệ lấp đầy theo ngày">
+              <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Line type="monotone" dataKey="occupancyRate" name="Lấp đầy" stroke="#16a34a" strokeWidth={2} /></LineChart></ResponsiveContainer>
+            </ChartPanel>
+            <ChartPanel title="Doanh thu theo phim">
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" tickFormatter={(value) => `${Math.round(value / 1000000)}tr`} /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => money(value)} /><Legend /><Bar dataKey="revenue" name="Doanh thu" fill="hsl(var(--primary))" /></BarChart></ResponsiveContainer>
+            </ChartPanel>
+            <ChartPanel title="Doanh thu theo cụm rạp">
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis tickFormatter={(value) => `${Math.round(value / 1000000)}tr`} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="revenue" name="Doanh thu" fill="#7c3aed" /></BarChart></ResponsiveContainer>
+            </ChartPanel>
+          </div>
+        </>
       )}
     </section>
   );
+}
+
+function Metric({ label, value }) {
+  return <article className="rounded-xl border border-border p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-xl font-semibold">{value}</p></article>;
+}
+
+function ChartPanel({ title, children }) {
+  return <section className="rounded-xl border border-border p-4"><h2 className="mb-4 font-semibold">{title}</h2><div className="h-64">{children}</div></section>;
 }

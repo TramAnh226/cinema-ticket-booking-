@@ -55,7 +55,14 @@ export const router = createBrowserRouter([
           </RequireAdmin>
         ),
         children: [
-          { index: true, element: <AdminDashboardRoute /> },
+      {
+        index: true,
+        element: (
+          <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER]}>
+            <AdminDashboardRoute />
+          </RequireAdmin>
+        ),
+      },
           {
             path: 'cinemas',
             element: (
