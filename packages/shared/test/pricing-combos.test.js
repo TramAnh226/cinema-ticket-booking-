@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  comboListQuerySchema,
   comboResponseSchema,
   createComboSchema,
   createPricingRuleSchema,
@@ -140,5 +141,18 @@ describe('Combo schemas', () => {
       false,
     );
     expect(comboResponseSchema.safeParse({ ...validDto, price: '65000' }).success).toBe(false);
+  });
+});
+
+describe('Combo list query schema', () => {
+  it('applies paging defaults, coerces strings and rejects out-of-range or unknown params', () => {
+    expect(comboListQuerySchema.parse({})).toMatchObject({ page: 1, pageSize: 20 });
+    expect(comboListQuerySchema.parse({ page: '2', pageSize: '100' })).toMatchObject({
+      page: 2,
+      pageSize: 100,
+    });
+    for (const query of [{ page: '0' }, { pageSize: '101' }, { sort: 'price' }]) {
+      expect(comboListQuerySchema.safeParse(query).success).toBe(false);
+    }
   });
 });

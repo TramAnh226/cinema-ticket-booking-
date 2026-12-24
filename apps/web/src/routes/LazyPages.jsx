@@ -13,6 +13,8 @@ const LazyForgotPasswordPage = lazy(() => import('../pages/ForgotPasswordPage'))
 const LazyResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage'));
 const LazyProfilePage = lazy(() => import('../pages/ProfilePage'));
 const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
+const LazyMyBookingsPage = lazy(() => import('../pages/MyBookingsPage'));
+const LazyBookingDetailPage = lazy(() => import('../pages/BookingDetailPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
 const LazyStaffCheckinPage = lazy(() => import('../pages/StaffCheckinPage'));
 const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
@@ -99,6 +101,22 @@ export function LookupRoute() {
   return (
     <PageSuspense>
       <LazyLookupPage />
+    </PageSuspense>
+  );
+}
+
+export function MyBookingsRoute() {
+  return (
+    <PageSuspense>
+      <LazyMyBookingsPage />
+    </PageSuspense>
+  );
+}
+
+export function BookingDetailRoute() {
+  return (
+    <PageSuspense>
+      <LazyBookingDetailPage />
     </PageSuspense>
   );
 }

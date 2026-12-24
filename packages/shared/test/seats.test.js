@@ -93,3 +93,14 @@ describe('Seats response schema', () => {
     expect(seatResponseSchema.safeParse(missingScreen).success).toBe(false);
   });
 });
+
+describe('Seats write schema limits', () => {
+  it('accepts 26 rows, 30 seats per row and a three-letter row label', () => {
+    const rows = Array.from({ length: 26 }, (_, idx) => ({
+      rowLabel: `AA${String.fromCharCode(65 + idx)}`,
+      seatCount: 30,
+      seatType: 'normal',
+    }));
+    expect(createSeatsSchema.safeParse({ rows }).success).toBe(true);
+  });
+});

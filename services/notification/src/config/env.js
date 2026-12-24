@@ -25,6 +25,11 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v === 'true'),
   SMTP_FROM: z.string().default('Cinema Booking <no-reply@cinema.local>'),
+  SMTP_USER: z.string().optional().default(''),
+  SMTP_PASS: z.string().optional().default(''),
+}).refine((data) => Boolean(data.SMTP_USER) === Boolean(data.SMTP_PASS), {
+  message: 'SMTP_USER và SMTP_PASS phải được cấu hình cùng nhau',
+  path: ['SMTP_USER'],
 });
 
 export const loadEnv = createEnvLoader({
