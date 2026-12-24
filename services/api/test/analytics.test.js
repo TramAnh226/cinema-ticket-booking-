@@ -2,6 +2,7 @@ import '../src/openapi/extendZod.js';
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { createAnalyticsModel } from '../src/models/analytics.model.js';
 
 describe('GET /api/v1/admin/analytics/dashboard', () => {
   function createTestApp(user) {
@@ -23,6 +24,28 @@ describe('GET /api/v1/admin/analytics/dashboard', () => {
       to: '2026-12-31T23:59:59.999Z',
       cinemaIds: ['cinema-1'],
     });
+  });
+
+  const range = { from: '2026-12-01T00:00:00+07:00', to: '2027-01-01T00:00:00+07:00' };
+
+  it.each(['staff', 'customer'])('denies %s before querying analytics', async role => {
+    const { app, analyticsModel } = createTestApp({ role });
+    const res = await request(app).get('/api/v1/admin/analytics/dashboard').query(range);
+    expect(res.status).toBe(403);
+    expect(analyticsModel.getDashboard).not.toHaveBeenCalled();
+  });
+
+  it('returns empty metrics without querying the database for an unassigned manager', async () => {
+    const { app, analyticsModel } = createTestApp({ role: 'manager', cinemaIds: [] });
+    const connection = vi.fn();
+    analyticsModel.getDashboard.mockImplementation(createAnalyticsModel(connection).getDashboard);
+    const res = await request(app).get('/api/v1/admin/analytics/dashboard').query(range);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      totals: { revenue: 0, bookings: 0, tickets: 0, capacity: 0, occupancyRate: 0 },
+      daily: [], movies: [], cinemas: [],
+    });
+    expect(connection).not.toHaveBeenCalled();
   });
 
   it('rejects a reversed date range', async () => {

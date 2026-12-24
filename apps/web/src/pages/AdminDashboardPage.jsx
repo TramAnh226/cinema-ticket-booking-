@@ -3,21 +3,19 @@ import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fetchAdminAnalytics } from '@/lib/adminAnalyticsApi';
 import { Link } from 'react-router';
-import { ROLES } from '@cinema/shared';
+import { ROLES, TIMEZONE } from '@cinema/shared';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 
-function dateInputValue(date) {
+const vietnamDate = new Intl.DateTimeFormat('sv-SE', { timeZone: TIMEZONE });
+
+function shiftDate(day, days) {
+  const date = new Date(day);
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
 function money(value) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value || 0);
-}
-
-function rangeStart(days) {
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() - days);
-  return dateInputValue(date);
 }
 
 export default function AdminDashboardPage() {
@@ -35,15 +33,16 @@ export default function AdminDashboardPage() {
 }
 
 function AnalyticsDashboard({ user }) {
-  const [from, setFrom] = useState(() => rangeStart(29));
-  const [to, setTo] = useState(() => dateInputValue(new Date()));
+  const [to, setTo] = useState(() => vietnamDate.format(new Date()));
+  const [from, setFrom] = useState(() => shiftDate(to, -29));
+  const isRangeValid = Boolean(from && to && from <= to);
   const query = useQuery({
     queryKey: ['admin-analytics', user.id, user.role, user.cinemaIds, from, to],
     queryFn: () => fetchAdminAnalytics({
-      from: new Date(`${from}T00:00:00.000Z`).toISOString(),
-      to: new Date(`${to}T23:59:59.999Z`).toISOString(),
+      from: `${from}T00:00:00+07:00`,
+      to: `${shiftDate(to, 1)}T00:00:00+07:00`,
     }),
-    enabled: Boolean(from && to && from <= to),
+    enabled: isRangeValid,
   });
   const data = query.data?.data;
   const daily = useMemo(() => data?.daily ?? [], [data]);
@@ -60,8 +59,8 @@ function AnalyticsDashboard({ user }) {
           <label className="grid gap-1 text-sm">Đến ngày<input className="rounded-md border border-input bg-background px-3 py-2" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
         </div>
       </div>
-      {from > to && <p role="alert" className="text-sm text-destructive">Ngày bắt đầu phải trước ngày kết thúc.</p>}
-      {query.isPending && <p role="status" className="text-sm text-muted-foreground">Đang tải thống kê...</p>}
+      {from && to && from > to && <p role="alert" className="text-sm text-destructive">Ngày bắt đầu không được sau ngày kết thúc.</p>}
+      {isRangeValid && query.isLoading && <p role="status" className="text-sm text-muted-foreground">Đang tải thống kê...</p>}
       {query.isError && <p role="alert" className="text-sm text-destructive">Không thể tải dashboard. Vui lòng thử lại.</p>}
       {data && (
         <>

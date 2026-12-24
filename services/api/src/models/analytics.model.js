@@ -1,7 +1,8 @@
+import { BOOKING_STATUSES, SHOWTIME_STATUSES, TIMEZONE } from '@cinema/shared';
 import { db } from '../db/knex.js';
 
 function dateBucket(query, connection) {
-  return query.select(connection.raw("date_trunc('day', st.starts_at)::date::text as date"));
+  return query.select(connection.raw("date_trunc('day', st.starts_at AT TIME ZONE ?)::date::text as date", [TIMEZONE]));
 }
 
 function analyticsBase(connection, { from, to, cinemaIds = null }) {
@@ -9,6 +10,7 @@ function analyticsBase(connection, { from, to, cinemaIds = null }) {
     .join('movies as m', 'm.id', 'st.movie_id')
     .join('screens as sc', 'sc.id', 'st.screen_id')
     .join('cinemas as c', 'c.id', 'sc.cinema_id')
+    .whereIn('st.status', [SHOWTIME_STATUSES.ON_SALE, SHOWTIME_STATUSES.STARTED, SHOWTIME_STATUSES.COMPLETED])
     .where('st.starts_at', '>=', from)
     .where('st.starts_at', '<', to);
 
@@ -26,14 +28,15 @@ function metricsFor(connection, base, groupColumn = null) {
     .leftJoin('booking_seats as bs', function joinActiveSeats() {
       this.on('bs.booking_id', '=', 'b.id').andOn('bs.active', '=', connection.raw('true'));
     })
-    .select('b.id', 'b.showtime_id', 'b.status', 'b.total_amount')
+    .whereIn('b.status', [BOOKING_STATUSES.CONFIRMED, BOOKING_STATUSES.CHECKED_IN])
+    .select('b.id', 'b.showtime_id', 'b.total_amount')
     .count('bs.id as tickets')
-    .groupBy('b.id', 'b.showtime_id', 'b.status', 'b.total_amount');
+    .groupBy('b.id', 'b.showtime_id', 'b.total_amount');
   const bookingStats = connection.from(bookingRows.as('booking_rows'))
     .select('showtime_id')
-    .sum({ revenue: connection.raw("case when status = 'confirmed' then total_amount else 0 end") })
-    .count({ bookings: connection.raw("case when status = 'confirmed' then 1 end") })
-    .sum({ tickets: connection.raw("case when status = 'confirmed' then tickets else 0 end") })
+    .sum('total_amount as revenue')
+    .count('* as bookings')
+    .sum('tickets as tickets')
     .groupBy('showtime_id');
 
   const query = base.clone()
@@ -72,6 +75,9 @@ function mapMetric(row) {
 export function createAnalyticsModel(connection = db) {
   return {
     async getDashboard({ from, to, cinemaIds = null }) {
+      if (Array.isArray(cinemaIds) && !cinemaIds.length) {
+        return { totals: mapMetric({}), daily: [], movies: [], cinemas: [] };
+      }
       const base = analyticsBase(connection, { from, to, cinemaIds });
       const [daily, movies, cinemas] = await Promise.all([
         metricsFor(connection, base, 'date').orderBy('date', 'asc'),
