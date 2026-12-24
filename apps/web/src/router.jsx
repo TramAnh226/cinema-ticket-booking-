@@ -1,6 +1,7 @@
 import { createBrowserRouter, Outlet } from 'react-router';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
+import RequireCustomer from './components/auth/RequireCustomer';
 import AdminLayout from './layouts/AdminLayout';
 import AdminSeatsPage from './pages/admin/AdminSeatsPage';
 import AdminCombosPage from './pages/admin/AdminCombosPage';
@@ -9,22 +10,24 @@ import { RootLayout } from './layouts/RootLayout';
 import {
   AdminCinemasRoute,
   AdminDashboardRoute,
-  AdminScreensRoute,
   AdminGenresRoute,
   AdminMoviesRoute,
   AdminMovieFormRoute,
+  AdminScreensRoute,
   AdminUsersRoute,
+  BookingDetailRoute,
   CheckoutRoute,
   ForgotPasswordRoute,
   HomeRoute,
-  SeatMapRoute,
   LoginRoute,
   LookupRoute,
   MovieListRoute,
   MovieOverviewRoute,
+  MyBookingsRoute,
   ProfileRoute,
   RegisterRoute,
   ResetPasswordRoute,
+  SeatMapRoute,
   StaffCheckinRoute,
   VerifyEmailRoute,
 } from './routes/LazyPages';
@@ -47,6 +50,22 @@ export const router = createBrowserRouter([
       { path: 'profile', element: <ProfileRoute /> },
       { path: 'lookup', element: <LookupRoute /> },
       { path: 'staff/check-in', element: <StaffCheckinRoute /> },
+      {
+        path: 'my-bookings',
+        element: (
+          <RequireCustomer>
+            <MyBookingsRoute />
+          </RequireCustomer>
+        ),
+      },
+      {
+        path: 'my-bookings/:id',
+        element: (
+          <RequireCustomer>
+            <BookingDetailRoute />
+          </RequireCustomer>
+        ),
+      },
       {
         path: 'admin',
         element: (
