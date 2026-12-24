@@ -27,6 +27,7 @@ import { registerMasterDataPaths } from './masterdata.js';
 import { registerSeatPaths } from './seats.js';
 import { registerBookingPaths } from './booking.js';
 import { registerPricingPaths } from './pricing.js';
+import { registerAnalyticsPaths } from './analytics.js';
 
 export function buildOpenApiDocument() {
   const registry = new OpenAPIRegistry();
@@ -37,6 +38,7 @@ export function buildOpenApiDocument() {
   registerSeatPaths(registry);
   registerBookingPaths(registry);
   registerPricingPaths(registry);
+  registerAnalyticsPaths(registry);
 
   registry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',

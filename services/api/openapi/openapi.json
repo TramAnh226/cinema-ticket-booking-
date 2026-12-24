@@ -7820,6 +7820,214 @@
         }
       }
     },
+    "/api/v1/admin/analytics/dashboard": {
+      "get": {
+        "operationId": "getAdminAnalyticsDashboard",
+        "summary": "Thống kê doanh thu, lượt đặt, vé và tỉ lệ lấp đầy",
+        "tags": [
+          "Admin Analytics"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": true,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": true,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thống kê theo ngày, phim và cụm rạp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "totals": {
+                          "type": "object",
+                          "properties": {
+                            "revenue": {
+                              "type": "number"
+                            },
+                            "bookings": {
+                              "type": "number"
+                            },
+                            "tickets": {
+                              "type": "number"
+                            },
+                            "capacity": {
+                              "type": "number"
+                            },
+                            "occupancyRate": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "revenue",
+                            "bookings",
+                            "tickets",
+                            "capacity",
+                            "occupancyRate"
+                          ]
+                        },
+                        "daily": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "type": "string"
+                              },
+                              "revenue": {
+                                "type": "number"
+                              },
+                              "bookings": {
+                                "type": "number"
+                              },
+                              "tickets": {
+                                "type": "number"
+                              },
+                              "capacity": {
+                                "type": "number"
+                              },
+                              "occupancyRate": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "revenue",
+                              "bookings",
+                              "tickets",
+                              "capacity",
+                              "occupancyRate"
+                            ]
+                          }
+                        },
+                        "movies": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "revenue": {
+                                "type": "number"
+                              },
+                              "bookings": {
+                                "type": "number"
+                              },
+                              "tickets": {
+                                "type": "number"
+                              },
+                              "capacity": {
+                                "type": "number"
+                              },
+                              "occupancyRate": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "revenue",
+                              "bookings",
+                              "tickets",
+                              "capacity",
+                              "occupancyRate"
+                            ]
+                          }
+                        },
+                        "cinemas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "revenue": {
+                                "type": "number"
+                              },
+                              "bookings": {
+                                "type": "number"
+                              },
+                              "tickets": {
+                                "type": "number"
+                              },
+                              "capacity": {
+                                "type": "number"
+                              },
+                              "occupancyRate": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "revenue",
+                              "bookings",
+                              "tickets",
+                              "capacity",
+                              "occupancyRate"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "totals",
+                        "daily",
+                        "movies",
+                        "cinemas"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "Không có quyền xem dashboard"
+          },
+          "422": {
+            "description": "Khoảng thời gian không hợp lệ"
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",
