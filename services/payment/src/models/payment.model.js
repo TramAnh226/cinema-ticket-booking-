@@ -42,15 +42,6 @@ export function createPaymentModel(knexInstance = db) {
           .where('expires_at', '<=', trx.fn.now())
           .del();
 
-        const existing = await trx('payment_idempotency_keys')
-          .where({ idempotency_key: idempotencyKey })
-          .forUpdate()
-          .first();
-
-        if (existing) {
-          return { claimed: false, existing };
-        }
-
         const [record] = await trx('payment_idempotency_keys')
           .insert({
             idempotency_key: idempotencyKey,
@@ -58,8 +49,15 @@ export function createPaymentModel(knexInstance = db) {
             status: 'processing',
             expires_at: expiresAt,
           })
+          .onConflict('idempotency_key')
+          .ignore()
           .returning('*');
-        return { claimed: true, record };
+        if (record) return { claimed: true, record };
+
+        const existing = await trx('payment_idempotency_keys')
+          .where({ idempotency_key: idempotencyKey })
+          .first();
+        return { claimed: false, existing };
       });
     },
 

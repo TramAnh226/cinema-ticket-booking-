@@ -26,6 +26,7 @@
     "test:coverage": "npm run test:coverage --workspace=@cinema/api",
     "openapi:export": "npm run openapi:export --workspace=@cinema/api",
     "openapi:lint": "redocly lint services/api/openapi/openapi.json",
+    "benchmark:csr-ssr": "node scripts/benchmark-csr-vs-ssr.mjs",
     "keys:ed25519": "node scripts/generate-ed25519-keys.mjs",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down"
