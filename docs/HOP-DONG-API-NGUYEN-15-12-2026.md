@@ -157,7 +157,7 @@ timestamp.eventId.rawBody
 - Cần dùng cùng namespace và cách ghép chuỗi ổn định ở caller và service.
 - Cùng key/cùng body: trả lại đúng `202` và `emailLogId` đã lưu, không gửi email lại.
 - Cùng key/khác body: `422`; request đang xử lý: `409`; kết quả lưu 24 giờ.
-- Không lưu kết quả `5xx` (ví dụ `502 EMAIL_SEND_FAILED`) để retry có thể gửi lại.
+- `502 EMAIL_SEND_FAILED` chỉ cho phép gửi lại khi chắc chắn SMTP chưa nhận thư. Nếu kết quả không rõ, trả `502 EMAIL_DELIVERY_UNCERTAIN`; retry cùng key trả `409 EMAIL_DELIVERY_UNCERTAIN` và cần đối chiếu SMTP. Xem [khôi phục idempotency](SOA-IDEMPOTENCY-RECOVERY.md).
 - Trâm Anh gửi sau khi commit booking, timeout 5 giây, tối đa 3 lần retry sau lần đầu với khoảng cách 1, 5, 30 giây; chỉ retry lỗi mạng, `429`, `5xx`, luôn giữ cùng key.
 - Gửi email lỗi chỉ ghi log, không rollback booking đã `confirmed`.
 

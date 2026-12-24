@@ -2,6 +2,25 @@ import { db } from '../db/knex.js';
 
 export function createPaymentModel(knexInstance = db) {
   return {
+    async withIdempotencyTransaction(key, work) {
+      return knexInstance.transaction(async (trx) => {
+        const { rows } = await trx.raw(
+          'SELECT pg_try_advisory_xact_lock(hashtextextended(?, 0)) AS acquired', [key],
+        );
+        if (!rows[0].acquired) {
+          throw Object.assign(new Error('Yêu cầu cùng Idempotency-Key đang được xử lý'), {
+            status: 409, code: 'REQUEST_IN_PROGRESS',
+          });
+        }
+        return work(createPaymentModel(trx));
+      });
+    },
+
+    async findRecoverableTransaction(key, createdAt) {
+      return knexInstance('payment_transactions')
+        .where({ idempotency_key: key }).where('created_at', '>=', createdAt)
+        .orderBy('created_at').first();
+    },
     async findBySessionId(sessionId) {
       return knexInstance('payment_transactions').where({ session_id: sessionId }).first();
     },
@@ -10,6 +29,7 @@ export function createPaymentModel(knexInstance = db) {
       if (!idempotencyKey) return null;
       await knexInstance('payment_idempotency_keys')
         .where({ idempotency_key: idempotencyKey })
+        .where({ status: 'completed' })
         .where('expires_at', '<=', knexInstance.fn.now())
         .del();
       return knexInstance('payment_idempotency_keys')
@@ -39,14 +59,17 @@ export function createPaymentModel(knexInstance = db) {
       return knexInstance.transaction(async (trx) => {
         await trx('payment_idempotency_keys')
           .where({ idempotency_key: idempotencyKey })
+          .where({ status: 'completed' })
           .where('expires_at', '<=', trx.fn.now())
           .del();
+
 
         const [record] = await trx('payment_idempotency_keys')
           .insert({
             idempotency_key: idempotencyKey,
             payload_hash: payloadHash,
             status: 'processing',
+            lock_expires_at: trx.raw("CURRENT_TIMESTAMP + INTERVAL '60 seconds'"),
             expires_at: expiresAt,
           })
           .onConflict('idempotency_key')
@@ -55,8 +78,13 @@ export function createPaymentModel(knexInstance = db) {
         if (record) return { claimed: true, record };
 
         const existing = await trx('payment_idempotency_keys')
-          .where({ idempotency_key: idempotencyKey })
-          .first();
+          .where({ idempotency_key: idempotencyKey }).forUpdate().first();
+        if (existing?.status === 'processing' && existing.payload_hash === payloadHash &&
+            new Date(existing.lock_expires_at).getTime() <= Date.now()) {
+          await trx('payment_idempotency_keys').where({ idempotency_key: idempotencyKey })
+            .update({ lock_expires_at: trx.raw("CURRENT_TIMESTAMP + INTERVAL '60 seconds'") });
+          return { claimed: true, record: existing, recovered: true };
+        }
         return { claimed: false, existing };
       });
     },
@@ -66,6 +94,8 @@ export function createPaymentModel(knexInstance = db) {
         .where({ idempotency_key: idempotencyKey })
         .update({
           status: 'completed',
+          lock_expires_at: null,
+          expires_at: knexInstance.raw("CURRENT_TIMESTAMP + INTERVAL '24 hours'"),
           response_status: responseStatus,
           response_body: responseBody,
           updated_at: knexInstance.fn.now(),

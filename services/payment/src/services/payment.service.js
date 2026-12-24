@@ -255,56 +255,37 @@ export function createPaymentService({
 
       const idempotencyKey = headerIdempotencyKey;
       const payloadHash = hashIdempotencyPayload(data);
-      let claim;
-      try {
-        claim = await paymentModel.claimIdempotencyKey({
-          idempotencyKey,
-          payloadHash,
+      return paymentModel.withIdempotencyTransaction(idempotencyKey, async (model) => {
+        const claim = await model.claimIdempotencyKey({
+          idempotencyKey, payloadHash,
           expiresAt: new Date(now() + IDEMPOTENCY_TTL_MS),
         });
-      } catch (cause) {
-        if (cause.code !== '23505' && !cause.constraint?.includes('payment_idempotency_keys')) {
-          throw cause;
+        if (!claim.claimed) return replayOrReject(claim.existing, payloadHash);
+
+        // Recover a session persisted by an older version before its response was saved.
+        let tx = claim.recovered
+          ? await model.findRecoverableTransaction(idempotencyKey, claim.record.created_at)
+          : null;
+        if (!tx) {
+          tx = await model.createTransaction({
+            sessionId: crypto.randomUUID(),
+            bookingRef: data.bookingRef,
+            bookingCode: data.bookingCode,
+            amount: data.amount,
+            currency: data.currency,
+            description: data.description ?? null,
+            status: 'pending',
+            idempotencyKey,
+            returnUrl: data.returnUrl ?? null,
+            expiresAt: data.expiresAt ? new Date(data.expiresAt) : new Date(now() + DEFAULT_SESSION_TTL_MS),
+          });
         }
-        const existing = await paymentModel.findByIdempotencyKey(idempotencyKey);
-        if (existing) return replayOrReject(existing, payloadHash);
-        const err = new Error('Yêu cầu cùng Idempotency-Key đang được xử lý');
-        err.status = 409;
-        err.code = 'REQUEST_IN_PROGRESS';
-        throw err;
-      }
-      if (!claim.claimed) return replayOrReject(claim.existing, payloadHash);
-
-      const sessionId = crypto.randomUUID();
-      const expiresAt = data.expiresAt
-        ? new Date(data.expiresAt)
-        : new Date(now() + DEFAULT_SESSION_TTL_MS);
-
-      let tx;
-      try {
-        tx = await paymentModel.createTransaction({
-          sessionId,
-          bookingRef: data.bookingRef,
-          bookingCode: data.bookingCode,
-          amount: data.amount,
-          currency: data.currency,
-          description: data.description ?? null,
-          status: 'pending',
-          idempotencyKey,
-          returnUrl: data.returnUrl ?? null,
-          expiresAt,
+        const session = formatSessionResponse(tx);
+        await model.completeIdempotencyKey(idempotencyKey, {
+          responseStatus: 201, responseBody: session,
         });
-      } catch (cause) {
-        await paymentModel.releaseIdempotencyKey(idempotencyKey);
-        throw cause;
-      }
-
-      const session = formatSessionResponse(tx);
-      await paymentModel.completeIdempotencyKey(idempotencyKey, {
-        responseStatus: 201,
-        responseBody: session,
+        return { statusCode: 201, session };
       });
-      return { statusCode: 201, session };
     },
 
     async getSessionForDisplay(sessionId, { requestId } = {}) {
