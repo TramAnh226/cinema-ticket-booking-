@@ -1,4 +1,32 @@
-import { MAX_SEATS_PER_BOOKING } from '@cinema/shared';
+import {
+  createSeatHoldSchema,
+  MAX_SEATS_PER_BOOKING,
+  seatHoldIdParamsSchema,
+} from '@cinema/shared';
+import { z } from 'zod';
+
+const holdSchema = createSeatHoldSchema.extend({
+  holdId: seatHoldIdParamsSchema.shape.id,
+  expiresAt: z.iso.datetime({ offset: true }),
+});
+
+export function matchesHold(hold, showtimeId, seats) {
+  if (!hold || hold.showtimeId.toLowerCase() !== showtimeId?.toLowerCase()) return false;
+  const selected = new Set(seats.map((seat) => seat.id.toLowerCase()));
+  return (
+    selected.size === seats.length &&
+    selected.size === hold.seatIds.length &&
+    hold.seatIds.every((id) => selected.has(id))
+  );
+}
+
+// A replay or a trip back through SeatMap cannot renew the same hold.
+function keepDeadline(current, next) {
+  return current?.holdId === next.holdId &&
+    Date.parse(current.expiresAt) < Date.parse(next.expiresAt)
+    ? { ...next, expiresAt: current.expiresAt }
+    : next;
+}
 
 export const initialBookingState = {
   showtimeId: null,
@@ -6,8 +34,11 @@ export const initialBookingState = {
   removedSeatLabels: [],
   combos: {}, // { [comboId]: { id, name, unitPrice, quantity } }
   customerInfo: null,
-  holdExpiresAt: null,
-  step: 'seats', // 'seats' | 'combos' | 'checkout' | 'confirmed'
+  acceptedPricing: null,
+  checkoutOwner: null,
+  holdTransfer: 'idle',
+  hold: null,
+  step: 'seats', // 'seats' | 'combos' | 'checkout'
 };
 
 export function bookingReducer(state, action) {
@@ -20,7 +51,7 @@ export function bookingReducer(state, action) {
 
     case 'SYNC_SEAT_AVAILABILITY': {
       const { showtimeId, seats } = action.payload;
-      if (state.showtimeId !== showtimeId) return state;
+      if (state.hold || state.showtimeId !== showtimeId) return state;
       if (!state.selectedSeats.length && !state.removedSeatLabels.length) return state;
       const freeSeats = seats.filter((s) => s.status === 'available');
       const available = new Set(freeSeats.map((s) => s.id));
@@ -41,6 +72,7 @@ export function bookingReducer(state, action) {
     }
 
     case 'TOGGLE_SEAT': {
+      if (state.hold) return state;
       const seat = action.payload;
       const exists = state.selectedSeats.some((s) => s.id === seat.id);
       if (exists) {
@@ -60,11 +92,61 @@ export function bookingReducer(state, action) {
       };
     }
 
-    case 'SET_HOLD_EXPIRY':
+    case 'RESTORE_HOLD': {
+      const parsed = holdSchema.safeParse(action.payload?.hold);
+      const seats = action.payload?.selectedSeats;
+      if (
+        !parsed.success ||
+        !Array.isArray(seats) ||
+        !seats.every((seat) => typeof seat?.id === 'string') ||
+        !matchesHold(parsed.data, parsed.data.showtimeId, seats)
+      )
+        return state;
+      const hold = keepDeadline(state.hold, parsed.data);
+      const sameShow = state.showtimeId === hold.showtimeId;
+      return {
+        ...(sameShow ? state : initialBookingState),
+        showtimeId: hold.showtimeId,
+        selectedSeats: seats,
+        checkoutOwner: state.hold?.holdId === hold.holdId ? state.checkoutOwner : null,
+        hold,
+        step: state.hold?.holdId === hold.holdId ? state.step : 'combos',
+      };
+    }
+    case 'RESET_GUEST_DRAFT':
       return {
         ...state,
-        holdExpiresAt: action.payload,
+        customerInfo: null,
+        combos: {},
+        acceptedPricing: null,
+        step: state.hold ? 'combos' : 'seats',
       };
+    case 'ENTER_CHECKOUT':
+      return state.hold?.holdId === action.payload.holdId &&
+        state.checkoutOwner !== action.payload.owner
+        ? { ...state, checkoutOwner: action.payload.owner }
+        : state;
+    case 'ACCEPT_PRICING':
+      return state.hold?.holdId === action.payload.holdId
+        ? { ...state, acceptedPricing: action.payload.pricing }
+        : state;
+    case 'SET_HOLD': {
+      const parsed = holdSchema.safeParse(action.payload);
+      if (!parsed.success || !matchesHold(parsed.data, state.showtimeId, state.selectedSeats))
+        return state;
+      const hold = keepDeadline(state.hold, parsed.data);
+      const same = state.hold?.holdId === hold.holdId;
+      return {
+        ...state,
+        hold,
+        checkoutOwner: same ? state.checkoutOwner : null,
+        step: same ? state.step : 'combos',
+      };
+    }
+
+    case 'CLEAR_HOLD':
+      if (!state.hold || state.hold.holdId !== action.payload?.holdId) return state;
+      return { ...state, hold: null, checkoutOwner: null };
 
     case 'SET_COMBO_QTY': {
       const { id, name, unitPrice, quantity } = action.payload;

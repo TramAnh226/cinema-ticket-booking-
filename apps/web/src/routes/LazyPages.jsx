@@ -1,5 +1,5 @@
-
 import { lazy, Suspense } from 'react';
+import { HomeSkeleton } from '@/components/catalog/HomeSkeleton';
 
 const LazyHomePage = lazy(() => import('../pages/HomePage'));
 const LazyMovieListPage = lazy(() => import('../pages/MovieListPage'));
@@ -16,6 +16,7 @@ const LazyLookupPage = lazy(() => import('../pages/LookupPage'));
 const LazyMyBookingsPage = lazy(() => import('../pages/MyBookingsPage'));
 const LazyBookingDetailPage = lazy(() => import('../pages/BookingDetailPage'));
 const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'));
+const LazyStaffCheckinPage = lazy(() => import('../pages/StaffCheckinPage'));
 const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
 const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
 const LazyAdminGenresPage = lazy(() => import('../pages/admin/AdminGenresPage'));
@@ -33,9 +34,9 @@ function PageSuspense({ children }) {
 
 export function HomeRoute() {
   return (
-    <PageSuspense>
+    <Suspense fallback={<HomeSkeleton />}>
       <LazyHomePage />
-    </PageSuspense>
+    </Suspense>
   );
 }
 
@@ -67,6 +68,30 @@ export function VerifyEmailRoute() {
   return (
     <PageSuspense>
       <LazyVerifyEmailPage />
+    </PageSuspense>
+  );
+}
+
+export function ForgotPasswordRoute() {
+  return (
+    <PageSuspense>
+      <LazyForgotPasswordPage />
+    </PageSuspense>
+  );
+}
+
+export function ResetPasswordRoute() {
+  return (
+    <PageSuspense>
+      <LazyResetPasswordPage />
+    </PageSuspense>
+  );
+}
+
+export function ProfileRoute() {
+  return (
+    <PageSuspense>
+      <LazyProfilePage />
     </PageSuspense>
   );
 }
@@ -119,26 +144,10 @@ export function MovieOverviewRoute() {
   );
 }
 
-export function ForgotPasswordRoute() {
+export function StaffCheckinRoute() {
   return (
     <PageSuspense>
-      <LazyForgotPasswordPage />
-    </PageSuspense>
-  );
-}
-
-export function ResetPasswordRoute() {
-  return (
-    <PageSuspense>
-      <LazyResetPasswordPage />
-    </PageSuspense>
-  );
-}
-
-export function ProfileRoute() {
-  return (
-    <PageSuspense>
-      <LazyProfilePage />
+      <LazyStaffCheckinPage />
     </PageSuspense>
   );
 }

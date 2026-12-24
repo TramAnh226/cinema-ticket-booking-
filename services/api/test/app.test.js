@@ -2,14 +2,20 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { POSTER_CLOUD_NAME } from '@cinema/shared/constants';
 
 import { createApp } from '../src/app.js';
+import {
+  createShareController,
+  resolveSharePosterUrl,
+} from '../src/controllers/share.controller.js';
 import { env, loadEnv } from '../src/config/env.js';
 import { httpLogger } from '../src/config/logger.js';
 import { errorHandler } from '../src/middlewares/errorHandler.js';
 import { defaultJsonBody, jsonBody } from '../src/middlewares/jsonBody.js';
-import { createGlobalRateLimiter } from '../src/middlewares/security.js';
+import { buildHelmetMiddleware, createGlobalRateLimiter } from '../src/middlewares/security.js';
 import { validateBody, validateParams, validateQuery } from '../src/middlewares/validate.js';
+import { getCloudinaryCloudName } from '../src/utils/posterUrl.js';
 
 
 describe('@cinema/api base app', () => {
@@ -24,6 +30,38 @@ describe('@cinema/api base app', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
 
+  it('configures CSP image origins and upgrade-insecure-requests by environment', async () => {
+    const originalNodeEnv = env.NODE_ENV;
+    const originalAllowedOrigins = env.allowedOrigins;
+
+    try {
+      env.NODE_ENV = 'development';
+      env.allowedOrigins = ['http://localhost:5173'];
+
+      const devApp = express();
+      devApp.use(buildHelmetMiddleware());
+      devApp.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+
+      const devRes = await request(devApp).get('/health');
+      const devCsp = devRes.headers['content-security-policy'];
+      expect(devCsp).toContain("img-src 'self' data: https: http://localhost:5173");
+      expect(devCsp).not.toContain('upgrade-insecure-requests');
+
+      env.NODE_ENV = 'production';
+      const prodApp = express();
+      prodApp.use(buildHelmetMiddleware());
+      prodApp.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+
+      const prodRes = await request(prodApp).get('/health');
+      const prodCsp = prodRes.headers['content-security-policy'];
+      expect(prodCsp).toContain("img-src 'self' data: https: http://localhost:5173");
+      expect(prodCsp).toContain('upgrade-insecure-requests');
+    } finally {
+      env.NODE_ENV = originalNodeEnv;
+      env.allowedOrigins = originalAllowedOrigins;
+    }
+  });
+
   it('GET /openapi.json returns valid OpenAPI 3.1 document', async () => {
     const res = await request(app).get('/openapi.json');
     expect(res.status).toBe(200);
@@ -32,10 +70,104 @@ describe('@cinema/api base app', () => {
   });
 
   it('GET /share/movies/:slug escapes HTML to prevent XSS', async () => {
-    const res = await request(app).get('/share/movies/%3Cscript%3Ealert(1)%3C%2Fscript%3E');
+    const shareApp = createApp({
+      catalogModel: {
+        async findMovieBySlug(slug) {
+          return {
+            id: 'movie-1',
+            slug,
+            title: '<script>alert(1)</script>',
+            description: 'A & B <img src=x>',
+            durationMinutes: 100,
+            director: null,
+            ageRating: 'T13',
+            posterUrl: '/images/movies/demo.svg',
+          };
+        },
+      },
+      showtimeModel: {
+        async listShareShowtimes() {
+          return [{ startsAt: '2026-12-20T12:00:00Z', format: '2D', cinemaName: 'Rạp <1>', screenName: 'Screen 1' }];
+        },
+      },
+    });
+    const res = await request(shareApp).get('/share/movies/phim-demo');
     expect(res.status).toBe(200);
     expect(res.text).not.toContain('<script>alert(1)</script>');
     expect(res.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(res.text).toContain('property="og:image"');
+    expect(res.text).toContain('http://localhost:5173/images/movies/demo.svg');
+    expect(res.text).toContain('Rạp &lt;1&gt;');
+  });
+
+  it('allows only local poster paths and the configured Cloudinary cloud', () => {
+    expect(resolveSharePosterUrl('/images/movies/demo.svg', {
+      clientOrigin: 'https://cinevn.example', cloudinaryCloudName: 'cinevn-demo',
+    })).toBe('https://cinevn.example/images/movies/demo.svg');
+    expect(resolveSharePosterUrl('https://res.cloudinary.com/cinevn-demo/image/upload/posters/demo.jpg', {
+      cloudinaryCloudName: 'cinevn-demo',
+    })).toBe('https://res.cloudinary.com/cinevn-demo/image/upload/posters/demo.jpg');
+    expect(resolveSharePosterUrl('https://res.cloudinary.com/other-cloud/image/upload/demo.jpg', {
+      cloudinaryCloudName: 'cinevn-demo',
+    })).toBeNull();
+    expect(resolveSharePosterUrl('https://evil.example/images/demo.jpg', {
+      cloudinaryCloudName: 'cinevn-demo',
+    })).toBeNull();
+  });
+
+  it('uses the fixed Cloudinary cloud and a clean share URL when optional env values are empty', async () => {
+    const cloudinaryCloudName = getCloudinaryCloudName('');
+    expect(cloudinaryCloudName).toBe(POSTER_CLOUD_NAME);
+
+    const shareApp = express();
+    shareApp.get(
+      '/share/movies/:slug',
+      createShareController({
+        catalogModel: {
+          async findMovieBySlug(slug) {
+            return {
+              id: 'movie-1',
+              slug,
+              title: 'Phim demo',
+              description: null,
+              durationMinutes: 100,
+              director: null,
+              ageRating: 'T13',
+              posterUrl: `https://res.cloudinary.com/${POSTER_CLOUD_NAME}/image/upload/posters/demo.jpg`,
+            };
+          },
+        },
+        showtimeModel: { async listShareShowtimes() { return []; } },
+        clientOrigin: '',
+        publicApiUrl: 'https://api.cinevn.example',
+        cloudinaryCloudName,
+      }).showMovieShare,
+    );
+
+    const res = await request(shareApp).get('/share/movies/phim-demo?utm_source=test');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(
+      `<meta property="og:image" content="https://res.cloudinary.com/${POSTER_CLOUD_NAME}/image/upload/posters/demo.jpg" />`,
+    );
+    expect(res.text).toContain(
+      '<meta property="og:url" content="https://api.cinevn.example/share/movies/phim-demo" />',
+    );
+    expect(res.text).not.toContain('utm_source=test');
+  });
+
+  it('validates share slugs and returns 404 when the movie does not exist', async () => {
+    const shareApp = createApp({
+      catalogModel: { async findMovieBySlug() { return null; } },
+      showtimeModel: { async listShareShowtimes() { return []; } },
+    });
+
+    const missingMovie = await request(shareApp).get('/share/movies/unknown-movie');
+    expect(missingMovie.status).toBe(404);
+    expect(missingMovie.text).toContain('Không tìm thấy phim');
+
+    const invalidSlug = await request(shareApp).get('/share/movies/not_valid');
+    expect(invalidSlug.status).toBe(400);
+    expect(invalidSlug.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('POST /api/v1/auth/refresh rejects unknown Origin or Referer with 403', async () => {

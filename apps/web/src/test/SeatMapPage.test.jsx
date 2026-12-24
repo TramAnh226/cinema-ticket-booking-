@@ -142,6 +142,19 @@ describe('SeatMapPage', () => {
     expect(screen.queryByText(/để trống riêng ghế/)).not.toBeInTheDocument();
   });
 
+  it('cancels the pending showtime detail request when switching shows', async () => {
+    const pending = () => new Promise(() => {});
+    apiFetch.mockImplementationOnce(pending).mockImplementationOnce(pending);
+    const user = setup();
+    const { signal } = apiFetch.mock.calls[0][1];
+    expect(signal.aborted).toBe(false);
+
+    await user.click(screen.getByRole('link', { name: 'Suất tiếp theo' }));
+    expect(signal.aborted).toBe(true);
+    expect(apiFetch.mock.calls[1][0]).toBe(`/showtimes/${other}`);
+    expect(apiFetch.mock.calls[1][1].signal.aborted).toBe(false);
+  });
+
   it('clears selection when the route changes even if the room is the same', async () => {
     apiFetch
       .mockResolvedValueOnce({ data: showtime })

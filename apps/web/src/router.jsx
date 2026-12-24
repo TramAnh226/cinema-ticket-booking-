@@ -3,6 +3,7 @@ import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
 import RequireCustomer from './components/auth/RequireCustomer';
 import AdminLayout from './layouts/AdminLayout';
+import AdminSeatsPage from './pages/admin/AdminSeatsPage';
 import AdminCombosPage from './pages/admin/AdminCombosPage';
 import AdminPricingPage from './pages/admin/AdminPricingPage';
 import { RootLayout } from './layouts/RootLayout';
@@ -18,15 +19,16 @@ import {
   CheckoutRoute,
   ForgotPasswordRoute,
   HomeRoute,
-  MovieListRoute,
-  MovieOverviewRoute,
-  SeatMapRoute,
   LoginRoute,
   LookupRoute,
+  MovieListRoute,
+  MovieOverviewRoute,
   MyBookingsRoute,
   ProfileRoute,
   RegisterRoute,
   ResetPasswordRoute,
+  SeatMapRoute,
+  StaffCheckinRoute,
   VerifyEmailRoute,
 } from './routes/LazyPages';
 
@@ -47,6 +49,7 @@ export const router = createBrowserRouter([
       { path: 'reset-password', element: <ResetPasswordRoute /> },
       { path: 'profile', element: <ProfileRoute /> },
       { path: 'lookup', element: <LookupRoute /> },
+      { path: 'staff/check-in', element: <StaffCheckinRoute /> },
       {
         path: 'my-bookings',
         element: (
@@ -85,6 +88,14 @@ export const router = createBrowserRouter([
             element: (
               <RequireAdmin>
                 <AdminScreensRoute />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'seats',
+            element: (
+              <RequireAdmin>
+                <AdminSeatsPage />
               </RequireAdmin>
             ),
           },

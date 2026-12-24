@@ -1,7 +1,7 @@
 import { ROLES } from '@cinema/shared';
 import { Film, History, LogOut, Moon, Sun, Ticket, User } from 'lucide-react';
 import { useTheme } from '@/hooks/useTheme';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useMatch } from 'react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
@@ -12,6 +12,7 @@ import './cinema-shell.css';
 export function RootLayout() {
   const { theme, setTheme } = useTheme();
   const auth = useOptionalAuth();
+  const checkout = useMatch('/showtimes/:showtimeId/checkout');
   const isDark = theme === 'dark';
   const themeLabel = isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
   const navClass = ({ isActive }) =>
@@ -68,7 +69,12 @@ export function RootLayout() {
               </NavLink>
             )}
             {auth?.isAuthenticated && ['admin', 'manager', 'staff'].includes(auth.user?.role) && (
-              <NavLink to="/admin" className={navClass}>Quản trị</NavLink>
+              <>
+                <NavLink to="/staff/check-in" className={navClass}>Soát vé</NavLink>
+                {['admin', 'manager'].includes(auth.user?.role) && (
+                  <NavLink to="/admin" className={navClass}>Quản trị</NavLink>
+                )}
+              </>
             )}
             {auth?.isAuthenticated ? (
               <>
@@ -87,7 +93,11 @@ export function RootLayout() {
                 </button>
               </>
             ) : (
-              <NavLink to="/login" className={navClass}>
+              <NavLink
+                to="/login"
+                state={checkout ? { from: checkout.pathname } : undefined}
+                className={navClass}
+              >
                 <User className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
                 <span>Đăng nhập</span>
               </NavLink>

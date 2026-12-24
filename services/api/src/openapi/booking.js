@@ -11,6 +11,8 @@ import {
   createBookingPaymentSessionSchema,
   createBookingSchema,
   myBookingsQuerySchema,
+  staffCheckInRequestSchema,
+  staffShowtimeParamsSchema,
 } from '@cinema/shared';
 
 export function registerBookingPaths(registry) {
@@ -25,6 +27,107 @@ export function registerBookingPaths(registry) {
     'BookingHistoryPagination',
     catalogPaginationSchema,
   );
+  const StaffCheckInData = z.object({
+    bookingId: z.uuid(),
+    bookingCode: z.string(),
+    status: z.literal('checked_in'),
+    checkedInAt: z.string(),
+    qrPayload: z.string(),
+    seats: z.array(z.string()),
+    showtime: z.object({
+      id: z.uuid(),
+      movieId: z.uuid(),
+      movieTitle: z.string(),
+      posterUrl: z.string().nullable(),
+      cinemaId: z.uuid(),
+      cinemaName: z.string(),
+      cinemaAddress: z.string().nullable(),
+      screenId: z.uuid(),
+      screenName: z.string(),
+      startsAt: z.string(),
+      endsAt: z.string(),
+      format: z.string(),
+    }),
+  });
+  const StaffAudienceData = z.object({
+    showtime: z.object({
+      id: z.uuid(),
+      movieTitle: z.string(),
+      cinemaName: z.string(),
+      screenName: z.string(),
+      startsAt: z.string(),
+      format: z.string(),
+    }),
+    audience: z.array(z.object({
+      bookingId: z.uuid(),
+      bookingCode: z.string(),
+      customerName: z.string().nullable(),
+      status: z.enum(['confirmed', 'checked_in']),
+      checkedInAt: z.string().nullable(),
+      seats: z.array(z.string()),
+    })),
+  });
+  const StaffShowtimeData = z.object({
+    id: z.uuid(),
+    movieTitle: z.string(),
+    cinemaId: z.uuid(),
+    cinemaName: z.string(),
+    screenName: z.string(),
+    startsAt: z.string(),
+    format: z.enum(['2D', '3D', 'IMAX']),
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/staff/showtimes',
+    operationId: 'listStaffShowtimes',
+    tags: ['Staff'],
+    summary: 'Suất chiếu sắp tới thuộc cụm rạp nhân viên được gán',
+    security: [{ bearerAuth: [] }],
+    responses: {
+      200: { description: 'Các suất đang mở bán', content: { 'application/json': { schema: z.object({ data: z.array(StaffShowtimeData) }) } } },
+      401: { description: 'Access token không hợp lệ' },
+      403: { description: 'Vai trò không được phép' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/staff/bookings/check-in',
+    operationId: 'checkInBooking',
+    tags: ['Staff'],
+    summary: 'Soát vé theo mã đặt chỗ hoặc nội dung QR',
+    description: 'Chỉ đơn confirmed được chuyển sang checked_in. Cụm rạp lấy từ suất chiếu và được đối chiếu với cinemaIds trong JWT; đơn thuộc cụm khác trả 404. Thay đổi phân công nhân viên có hiệu lực khi JWT được làm mới, tối đa 15 phút.',
+    security: [{ bearerAuth: [] }],
+    request: {
+      body: { required: true, content: { 'application/json': { schema: staffCheckInRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Đã soát vé', content: { 'application/json': { schema: z.object({ data: StaffCheckInData }) } } },
+      401: { description: 'Access token không hợp lệ' },
+      403: { description: 'Vai trò không được phép soát vé' },
+      404: { description: 'Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác' },
+      409: { description: 'Đơn chưa confirmed hoặc đã được xử lý' },
+      422: { description: 'Mã đặt chỗ không hợp lệ' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/staff/showtimes/{showtimeId}/audience',
+    operationId: 'listShowtimeAudienceForStaff',
+    tags: ['Staff'],
+    summary: 'Danh sách khán giả của suất chiếu trong cụm rạp được gán',
+    description: 'Chỉ trả các đơn confirmed/checked_in. Cụm rạp được lấy từ suất chiếu và đối chiếu với cinemaIds trong JWT; yêu cầu ngoài phạm vi trả 404. Thay đổi phân công có hiệu lực khi JWT được làm mới, tối đa 15 phút.',
+    security: [{ bearerAuth: [] }],
+    request: { params: staffShowtimeParamsSchema },
+    responses: {
+      200: { description: 'Danh sách khán giả', content: { 'application/json': { schema: z.object({ data: StaffAudienceData }) } } },
+      401: { description: 'Access token không hợp lệ' },
+      403: { description: 'Vai trò không được phép xem danh sách' },
+      404: { description: 'Không tìm thấy suất chiếu hoặc suất thuộc cụm rạp khác' },
+    },
+  });
 
   registry.registerPath({
     method: 'post',

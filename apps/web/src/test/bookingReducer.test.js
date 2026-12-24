@@ -1,7 +1,23 @@
+import { holdAction, holdId, showId, seatId } from './holdFixture';
 import { describe, expect, it } from 'vitest';
 import { bookingReducer, initialBookingState } from '../contexts/bookingReducer';
 
 describe('bookingReducer (Flux state >= 8 cases)', () => {
+  it('keeps seats from an accepted hold when an older poll reports them held', () => {
+    const state = {
+      ...initialBookingState,
+      showtimeId: 'current',
+      selectedSeats: [{ id: 'C3', label: 'C3' }],
+      hold: { holdId: 'hold', showtimeId: 'current', seatIds: ['C3'] },
+    };
+    expect(
+      bookingReducer(state, {
+        type: 'SYNC_SEAT_AVAILABILITY',
+        payload: { showtimeId: 'current', seats: [{ id: 'C3', status: 'held' }] },
+      }),
+    ).toBe(state);
+  });
+
   it('ignores late availability updates and preserves checkout data when seats disappear', () => {
     const state = {
       ...initialBookingState,
@@ -15,7 +31,10 @@ describe('bookingReducer (Flux state >= 8 cases)', () => {
       { id: 'A2', status: 'available' },
       { id: 'A3', status: 'held' },
     ];
-    const sync = (showtimeId) => ({ type: 'SYNC_SEAT_AVAILABILITY', payload: { showtimeId, seats } });
+    const sync = (showtimeId) => ({
+      type: 'SYNC_SEAT_AVAILABILITY',
+      payload: { showtimeId, seats },
+    });
     expect(bookingReducer(state, sync('previous'))).toBe(state);
     const next = bookingReducer(state, sync('current'));
     expect(next).toEqual({
@@ -56,14 +75,48 @@ describe('bookingReducer (Flux state >= 8 cases)', () => {
     expect(state.selectedSeats).toHaveLength(8);
   });
 
-  it('5. sets hold expiry timestamp', () => {
-    const next = bookingReducer(initialBookingState, {
-      type: 'SET_HOLD_EXPIRY',
-      payload: '2026-12-20T12:40:00Z',
-    });
-    expect(next.holdExpiresAt).toBe('2026-12-20T12:40:00Z');
+  const selected = {
+    ...initialBookingState,
+    showtimeId: showId,
+    selectedSeats: [{ id: seatId(0) }, { id: seatId(1) }],
+  };
+  const action = holdAction([...selected.selectedSeats].reverse());
+  const held = bookingReducer(selected, action);
+  it('5. accepts the same set in a different order without copying contact or seat details', () => {
+    expect(held.hold).toEqual(action.payload);
+    expect(held.selectedSeats).toBe(selected.selectedSeats);
   });
 
+  it.each([
+    { showtimeId: holdId },
+    { seatIds: [seatId(0)] },
+    { seatIds: [seatId(0), seatId(0)] },
+    { seatIds: [seatId(0), seatId(2)] },
+    { holdId: 'bad' },
+    { expiresAt: 'invalid' },
+  ])('rejects inconsistent hold %j', (patch) => {
+    expect(bookingReducer(selected, { ...action, payload: { ...action.payload, ...patch } })).toBe(
+      selected,
+    );
+  });
+  it('ignores stale releases and locks selection until the matching hold is cleared', () => {
+    expect(bookingReducer(held, { type: 'CLEAR_HOLD', payload: { holdId: showId } })).toBe(held);
+    expect(bookingReducer(held, { type: 'TOGGLE_SEAT', payload: selected.selectedSeats[0] })).toBe(
+      held,
+    );
+    expect(bookingReducer(held, { type: 'CLEAR_HOLD', payload: { holdId } })).toEqual({
+      ...selected,
+      step: 'combos',
+    });
+  });
+
+  it('preserves the current step only when receiving the same hold again', () => {
+    const contact = { ...held, step: 'checkout' };
+    expect(bookingReducer(contact, action).step).toBe('checkout');
+    expect(
+      bookingReducer(contact, holdAction(contact.selectedSeats, { holdId: showId })).step,
+    ).toBe('combos');
+  });
   it('6. adds and updates combo quantities', () => {
     const next = bookingReducer(initialBookingState, {
       type: 'SET_COMBO_QTY',
@@ -95,7 +148,7 @@ describe('bookingReducer (Flux state >= 8 cases)', () => {
   });
 
   it('9. resets booking cleanly', () => {
-    const dirty = { ...initialBookingState, showtimeId: 'st-1', step: 'confirmed' };
+    const dirty = { ...initialBookingState, showtimeId: 'st-1', step: 'checkout' };
     expect(bookingReducer(dirty, { type: 'RESET_BOOKING' })).toEqual(initialBookingState);
   });
 });

@@ -89,7 +89,7 @@ export default function MovieOverviewPage() {
       <Link to="/movies" className="inline-flex min-h-11 w-fit items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline"><ArrowLeft className="size-4" aria-hidden="true" /> Danh sách phim</Link>
       <section aria-labelledby="movie-title" className={overviewGrid}>
         <div className={posterFrame}>
-          <MoviePoster priority title={movie.title} posterUrl={movie.posterUrl} className="rounded-xl" />
+          <MoviePoster title={movie.title} posterUrl={movie.posterUrl} className="rounded-xl" />
         </div>
         <div className="grid min-w-0 content-start gap-6 sm:gap-8">
           <header className="grid justify-items-start gap-3">

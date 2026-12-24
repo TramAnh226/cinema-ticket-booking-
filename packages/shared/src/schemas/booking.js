@@ -86,6 +86,20 @@ export const bookingLookupRequestSchema = z
   })
   .strict();
 
+export const staffCheckInRequestSchema = z
+  .object({
+    bookingCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{8,16}$/, 'Mã đặt chỗ không hợp lệ'),
+  })
+  .strict();
+
+export const staffShowtimeParamsSchema = z
+  .object({ showtimeId: z.uuid('ID suất chiếu không hợp lệ').toLowerCase() })
+  .strict();
+
 export const cancelBookingRequestSchema = z
   .object({
     contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),

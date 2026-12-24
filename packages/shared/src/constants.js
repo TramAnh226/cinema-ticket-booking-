@@ -44,3 +44,5 @@ export const BOOKING_CANCEL_MIN_MINUTES = 120; // Hủy vé trước giờ chi�
 export const BOOKING_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const BOOKING_CODE_LENGTH = 10;
 export const MAX_PAGE_SIZE = 100;
+
+export const POSTER_CLOUD_NAME = 'x9plhzeb';

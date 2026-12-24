@@ -1,10 +1,7 @@
 import { Router } from 'express';
 import { env } from '../../config/env.js';
 import * as systemController from '../../controllers/system.controller.js';
-import {
-  createAuthenticate,
-  createOwnerAuthMiddlewares,
-} from '../../middlewares/auth.js';
+import { createAuthenticate, createOwnerAuthMiddlewares } from '../../middlewares/auth.js';
 import { createOptionalCustomerActor } from '../../middlewares/bookingAuth.js';
 import { createKnexAuthModel } from '../../models/auth.model.js';
 import { createAdminUsersRouter } from './adminUsers.routes.js';
@@ -12,6 +9,7 @@ import { createAuthRouter } from './auth.routes.js';
 import { createCatalogRouter } from './catalog.routes.js';
 import { createGuestSessionRouter } from './guestSession.routes.js';
 import { createShowtimeRouter } from './showtime.routes.js';
+import { createSeatHoldRouter } from './seat-hold.routes.js';
 import { createSeatRouter } from './seat.routes.js';
 import { createMasterDataRouter } from './masterdata.routes.js';
 import { createBookingRouter } from './booking.routes.js';
@@ -33,13 +31,16 @@ export function createV1Router(options = {}) {
     options.optionalCustomerActor ?? createOptionalCustomerActor({ authModel });
 
   router.get('/ping', systemController.ping);
-  router.use(createCatalogRouter(options.catalogModel, { authenticate }));
+  router.use(
+    createCatalogRouter(options.catalogModel, { authenticate, posterStorage: options.posterStorage }),
+  );
   router.use(createShowtimeRouter(options.showtimeModel, { authenticate }));
   router.use(
     createSeatRouter(options.seatModel, {
       seatPollingRateLimitMax: options.seatPollingRateLimitMax,
     }),
   );
+  router.use('/seat-holds', createSeatHoldRouter({ ...options, ownerAuth }));
   router.use(createMasterDataRouter(options.masterDataModel, { authenticate }));
   router.use(
     createBookingRouter({

@@ -5,13 +5,23 @@ import { env } from '../config/env.js';
 import { AppError } from './errorHandler.js';
 
 export function buildHelmetMiddleware() {
+  const imgSources = [
+    "'self'",
+    'data:',
+    'https:',
+    ...env.allowedOrigins,
+  ].filter((source, index, sources) => sources.indexOf(source) === index);
+
   return helmet({
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'", "'unsafe-inline'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:', 'https:'],
+        imgSrc: imgSources,
+        ...(env.NODE_ENV !== 'production'
+          ? { upgradeInsecureRequests: null }
+          : {}),
       },
     },
     hsts: env.NODE_ENV === 'production',

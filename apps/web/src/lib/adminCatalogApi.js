@@ -11,21 +11,28 @@ export function genrePageOptions(page, pageSize) {
 export function useCatalogMutation(resource) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ method, id, values }) =>
-      apiFetch(id ? `/${resource}/${id}` : `/${resource}`, {
+    mutationFn: ({ method, id, values, poster }) =>
+      apiFetch(poster ? `/movies/${id}/poster` : id ? `/${resource}/${id}` : `/${resource}`, {
         method,
         body: JSON.stringify(values),
       }),
-    onSuccess: (_, { method }) => {
+    onSuccess: (_, { method, poster }) => {
       const keys =
         resource === 'movies'
           ? ['movies', 'movie', 'suggest']
           : method === 'POST'
             ? ['genres']
             : ['genres', 'movies', 'movie'];
-      return Promise.all(
-        keys.map((key) => client.invalidateQueries({ queryKey: ['catalog', key] })),
-      );
+      const refresh = keys.map((key) => client.invalidateQueries({ queryKey: ['catalog', key] }));
+      if (poster) {
+        // Refresh showtime details without refetching seat maps.
+        refresh.push(
+          client.invalidateQueries({
+            predicate: ({ queryKey }) => queryKey[0] === 'showtimes' && queryKey.length === 2,
+          }),
+        );
+      }
+      return Promise.all(refresh);
     },
     onError: (error) => {
       if (error.status === 404)
@@ -35,6 +42,8 @@ export function useCatalogMutation(resource) {
 }
 
 export function movieError(error) {
+  if (error.code === 'MOVIE_HAS_ACTIVE_SHOWTIMES')
+    return 'Chưa thể kết thúc phim vì vẫn còn suất chiếu chưa kết thúc.';
   if (error.code === 'RESOURCE_IN_USE')
     return 'Phim đang được sử dụng. Hãy kiểm tra các suất chiếu liên quan trước khi xóa.';
   if (error.status === 403) return 'Bạn không có quyền quản lý phim.';
