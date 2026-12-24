@@ -39,7 +39,7 @@ services:
       context: .
       dockerfile: services/api/Dockerfile
     restart: "no"
-    command: ["./node_modules/.bin/knex", "migrate:latest", "--knexfile", "services/api/src/db/knexfile.js"]
+    command: ["sh", "-c", "./node_modules/.bin/knex migrate:latest --knexfile services/api/src/db/knexfile.js && ./node_modules/.bin/knex seed:run --knexfile services/api/src/db/knexfile.js"]
     depends_on:
       postgres:
         condition: service_healthy

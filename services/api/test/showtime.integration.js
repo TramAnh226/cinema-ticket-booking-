@@ -482,7 +482,7 @@ test('POST /showtimes enforces movie duration', async () => {
       startsAt: '2026-12-26T13:00:00+07:00',
       endsAt: '2026-12-26T14:30:00+07:00',
     });
-  assert.equal(tooShort.status, 400);
+  assert.equal(tooShort.status, 422);
   assert.equal(tooShort.body.error.code, 'VALIDATION_ERROR');
 
   const exactDuration = await request(app)
@@ -640,18 +640,25 @@ test('PATCH /showtimes/:id enforces duration when only one end changes', async (
   assert.equal(created.status, 201);
   const id = created.body.data.id;
 
+  const endBeforeStart = await request(app)
+    .patch(`/api/v1/showtimes/${id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ endsAt: '2026-12-27T09:00:00+07:00' });
+  assert.equal(endBeforeStart.status, 422);
+  assert.equal(endBeforeStart.body.error.code, 'VALIDATION_ERROR');
+
   const shortEnd = await request(app)
     .patch(`/api/v1/showtimes/${id}`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ endsAt: '2026-12-27T11:00:00+07:00' });
-  assert.equal(shortEnd.status, 400);
+  assert.equal(shortEnd.status, 422);
   assert.equal(shortEnd.body.error.code, 'VALIDATION_ERROR');
 
   const shortStart = await request(app)
     .patch(`/api/v1/showtimes/${id}`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ startsAt: '2026-12-27T10:30:00+07:00' });
-  assert.equal(shortStart.status, 400);
+  assert.equal(shortStart.status, 422);
   assert.equal(shortStart.body.error.code, 'VALIDATION_ERROR');
 
   const validExtend = await request(app)

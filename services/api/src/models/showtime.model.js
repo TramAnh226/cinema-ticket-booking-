@@ -258,7 +258,7 @@ export function createShowtimeModel(connection = db) {
         const durationMs = new Date(endsAt).getTime() - new Date(startsAt).getTime();
         if (durationMs < movie.duration_minutes * 60_000) {
           throw makeDomainError(
-            400,
+            422,
             'VALIDATION_ERROR',
             'Thời lượng suất chiếu ngắn hơn thời lượng phim',
           );
@@ -337,7 +337,7 @@ export function createShowtimeModel(connection = db) {
         const nextEndsMs = new Date(nextEndsAt).getTime();
         if (nextEndsMs <= nextStartsMs) {
           throw makeDomainError(
-            400,
+            422,
             'VALIDATION_ERROR',
             'Thời gian kết thúc phải sau thời gian bắt đầu',
           );
@@ -363,7 +363,7 @@ export function createShowtimeModel(connection = db) {
         ) {
           if (nextEndsMs - nextStartsMs < movie.duration_minutes * 60_000) {
             throw makeDomainError(
-              400,
+              422,
               'VALIDATION_ERROR',
               'Thời lượng suất chiếu ngắn hơn thời lượng phim',
             );
