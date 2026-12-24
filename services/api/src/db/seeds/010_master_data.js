@@ -93,6 +93,12 @@ const DEMO_COMBOS = [
 ];
 
 export async function seed(knex) {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error(
+      'Refusing to run demo master data seed in production without ALLOW_DEMO_SEED=true',
+    );
+  }
+
   await knex('cinemas').insert(DEMO_CINEMAS).onConflict(['slug']).ignore();
 
   const cinemaRows = await knex('cinemas')

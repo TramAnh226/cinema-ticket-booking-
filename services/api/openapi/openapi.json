@@ -3537,7 +3537,7 @@
             }
           },
           "400": {
-            "description": "JSON không đúng cú pháp hoặc thời lượng suất chiếu không hợp lệ",
+            "description": "JSON không đúng cú pháp",
             "content": {
               "application/json": {
                 "schema": {
@@ -3712,7 +3712,7 @@
             }
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema",
+            "description": "Dữ liệu đầu vào sai schema hoặc thời lượng suất chiếu ngắn hơn thời lượng phim",
             "content": {
               "application/json": {
                 "schema": {
@@ -4078,7 +4078,7 @@
             }
           },
           "400": {
-            "description": "Tham số, JSON hoặc thời lượng suất chiếu không hợp lệ",
+            "description": "Tham số hoặc JSON không hợp lệ",
             "content": {
               "application/json": {
                 "schema": {
@@ -4253,7 +4253,7 @@
             }
           },
           "422": {
-            "description": "Dữ liệu đầu vào sai schema",
+            "description": "Dữ liệu đầu vào sai schema, thời gian kết thúc không sau thời gian bắt đầu hoặc thời lượng suất chiếu ngắn hơn thời lượng phim",
             "content": {
               "application/json": {
                 "schema": {
