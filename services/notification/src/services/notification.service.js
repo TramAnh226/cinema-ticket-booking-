@@ -130,8 +130,23 @@ export function renderEmailTemplate(template, data = {}) {
   throw err;
 }
 
-export function createDefaultMailer() {
-  return nodemailer.createTransport({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_SECURE });
+export function buildTransportOptions(config = env) {
+  const options = {
+    host: config.SMTP_HOST,
+    port: config.SMTP_PORT,
+    secure: config.SMTP_SECURE,
+  };
+  if (config.SMTP_USER && config.SMTP_PASS) {
+    options.auth = {
+      user: config.SMTP_USER,
+      pass: config.SMTP_PASS,
+    };
+  }
+  return options;
+}
+
+export function createDefaultMailer(config = env) {
+  return nodemailer.createTransport(buildTransportOptions(config));
 }
 
 function hashPayload(value) {

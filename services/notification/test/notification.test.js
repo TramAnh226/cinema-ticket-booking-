@@ -4,7 +4,11 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNotificationApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
-import { renderEmailTemplate, sanitizeHttpUrl } from '../src/services/notification.service.js';
+import {
+  buildTransportOptions,
+  renderEmailTemplate,
+  sanitizeHttpUrl,
+} from '../src/services/notification.service.js';
 import { escapeHtml } from '../src/utils/emailHelpers.js';
 
 function createInMemoryEmailLogModel() {
@@ -331,5 +335,35 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
       NOTIFICATION_DATABASE_URL: 'postgresql://prod_notif:strong@db:5432/cinema_notification',
     });
     expect(prodEnv.NODE_ENV).toBe('production');
+  });
+
+  it('supports optional SMTP_USER/SMTP_PASS auth and rejects half-configured credentials', () => {
+    const localEnv = loadEnv({ NODE_ENV: 'development' });
+    expect(localEnv.SMTP_USER).toBe('');
+    expect(localEnv.SMTP_PASS).toBe('');
+    expect(buildTransportOptions(localEnv)).not.toHaveProperty('auth');
+
+    const cloudEnv = loadEnv({
+      NODE_ENV: 'development',
+      SMTP_HOST: 'smtp.example.com',
+      SMTP_PORT: '587',
+      SMTP_SECURE: 'false',
+      SMTP_USER: 'apikey',
+      SMTP_PASS: 'secret-pass',
+    });
+    expect(buildTransportOptions(cloudEnv)).toEqual({
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+      auth: { user: 'apikey', pass: 'secret-pass' },
+    });
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'development', SMTP_USER: 'only-user' })).toThrow();
+      expect(() => loadEnv({ NODE_ENV: 'development', SMTP_PASS: 'only-pass' })).toThrow();
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });
