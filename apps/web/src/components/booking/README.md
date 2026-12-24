@@ -69,3 +69,32 @@ Tại `/showtimes/:showtimeId/checkout`, Checkout đọc lượt giữ từ `Boo
 - Khi khách xác nhận đổi ghế, Checkout gọi `DELETE /seat-holds/:id`. Nếu mất phản hồi, Checkout kiểm tra lại lượt giữ hiện tại.
 
 Từ thư mục gốc, chạy `npm run test -w @cinema/web -- CheckoutHold.test.jsx SeatMapCheckout.test.jsx bookingReducer.test.js`. Các test dùng HTTP mô phỏng để kiểm tra bàn giao ghế, khôi phục, chuyển chủ và nhả ghế. Test reducer kiểm tra các thay đổi trạng thái trong bộ nhớ.
+
+## C · Tạo đơn và thanh toán
+
+Checkout gọi Core qua `/api/v1`. Trình duyệt không truy cập trực tiếp các bảng `seat_holds`, `bookings`, `booking_seats`, `booking_combos` và `idempotency_keys`. Xem [hợp đồng V22, mục 4](../../../../../docs/HOLD-CHECKOUT-API-CONTRACT.md).
+
+### Từ lượt giữ ghế đến đơn vé
+
+Khi khách xác nhận, `CheckoutBooking` gửi `POST /bookings` với `holdId`, danh sách combo và `expectedTotalAmount`. Guest gửi `X-Guest-Token` và thông tin liên hệ trong `guest`. Customer dùng JWT của tài khoản đang giữ ghế.
+
+- Mỗi lần tạo đơn dùng một `Idempotency-Key` riêng, khác khóa giữ ghế. Nếu mất phản hồi, chọn **Kiểm tra lại đơn** trong cùng phiên để gửi lại đúng khóa và nội dung đã lưu trong bộ nhớ. Với lỗi 429, chờ theo `Retry-After`.
+- Khi giá thay đổi, khách xem lại giá và xác nhận trước khi gửi yêu cầu mới. Lỗi 422 của Guest hiển thị tại ô tương ứng nếu Core trả về tên trường.
+- Phản hồi 201 cho biết đơn đã tạo và đang chờ thanh toán. Checkout bỏ lượt giữ đã dùng và giữ lại mã đặt chỗ, kể cả khi chưa có link thanh toán.
+
+### Mở và thử lại phiên thanh toán
+
+`CheckoutPayment` kiểm tra `bookingId` và hạn phiên trước khi chuyển trang. Checkout và Tra cứu cùng dùng `validatePaymentUrl` để kiểm tra URL. Khi build web, đặt `VITE_PAYMENT_ORIGIN` trùng giao thức, tên máy và cổng của `PUBLIC_PAYMENT_URL` bên Payment. Mặc định local là `http://localhost:4001`. Khi triển khai lên cloud, dùng HTTPS.
+
+Nếu đơn mới có link hợp lệ, Checkout mở ngay. Khi thiếu link, link không hợp lệ, nhận lại kết quả cũ hoặc khách quay lại và chọn tiếp tục, Checkout gọi `POST /bookings/:id/payment-sessions` với `:id` là `bookingId` của đơn hiện tại. Core trả 200 khi dùng lại phiên hoặc 201 khi tạo phiên mới. Bước này không gửi `Idempotency-Key` và không tạo lại đơn.
+
+- Guest gửi email đã nhập trong `contact`. `omitAuth` ngăn tự gắn JWT, token Guest và tự làm mới JWT cho yêu cầu này.
+- Customer dùng JWT. Sau khi làm mới JWT, Checkout chỉ xử lý kết quả nếu khách vẫn ở trang và đúng chủ đơn. Nếu đơn hết hạn hoặc không còn được thanh toán, khách có thể tra cứu trạng thái.
+
+Payment đưa khách về `/lookup?bookingCode=...`. Trang Tra cứu gọi `POST /bookings/lookup` với mã đặt chỗ và thông tin liên hệ của Guest hoặc JWT của Customer. Chỉ kết quả từ Core mới xác nhận trạng thái vé.
+
+### Kiểm thử
+
+Từ thư mục gốc, chạy `npm run test -w @cinema/web -- checkoutBookingApi.test.js CheckoutHold.test.jsx LookupPage.test.jsx`. Các test dùng HTTP hoặc API mô phỏng để kiểm tra tạo đơn, gửi lại yêu cầu, xác thực, chuyển hướng và tra cứu.
+
+Để kiểm tra tích hợp, chuẩn bị một suất đang mở bán và một tài khoản Customer đã xác thực email. Dùng hai phiên trình duyệt riêng cho Guest và Customer. Chọn ghế, tiếp tục đặt vé và mô phỏng thanh toán thất bại. Tại Tra cứu, Guest nhập lại email hoặc số điện thoại, hệ thống tự tra cứu cho Customer đã đăng nhập. Có thể thử thêm **Phiên hết hạn** trên trang Payment. Khi phiên hết hạn mà đơn vẫn còn hạn, khách vẫn có thể xin phiên mới. Chọn **Tiếp tục thanh toán**, mô phỏng thành công rồi kiểm tra cùng mã đặt chỗ và mã QR sau khi Core xác nhận.

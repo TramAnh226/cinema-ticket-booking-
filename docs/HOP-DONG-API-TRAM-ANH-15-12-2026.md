@@ -200,7 +200,7 @@ Tối đa 5 lần retry sau lần gửi đầu (tối đa 6 lần), khoảng cá
 - `Authorization: Bearer <service token EdDSA>`: token hiệu lực tối đa 60 giây (cơ chế đã có trong `notification.client.js`); chuyển tiếp `x-request-id`.
 - Body: `{ "template": "...", "to": "...", "data": { ... } }`.
 - Phản hồi thành công: `202 { "accepted": true, "emailLogId": "..." }`.
-- Lỗi: 401, 403, 422 `VALIDATION_ERROR`, 502 `EMAIL_SEND_FAILED`, 503.
+- Lỗi: 401, 403, 422 `VALIDATION_ERROR`, 409 `REQUEST_IN_PROGRESS`, 502 `EMAIL_SEND_FAILED`, 503. Kết quả SMTP không rõ trả 502 `EMAIL_DELIVERY_UNCERTAIN`; retry cùng key trả 409 cùng mã, cần [đối chiếu SMTP](SOA-IDEMPOTENCY-RECOVERY.md) trước khi gửi lại.
 
 ### 6.2 Phía Core gọi
 

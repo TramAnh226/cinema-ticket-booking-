@@ -42,6 +42,7 @@ const requiredMigrations = [
   '202612080001_create_movie_catalog.js',
   '202612090001_create_cinemas.js',
   '202612090002_create_screens.js',
+  '202612090004_create_pricing_rules.js',
   '202612090007_create_showtimes.js',
   '202612200001_add_movie_poster_public_id.js',
 ];
@@ -57,15 +58,34 @@ let cinemaId;
 let movieId;
 let screenId;
 
-async function insertShowtime(startsAt, format = '2D') {
+function getFutureVietnamDate(daysAhead) {
+  const target = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(target);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+const TARGET_DATE = getFutureVietnamDate(10);
+const NEXT_DATE = getFutureVietnamDate(11);
+
+async function insertShowtime(
+  startsAt,
+  format = '2D',
+  { status = 'on_sale', targetMovieId = movieId } = {},
+) {
   const [showtime] = await db('showtimes')
     .insert({
-      movie_id: movieId,
+      movie_id: targetMovieId,
       screen_id: screenId,
       format,
       starts_at: startsAt,
       ends_at: new Date(new Date(startsAt).getTime() + 2 * 60 * 60 * 1000),
-      status: 'on_sale',
+      status,
     })
     .returning('*');
 
@@ -130,34 +150,83 @@ beforeEach(async () => {
 
   movieId = movie.id;
 
-  await insertShowtime('2026-12-20T06:00:00+07:00', '2D');
-  await insertShowtime('2026-12-20T12:00:00+07:00', '2D');
-  await insertShowtime('2026-12-20T23:59:00+07:00', '3D');
-  await insertShowtime('2026-12-21T00:00:00+07:00', '2D');
+  await insertShowtime(`${TARGET_DATE}T06:00:00+07:00`, '2D');
+  await insertShowtime(`${TARGET_DATE}T12:00:00+07:00`, '2D');
+  await insertShowtime(`${TARGET_DATE}T23:59:00+07:00`, '3D');
+  await insertShowtime(`${NEXT_DATE}T00:00:00+07:00`, '2D');
 });
 
-test('returns showtimes within the requested Vietnam calendar date', async () => {
+test('returns paginated future showtimes within the requested Vietnam calendar date and excludes past showtimes', async () => {
+  // Suất trong quá khứ dù vẫn status = on_sale cũng phải bị loại khỏi route công khai.
+  const pastDate = getFutureVietnamDate(-2);
+  await insertShowtime(`${pastDate}T10:00:00+07:00`, '2D');
+
+  const pastRes = await request(app)
+    .get('/api/v1/showtimes')
+    .query({ date: pastDate });
+  assert.equal(pastRes.status, 200);
+  assert.equal(pastRes.body.data.length, 0);
+  assert.equal(pastRes.body.pagination.total, 0);
+
   const response = await request(app)
     .get('/api/v1/showtimes')
-    .query({ date: '2026-12-20' });
+    .query({ date: TARGET_DATE });
 
   assert.equal(response.status, 200);
   assert.equal(response.body.data.length, 3);
+  assert.deepEqual(response.body.pagination, {
+    page: 1,
+    pageSize: 20,
+    total: 3,
+    totalPages: 1,
+  });
 
   const returnedIds = response.body.data.map((item) => item.id);
   const allIds = await db('showtimes')
-    .where('starts_at', '<', '2026-12-21T00:00:00+07:00')
+    .where('starts_at', '>=', `${TARGET_DATE}T00:00:00+07:00`)
+    .where('starts_at', '<', `${NEXT_DATE}T00:00:00+07:00`)
     .orderBy('starts_at', 'asc')
     .pluck('id');
 
   assert.deepEqual(returnedIds, allIds);
 });
 
-test('filters by morning time slot and format using real PostgreSQL SQL', async () => {
+test('filters by movieId, morning time slot, format and pagination using real PostgreSQL SQL', async () => {
+  const [otherMovie] = await db('movies')
+    .insert({
+      title: 'Phim phụ test movieId',
+      slug: 'phim-phu-test-movieid',
+      duration_minutes: 100,
+      status: 'now_showing',
+      age_rating: 'P',
+    })
+    .returning('id');
+  await insertShowtime(`${TARGET_DATE}T08:00:00+07:00`, '2D', { targetMovieId: otherMovie.id });
+
+  const byMovie = await request(app)
+    .get('/api/v1/showtimes')
+    .query({ date: TARGET_DATE, movieId: otherMovie.id });
+  assert.equal(byMovie.status, 200);
+  assert.equal(byMovie.body.data.length, 1);
+  assert.equal(byMovie.body.data[0].movieId, otherMovie.id);
+
+  const paged = await request(app)
+    .get('/api/v1/showtimes')
+    .query({ date: TARGET_DATE, movieId, page: 2, pageSize: 2 });
+  assert.equal(paged.status, 200);
+  assert.equal(paged.body.data.length, 1);
+  assert.deepEqual(paged.body.pagination, {
+    page: 2,
+    pageSize: 2,
+    total: 3,
+    totalPages: 2,
+  });
+
   const response = await request(app)
     .get('/api/v1/showtimes')
     .query({
-      date: '2026-12-20',
+      date: TARGET_DATE,
+      movieId,
       timeSlot: 'morning',
       format: '2D',
       cinemaId,
@@ -168,6 +237,24 @@ test('filters by morning time slot and format using real PostgreSQL SQL', async 
   assert.equal(response.body.data[0].format, '2D');
   assert.equal(response.body.data[0].cinemaId, cinemaId);
   assert.equal(response.body.data[0].screenId, screenId);
+});
+
+test('GET /api/v1/showtimes/:id hides scheduled showtimes (404) while returning on_sale showtimes', async () => {
+  const scheduled = await insertShowtime(`${NEXT_DATE}T15:00:00+07:00`, '2D', {
+    status: 'scheduled',
+  });
+  const onSale = await insertShowtime(`${NEXT_DATE}T18:00:00+07:00`, '2D', {
+    status: 'on_sale',
+  });
+
+  const scheduledRes = await request(app).get(`/api/v1/showtimes/${scheduled.id}`);
+  assert.equal(scheduledRes.status, 404);
+  assert.equal(scheduledRes.body.error.code, 'SHOWTIME_NOT_FOUND');
+
+  const onSaleRes = await request(app).get(`/api/v1/showtimes/${onSale.id}`);
+  assert.equal(onSaleRes.status, 200);
+  assert.equal(onSaleRes.body.data.id, onSale.id);
+  assert.equal(onSaleRes.body.data.status, 'on_sale');
 });
 
 test('keeps the movie and its showtimes when an admin tries to delete a scheduled movie', async () => {
@@ -482,7 +569,7 @@ test('POST /showtimes enforces movie duration', async () => {
       startsAt: '2026-12-26T13:00:00+07:00',
       endsAt: '2026-12-26T14:30:00+07:00',
     });
-  assert.equal(tooShort.status, 400);
+  assert.equal(tooShort.status, 422);
   assert.equal(tooShort.body.error.code, 'VALIDATION_ERROR');
 
   const exactDuration = await request(app)
@@ -640,18 +727,25 @@ test('PATCH /showtimes/:id enforces duration when only one end changes', async (
   assert.equal(created.status, 201);
   const id = created.body.data.id;
 
+  const endBeforeStart = await request(app)
+    .patch(`/api/v1/showtimes/${id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ endsAt: '2026-12-27T09:00:00+07:00' });
+  assert.equal(endBeforeStart.status, 422);
+  assert.equal(endBeforeStart.body.error.code, 'VALIDATION_ERROR');
+
   const shortEnd = await request(app)
     .patch(`/api/v1/showtimes/${id}`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ endsAt: '2026-12-27T11:00:00+07:00' });
-  assert.equal(shortEnd.status, 400);
+  assert.equal(shortEnd.status, 422);
   assert.equal(shortEnd.body.error.code, 'VALIDATION_ERROR');
 
   const shortStart = await request(app)
     .patch(`/api/v1/showtimes/${id}`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ startsAt: '2026-12-27T10:30:00+07:00' });
-  assert.equal(shortStart.status, 400);
+  assert.equal(shortStart.status, 422);
   assert.equal(shortStart.body.error.code, 'VALIDATION_ERROR');
 
   const validExtend = await request(app)

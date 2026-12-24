@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { apiFetch } from '@/lib/apiClient';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useRoutes } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from '@/components/admin/RequireAdmin';
 import AdminLayout from '@/layouts/AdminLayout';
@@ -32,7 +34,9 @@ function renderWithAuth(ui, { user = null, initialEntries = ['/admin'] } = {}) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
       <AuthProvider skipInitialRefresh>
-        <SessionSetter user={user}>{ui}</SessionSetter>
+        <QueryClientProvider client={new QueryClient()}>
+          <SessionSetter user={user}>{ui}</SessionSetter>
+        </QueryClientProvider>
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -45,6 +49,11 @@ function AdminRoutes() {
 }
 
 describe('RequireAdmin and AdminLayout', () => {
+  // Load the chart bundle before timing the lazy route's access checks.
+  beforeAll(async () => {
+    await import('@/pages/AdminDashboardPage');
+  });
+
   it('redirects unauthenticated users to /login', async () => {
     renderWithAuth(
       <Routes>
@@ -176,8 +185,15 @@ describe('RequireAdmin and AdminLayout', () => {
     'allows %s on the dashboard but blocks direct access to admin-only pages',
     async (role) => {
       const user = { id: `u-${role}`, email: `${role}@cinevn.local`, role };
+      apiFetch.mockClear().mockResolvedValue({ data: null });
       const { unmount } = renderWithAuth(<AdminRoutes />, { user });
-      expect(await screen.findByText('Bảng điều khiển Vận hành & Quản trị')).toBeInTheDocument();
+      if (role === ROLES.STAFF) {
+        expect(await screen.findByRole('link', { name: 'Soát vé' })).toHaveAttribute('href', '/staff/check-in');
+        expect(apiFetch).not.toHaveBeenCalled();
+      } else {
+        expect(await screen.findByText('Dashboard thống kê')).toBeInTheDocument();
+        expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/admin/analytics/dashboard?'));
+      }
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Phim' })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Thể loại' })).not.toBeInTheDocument();

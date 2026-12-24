@@ -84,4 +84,28 @@ describe('MovieOverviewPage', () => {
     expect(screen.getAllByText('Chưa cập nhật')).toHaveLength(3);
     expect(screen.queryByText(/Phim dành cho khán giả/)).not.toBeInTheDocument();
   });
+
+  it('passes movieId, pageSize and timeSlot to /showtimes and clears loading cleanly when date is cleared', async () => {
+    const user = userEvent.setup();
+    renderOverview();
+
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalled();
+    });
+    const firstCallPath = apiFetch.mock.calls[0][0];
+    expect(firstCallPath).toContain(`movieId=${movie.id}`);
+    expect(firstCallPath).toContain('pageSize=100');
+
+    // Chọn khung giờ tối -> gọi API kèm timeSlot=evening
+    await user.selectOptions(screen.getByLabelText(/Khung giờ/), 'evening');
+    await waitFor(() => {
+      expect(apiFetch.mock.calls.some(([url]) => url.includes('timeSlot=evening'))).toBe(true);
+    });
+
+    // Xóa trắng ngày -> KHÔNG bị kẹt "Đang tải suất chiếu..."
+    const dateInput = screen.getByLabelText(/Ngày chiếu/);
+    await user.clear(dateInput);
+    expect(screen.queryByText('Đang tải suất chiếu...')).not.toBeInTheDocument();
+    expect(screen.getByText('Vui lòng chọn ngày chiếu để xem lịch chiếu.')).toBeInTheDocument();
+  });
 });

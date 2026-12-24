@@ -113,6 +113,9 @@ const envSchema = z.object({
   BOOKING_EXPIRY_BUFFER_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
   BOOKING_EXPIRY_JOB_INTERVAL_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
   BOOKING_CANCEL_MIN_MINUTES: z.coerce.number().int().min(0).max(1440).default(120),
+  BOOKING_CREATE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  BOOKING_PAYMENT_SESSION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  BOOKING_CANCEL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
 });
 
 const parseEnv = createEnvLoader({

@@ -19,6 +19,7 @@ function createInMemoryEmailLogModel() {
       const row = {
         id: crypto.randomUUID(),
         status: 'pending',
+        lock_token: crypto.randomUUID(),
         idempotency_key: data.idempotencyKey ?? null,
         payload_hash: data.payloadHash ?? null,
         ...data,
@@ -26,8 +27,8 @@ function createInMemoryEmailLogModel() {
       logs.push(row);
       return row;
     },
-    async updateLog(id, data) {
-      const idx = logs.findIndex((item) => item.id === id);
+    async updateLog(id, data, token) {
+      const idx = logs.findIndex((item) => item.id === id && item.lock_token === token && item.status === 'sending');
       if (idx === -1) return null;
       logs[idx] = { ...logs[idx], ...data };
       return logs[idx];
@@ -35,7 +36,13 @@ function createInMemoryEmailLogModel() {
     async findByIdempotencyKey(key) {
       return logs.find((item) => item.idempotency_key === key) ?? null;
     },
-    async claimFailedLog(id) {
+    async beginDelivery(id, token) {
+      const row = logs.find(item => item.id === id && item.lock_token === token && item.status === 'pending');
+      if (!row) return null;
+      row.status = 'sending';
+      return row;
+    },
+    async claimRetryableLog(id) {
       const row = logs.find((item) => item.id === id && item.status === 'failed');
       if (!row) return null;
       row.status = 'pending';
@@ -73,7 +80,7 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
     const mailer = {
       async sendMail(mail) {
         if (shouldFailMailer) {
-          throw new Error('SMTP connection refused');
+          throw Object.assign(new Error('SMTP connection refused'), { code: 'ECONNECTION', command: 'CONN' });
         }
         sentMails.push(mail);
         return { messageId: 'mock-msg-id' };
@@ -348,6 +355,7 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
           NODE_ENV: 'production',
           NOTIFICATION_DATABASE_URL:
             'postgresql://notification_user:notification_dev_pass@localhost:5432/cinema_notification',
+          SERVICE_TOKEN_PUBLIC_KEY_PEM: publicPem,
         }),
       ).toThrow(/Insecure production environment/);
     } finally {
@@ -357,6 +365,7 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
     const prodEnv = loadEnv({
       NODE_ENV: 'production',
       NOTIFICATION_DATABASE_URL: 'postgresql://prod_notif:strong@db:5432/cinema_notification',
+      SERVICE_TOKEN_PUBLIC_KEY_PEM: publicPem,
     });
     expect(prodEnv.NODE_ENV).toBe('production');
   });
