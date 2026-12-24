@@ -20,7 +20,15 @@ describe('GET /api/v1/showtimes', () => {
 
   function createTestApp() {
     const showtimeModel = {
-      listShowtimes: vi.fn().mockResolvedValue(mockShowtimes),
+      listShowtimes: vi.fn().mockResolvedValue({
+        data: mockShowtimes,
+        pagination: {
+          page: 1,
+          pageSize: 20,
+          total: mockShowtimes.length,
+          totalPages: 1,
+        },
+      }),
     };
 
     return {
@@ -29,7 +37,7 @@ describe('GET /api/v1/showtimes', () => {
     };
   }
 
-  it('returns showtimes with a valid date', async () => {
+  it('returns paginated showtimes with a valid date', async () => {
     const { app, showtimeModel } = createTestApp();
 
     const res = await request(app)
@@ -38,19 +46,30 @@ describe('GET /api/v1/showtimes', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual(mockShowtimes);
+    expect(res.body.pagination).toEqual({
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    });
     expect(showtimeModel.listShowtimes).toHaveBeenCalledWith({
       date: '2026-12-20',
+      page: 1,
+      pageSize: 20,
     });
   });
 
-  it('accepts all supported filters', async () => {
+  it('accepts all supported filters including movieId and pagination', async () => {
     const { app, showtimeModel } = createTestApp();
 
     const query = {
       cinemaId: '550e8400-e29b-41d4-a716-446655440000',
+      movieId: '660e8400-e29b-41d4-a716-446655440000',
       date: '2026-12-20',
       format: 'IMAX',
       timeSlot: 'evening',
+      page: '2',
+      pageSize: '50',
     };
 
     const res = await request(app)
@@ -58,7 +77,11 @@ describe('GET /api/v1/showtimes', () => {
       .query(query);
 
     expect(res.status).toBe(200);
-    expect(showtimeModel.listShowtimes).toHaveBeenCalledWith(query);
+    expect(showtimeModel.listShowtimes).toHaveBeenCalledWith({
+      ...query,
+      page: 2,
+      pageSize: 50,
+    });
   });
 
   it('rejects missing date', async () => {

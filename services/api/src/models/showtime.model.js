@@ -59,60 +59,98 @@ export function createShowtimeModel(connection = db) {
         .limit(30);
     },
 
-    async listShowtimes({ cinemaId, date, format, timeSlot }) {
+    async listShowtimes({
+      cinemaId,
+      movieId,
+      date,
+      format,
+      timeSlot,
+      page = 1,
+      pageSize = 20,
+    }) {
       const [startTime, endTime] = timeSlot
         ? TIME_SLOT_RANGES[timeSlot]
         : ['00:00', '00:00'];
 
       const endDayOffset = timeSlot ? 0 : 1;
 
-      const query = connection('showtimes as st')
-        .join('movies as m', 'm.id', 'st.movie_id')
-        .join('screens as sc', 'sc.id', 'st.screen_id')
-        .join('cinemas as c', 'c.id', 'sc.cinema_id')
-        .select(
-          'st.id',
-          'st.format',
-          'st.starts_at as startsAt',
-          'st.ends_at as endsAt',
-          'st.status',
-          'm.id as movieId',
-          'm.title as movieTitle',
-          'm.slug as movieSlug',
-          'm.poster_url as posterUrl',
-          'm.duration_minutes as durationMinutes',
-          'm.age_rating as ageRating',
-          'c.id as cinemaId',
-          'c.name as cinemaName',
-          'c.address as cinemaAddress',
-          'c.city as cinemaCity',
-          'sc.id as screenId',
-          'sc.name as screenName',
-        )
-        .where('st.status', 'on_sale')
-        .where('c.is_active', true)
-        .where('sc.is_active', true)
-        .whereRaw(
-          `st.starts_at >= (?::date + ?::time) AT TIME ZONE '${TIME_ZONE}'`,
-          [date, startTime],
-        )
-        .whereRaw(
-          `st.starts_at < ((?::date + ?::int) + ?::time) AT TIME ZONE '${TIME_ZONE}'`,
-          [date, endDayOffset, endTime],
-        );
+      const applyFilters = (query) => {
+        query
+          .where('st.status', 'on_sale')
+          .where('st.starts_at', '>', connection.fn.now())
+          .where('c.is_active', true)
+          .where('sc.is_active', true)
+          .whereRaw(
+            `st.starts_at >= (?::date + ?::time) AT TIME ZONE '${TIME_ZONE}'`,
+            [date, startTime],
+          )
+          .whereRaw(
+            `st.starts_at < ((?::date + ?::int) + ?::time) AT TIME ZONE '${TIME_ZONE}'`,
+            [date, endDayOffset, endTime],
+          );
 
-      if (cinemaId) {
-        query.where('c.id', cinemaId);
-      }
+        if (cinemaId) {
+          query.where('c.id', cinemaId);
+        }
 
-      if (format) {
-        query.where('st.format', format);
-      }
+        if (movieId) {
+          query.where('st.movie_id', movieId);
+        }
 
-      return query
-        .orderBy('st.starts_at', 'asc')
-        .orderBy('c.name', 'asc')
-        .orderBy('sc.name', 'asc');
+        if (format) {
+          query.where('st.format', format);
+        }
+      };
+
+      const [rows, countRow] = await Promise.all([
+        connection('showtimes as st')
+          .join('movies as m', 'm.id', 'st.movie_id')
+          .join('screens as sc', 'sc.id', 'st.screen_id')
+          .join('cinemas as c', 'c.id', 'sc.cinema_id')
+          .select(
+            'st.id',
+            'st.format',
+            'st.starts_at as startsAt',
+            'st.ends_at as endsAt',
+            'st.status',
+            'm.id as movieId',
+            'm.title as movieTitle',
+            'm.slug as movieSlug',
+            'm.poster_url as posterUrl',
+            'm.duration_minutes as durationMinutes',
+            'm.age_rating as ageRating',
+            'c.id as cinemaId',
+            'c.name as cinemaName',
+            'c.address as cinemaAddress',
+            'c.city as cinemaCity',
+            'sc.id as screenId',
+            'sc.name as screenName',
+          )
+          .modify(applyFilters)
+          .orderBy('st.starts_at', 'asc')
+          .orderBy('c.name', 'asc')
+          .orderBy('sc.name', 'asc')
+          .orderBy('st.id', 'asc')
+          .limit(pageSize)
+          .offset((page - 1) * pageSize),
+        connection('showtimes as st')
+          .join('screens as sc', 'sc.id', 'st.screen_id')
+          .join('cinemas as c', 'c.id', 'sc.cinema_id')
+          .modify(applyFilters)
+          .count('* as total')
+          .first(),
+      ]);
+
+      const total = Number(countRow?.total ?? 0);
+      return {
+        data: rows,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.ceil(total / pageSize),
+        },
+      };
     },
 
     async getShowtimeById(showtimeId) {
@@ -135,6 +173,7 @@ export function createShowtimeModel(connection = db) {
           'st.status',
         )
         .where('st.id', showtimeId)
+        .whereNot('st.status', 'scheduled')
         .where('c.is_active', true)
         .where('sc.is_active', true)
         .first();

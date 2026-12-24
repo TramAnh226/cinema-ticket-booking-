@@ -461,7 +461,9 @@ export function createBookingModel(
     const isPayable =
       row.status === BOOKING_STATUSES.PENDING_PAYMENT &&
       row.paymentSessionStatus !== 'failed' &&
-      row.paymentSessionStatus !== 'expired';
+      row.paymentSessionStatus !== 'expired' &&
+      Boolean(row.paymentExpiresAt) &&
+      new Date(row.paymentExpiresAt).getTime() > Date.now();
     const hasTicketQr =
       row.status === BOOKING_STATUSES.CONFIRMED || row.status === BOOKING_STATUSES.CHECKED_IN;
 
