@@ -1173,3 +1173,677 @@ describe('cancelBooking decouples HTTP response from slow or failing notificatio
     expect(asyncRejectClient.sendBookingCancelled).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('createOrReusePaymentSession serializes concurrent requests per booking', () => {
+  it('calls paymentClient.createSession only once when two retry requests arrive concurrently for the same booking', async () => {
+    const showtimeId = '55555555-5555-4555-8555-555555555555';
+    const bookingRow = {
+      id: BOOKING_ID,
+      booking_code: 'K7M4Q9XT2P',
+      showtime_id: showtimeId,
+      user_id: CUSTOMER_ID,
+      guest_email: null,
+      guest_phone: null,
+      status: 'pending_payment',
+      total_amount: 150000,
+      payment_attempt_count: 1,
+      payment_session_id: '11111111-1111-4111-8111-111111111110',
+      payment_session_status: 'failed',
+      payment_url: null,
+      payment_expires_at: null,
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    };
+    const showtimeRow = {
+      id: showtimeId,
+      status: 'on_sale',
+      starts_at: new Date(Date.now() + 3 * 60 * 60 * 1000),
+    };
+
+    const makeBookingsQuery = () => {
+      let requireNullSession = false;
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        whereNull: vi.fn((col) => {
+          if (col === 'payment_session_id') requireNullSession = true;
+          return query;
+        }),
+        forUpdate: vi.fn().mockReturnThis(),
+        first: vi.fn(async () => ({ ...bookingRow })),
+        update: vi.fn((patch) => {
+          const canApply = !requireNullSession || bookingRow.payment_session_id === null;
+          if (canApply) {
+            Object.assign(bookingRow, patch);
+          }
+          const resultRows = canApply ? [{ ...bookingRow }] : [];
+          return {
+            returning: vi.fn().mockResolvedValue(resultRows),
+            then: (resolve) => resolve(resultRows.length),
+          };
+        }),
+      };
+      return query;
+    };
+
+    const trx = vi.fn((table) => {
+      if (table === 'showtimes') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({ ...showtimeRow })),
+        };
+      }
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected trx table: ${table}`);
+    });
+    trx.raw = vi.fn().mockResolvedValue({ rows: [{ now: new Date() }] });
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected conn table: ${table}`);
+    });
+    conn.transaction = vi.fn(async (cb) => cb(trx));
+
+    let releasePaymentCall;
+    const paymentClient = {
+      createSession: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            releasePaymentCall = () =>
+              resolve({
+                sessionId: '99999999-9999-4999-8999-999999999999',
+                paymentUrl: 'https://payment.example.com/pay/serialized-session-2',
+                expiresAt: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+              });
+          }),
+      ),
+    };
+
+    const bookingModel = createBookingModel(conn);
+    const p1 = bookingModel.createOrReusePaymentSession({
+      bookingId: BOOKING_ID,
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      paymentClient,
+      requestId: 'req-concurrent-1',
+    });
+    const p2 = bookingModel.createOrReusePaymentSession({
+      bookingId: BOOKING_ID,
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      paymentClient,
+      requestId: 'req-concurrent-2',
+    });
+
+    await vi.waitFor(() => {
+      expect(typeof releasePaymentCall).toBe('function');
+    });
+    // Trong lúc request 1 đang gọi Payment, request 2 phải chờ lock chứ không gọi Payment lần 2
+    expect(paymentClient.createSession).toHaveBeenCalledTimes(1);
+
+    releasePaymentCall();
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(paymentClient.createSession).toHaveBeenCalledTimes(1);
+    expect(r1.created).toBe(true);
+    expect(r2.created).toBe(false);
+    expect(r1.data.paymentUrl).toBe('https://payment.example.com/pay/serialized-session-2');
+    expect(r2.data.paymentUrl).toBe(r1.data.paymentUrl);
+    expect(bookingRow.payment_attempt_count).toBe(2);
+  });
+
+  it('rejects createOrReusePaymentSession with 409 BOOKING_NOT_PAYABLE (and never returns orphaned paymentUrl) if booking is cancelled while createSession is in-flight', async () => {
+    const showtimeId = '55555555-5555-4555-8555-555555555555';
+    const bookingRow = {
+      id: BOOKING_ID,
+      booking_code: 'K7M4Q9XT2P',
+      showtime_id: showtimeId,
+      user_id: CUSTOMER_ID,
+      guest_email: null,
+      guest_phone: null,
+      status: 'pending_payment',
+      total_amount: 150000,
+      payment_attempt_count: 1,
+      payment_session_id: '11111111-1111-4111-8111-111111111110',
+      payment_session_status: 'failed',
+      payment_url: null,
+      payment_expires_at: null,
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    };
+    const showtimeRow = {
+      id: showtimeId,
+      status: 'on_sale',
+      starts_at: new Date(Date.now() + 3 * 60 * 60 * 1000),
+    };
+
+    const makeBookingsQuery = () => {
+      let whereFilter = {};
+      let requireNullSession = false;
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        where: vi.fn((filter) => {
+          if (filter && typeof filter === 'object') {
+            whereFilter = { ...whereFilter, ...filter };
+          }
+          return query;
+        }),
+        whereNull: vi.fn((col) => {
+          if (col === 'payment_session_id') requireNullSession = true;
+          return query;
+        }),
+        forUpdate: vi.fn().mockReturnThis(),
+        first: vi.fn(async () => ({ ...bookingRow })),
+        update: vi.fn((patch) => {
+          const matchesWhere = Object.entries(whereFilter).every(
+            ([key, val]) => bookingRow[key] === val,
+          );
+          const canApply =
+            matchesWhere && (!requireNullSession || bookingRow.payment_session_id === null);
+          if (canApply) {
+            Object.assign(bookingRow, patch);
+          }
+          const resultRows = canApply ? [{ ...bookingRow }] : [];
+          return {
+            returning: vi.fn().mockResolvedValue(resultRows),
+            then: (resolve) => resolve(resultRows.length),
+          };
+        }),
+      };
+      return query;
+    };
+
+    const trx = vi.fn((table) => {
+      if (table === 'showtimes') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({ ...showtimeRow })),
+        };
+      }
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected trx table: ${table}`);
+    });
+    trx.raw = vi.fn().mockResolvedValue({ rows: [{ now: new Date() }] });
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected conn table: ${table}`);
+    });
+    conn.transaction = vi.fn(async (cb) => cb(trx));
+
+    const cancelSession = vi.fn().mockResolvedValue(undefined);
+    const paymentClient = {
+      createSession: vi.fn(async () => {
+        // Giả lập đơn bị hủy trong lúc Payment Service đang xử lý.
+        bookingRow.status = 'cancelled';
+        return {
+          sessionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          paymentUrl: 'https://payment.example.com/pay/orphaned-session',
+          expiresAt: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+        };
+      }),
+      cancelSession,
+    };
+
+    const bookingModel = createBookingModel(conn);
+    await expect(
+      bookingModel.createOrReusePaymentSession({
+        bookingId: BOOKING_ID,
+        actor: { type: 'customer', userId: CUSTOMER_ID },
+        paymentClient,
+        requestId: 'req-race-cancel',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'BOOKING_NOT_PAYABLE',
+    });
+
+    expect(bookingRow.payment_url).toBeNull();
+    expect(bookingRow.payment_session_id).toBeNull();
+    expect(cancelSession).toHaveBeenCalledWith({
+      sessionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      bookingId: BOOKING_ID,
+      requestId: 'req-race-cancel',
+    });
+  });
+
+  it('rejects createOrReusePaymentSession with 409 BOOKING_EXPIRED if booking expires while createSession is in-flight', async () => {
+    const showtimeId = '55555555-5555-4555-8555-555555555555';
+    const bookingRow = {
+      id: BOOKING_ID,
+      booking_code: 'K7M4Q9XT2P',
+      showtime_id: showtimeId,
+      user_id: CUSTOMER_ID,
+      guest_email: null,
+      guest_phone: null,
+      status: 'pending_payment',
+      total_amount: 150000,
+      payment_attempt_count: 1,
+      payment_session_id: '11111111-1111-4111-8111-111111111110',
+      payment_session_status: 'failed',
+      payment_url: null,
+      payment_expires_at: null,
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    };
+    const showtimeRow = {
+      id: showtimeId,
+      status: 'on_sale',
+      starts_at: new Date(Date.now() + 3 * 60 * 60 * 1000),
+    };
+
+    const makeBookingsQuery = () => {
+      let whereFilter = {};
+      let requireNullSession = false;
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        where: vi.fn((filter) => {
+          if (filter && typeof filter === 'object') {
+            whereFilter = { ...whereFilter, ...filter };
+          }
+          return query;
+        }),
+        whereNull: vi.fn((col) => {
+          if (col === 'payment_session_id') requireNullSession = true;
+          return query;
+        }),
+        forUpdate: vi.fn().mockReturnThis(),
+        first: vi.fn(async () => ({ ...bookingRow })),
+        update: vi.fn((patch) => {
+          const matchesWhere = Object.entries(whereFilter).every(
+            ([key, val]) => bookingRow[key] === val,
+          );
+          const canApply =
+            matchesWhere && (!requireNullSession || bookingRow.payment_session_id === null);
+          if (canApply) {
+            Object.assign(bookingRow, patch);
+          }
+          const resultRows = canApply ? [{ ...bookingRow }] : [];
+          return {
+            returning: vi.fn().mockResolvedValue(resultRows),
+            then: (resolve) => resolve(resultRows.length),
+          };
+        }),
+      };
+      return query;
+    };
+
+    const trx = vi.fn((table) => {
+      if (table === 'showtimes') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({ ...showtimeRow })),
+        };
+      }
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected trx table: ${table}`);
+    });
+    trx.raw = vi.fn().mockResolvedValue({ rows: [{ now: new Date() }] });
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected conn table: ${table}`);
+    });
+    conn.transaction = vi.fn(async (cb) => cb(trx));
+
+    const paymentClient = {
+      createSession: vi.fn(async () => {
+        bookingRow.status = 'expired';
+        return {
+          sessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          paymentUrl: 'https://payment.example.com/pay/expired-orphan',
+          expiresAt: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+        };
+      }),
+    };
+
+    const bookingModel = createBookingModel(conn);
+    await expect(
+      bookingModel.createOrReusePaymentSession({
+        bookingId: BOOKING_ID,
+        actor: { type: 'customer', userId: CUSTOMER_ID },
+        paymentClient,
+        requestId: 'req-race-expired',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'BOOKING_EXPIRED',
+    });
+
+    expect(bookingRow.payment_url).toBeNull();
+    expect(bookingRow.payment_session_id).toBeNull();
+  });
+
+  it('does not leak orphaned paymentUrl in createBookingFromHold if booking is cancelled while initial createSession is in-flight', async () => {
+    const showtimeId = '55555555-5555-4555-8555-555555555555';
+    const screenId = '66666666-6666-4666-8666-666666666666';
+    const seatId = '77777777-7777-4777-8777-777777777777';
+    let bookingRow = null;
+
+    const makeBookingsQuery = () => {
+      let whereFilter = {};
+      let requireNullSession = false;
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        where: vi.fn((filter) => {
+          if (filter && typeof filter === 'object') {
+            whereFilter = { ...whereFilter, ...filter };
+          }
+          return query;
+        }),
+        whereNull: vi.fn((col) => {
+          if (col === 'payment_session_id') requireNullSession = true;
+          return query;
+        }),
+        first: vi.fn(async () => (bookingRow ? { ...bookingRow } : null)),
+        insert: vi.fn((row) => {
+          bookingRow = {
+            id: BOOKING_ID,
+            payment_session_id: null,
+            payment_session_status: null,
+            payment_url: null,
+            payment_expires_at: null,
+            ...row,
+          };
+          return {
+            returning: vi.fn().mockResolvedValue([{ ...bookingRow }]),
+          };
+        }),
+        update: vi.fn((patch) => {
+          const matchesWhere =
+            bookingRow &&
+            Object.entries(whereFilter).every(([key, val]) => bookingRow[key] === val);
+          const canApply =
+            Boolean(matchesWhere) && (!requireNullSession || bookingRow.payment_session_id === null);
+          if (canApply) {
+            Object.assign(bookingRow, patch);
+          }
+          const resultRows = canApply ? [{ ...bookingRow }] : [];
+          return {
+            returning: vi.fn().mockResolvedValue(resultRows),
+            then: (resolve) => resolve(resultRows.length),
+          };
+        }),
+      };
+      return query;
+    };
+
+    const trx = vi.fn((table) => {
+      if (table === 'seat_holds') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({
+            id: HOLD_ID,
+            showtime_id: showtimeId,
+            user_id: CUSTOMER_ID,
+            status: 'active',
+            expires_at: new Date(Date.now() + 10 * 60 * 1000),
+          }),
+          update: vi.fn().mockResolvedValue(1),
+        };
+      }
+      if (table === 'showtimes') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({
+            id: showtimeId,
+            screen_id: screenId,
+            format: '2D',
+            status: 'on_sale',
+            starts_at: new Date(Date.now() + 4 * 60 * 60 * 1000),
+          }),
+        };
+      }
+      if (table === 'screens as sc') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({ screenActive: true, cinemaActive: true }),
+        };
+      }
+      if (table === 'seat_hold_items as shi') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockReturnThis(),
+          then: (resolve) =>
+            resolve([{ id: seatId, seatType: 'standard', isActive: true }]),
+        };
+      }
+      if (table === 'pricing_rules') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({
+            basePrice: 80000,
+            formatSurcharge: 0,
+            vipMultiplier: 1.25,
+            coupleMultiplier: 2,
+          }),
+        };
+      }
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      if (table === 'booking_seats') {
+        return {
+          insert: vi.fn().mockResolvedValue(undefined),
+        };
+      }
+      if (table === 'seat_hold_items') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          delete: vi.fn().mockResolvedValue(1),
+        };
+      }
+      throw new Error(`Unexpected trx table: ${table}`);
+    });
+    trx.raw = vi.fn().mockResolvedValue({ rows: [{ now: new Date() }] });
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') {
+        return makeBookingsQuery();
+      }
+      throw new Error(`Unexpected conn table: ${table}`);
+    });
+    conn.transaction = vi.fn(async (cb) => cb(trx));
+
+    const cancelSession = vi.fn().mockResolvedValue(undefined);
+    const paymentClient = {
+      createSession: vi.fn(async () => {
+        bookingRow.status = 'cancelled';
+        return {
+          sessionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          paymentUrl: 'https://payment.example.com/pay/initial-orphan',
+          expiresAt: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+        };
+      }),
+      cancelSession,
+    };
+
+    const bookingModel = createBookingModel(conn, {
+      bookingCodeGenerator: () => 'RACECODE01',
+    });
+    const created = await bookingModel.createBookingFromHold({
+      actor: { type: 'customer', userId: CUSTOMER_ID },
+      input: { holdId: HOLD_ID, combos: [], expectedTotalAmount: 80000 },
+      paymentClient,
+      requestId: 'req-create-race-cancel',
+    });
+
+    expect(created.bookingId).toBe(BOOKING_ID);
+    expect(created.status).toBe('cancelled');
+    expect(created.paymentUrl).toBeNull();
+    expect(created.paymentExpiresAt).toBeNull();
+    expect(bookingRow.payment_url).toBeNull();
+    expect(bookingRow.payment_session_id).toBeNull();
+    expect(cancelSession).toHaveBeenCalledWith({
+      sessionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      bookingId: BOOKING_ID,
+      requestId: 'req-create-race-cancel',
+    });
+  });
+
+  it('blocks cancelBooking (409 BOOKING_NOT_CANCELLABLE) and sets canCancel=false when pending_payment has an active payment session', async () => {
+    const showtimeStartsAt = new Date(Date.now() + 5 * 60 * 60 * 1000);
+    const showtimeId = '55555555-5555-4555-8555-555555555555';
+    const bookingRow = {
+      id: BOOKING_ID,
+      showtime_id: showtimeId,
+      user_id: CUSTOMER_ID,
+      status: 'pending_payment',
+      payment_session_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      payment_session_status: 'pending',
+      guest_email: null,
+      guest_name: null,
+      guest_phone: null,
+    };
+
+    const trx = vi.fn((table) => {
+      if (table === 'showtimes') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({
+            id: showtimeId,
+            starts_at: showtimeStartsAt,
+          }),
+        };
+      }
+      if (table === 'bookings') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({ ...bookingRow })),
+        };
+      }
+      throw new Error(`Unexpected trx table: ${table}`);
+    });
+    trx.raw = vi.fn().mockResolvedValue({ rows: [{ now: new Date() }] });
+
+    const conn = vi.fn((table) => {
+      if (table === 'bookings') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({ ...bookingRow })),
+        };
+      }
+      if (table === 'bookings as b') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          leftJoin: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          first: vi.fn(async () => ({
+            bookingId: BOOKING_ID,
+            bookingCode: 'K7M4Q9XT2P',
+            userId: CUSTOMER_ID,
+            status: bookingRow.status,
+            seatSubtotal: 80000,
+            comboSubtotal: 0,
+            totalAmount: 80000,
+            paymentSessionId: bookingRow.payment_session_id,
+            paymentSessionStatus: bookingRow.payment_session_status,
+            paymentUrl: 'https://payment.example.com/pay/active-session',
+            paymentExpiresAt: new Date(Date.now() + 9 * 60 * 1000),
+            expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+            cancelledAt: null,
+            checkedInAt: null,
+            createdAt: new Date(),
+            guestName: null,
+            guestEmail: null,
+            guestPhone: null,
+            userFullName: 'Nguyễn Văn A',
+            userEmail: 'customer@example.com',
+            userPhone: '0901234567',
+            showtimeId,
+            startsAt: showtimeStartsAt,
+            endsAt: new Date(showtimeStartsAt.getTime() + 2 * 60 * 60 * 1000),
+            format: '2D',
+            movieId: '66666666-6666-4666-8666-666666666666',
+            movieTitle: 'Phim Test',
+            posterUrl: null,
+            cinemaId: '77777777-7777-4777-8777-777777777777',
+            cinemaName: 'CineVN Q1',
+            cinemaAddress: '123 Lê Lợi',
+            screenId: '88888888-8888-4888-8888-888888888888',
+            screenName: 'Screen 1',
+          })),
+        };
+      }
+      if (table === 'booking_seats as bs') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockReturnThis(),
+          then: (resolve) =>
+            resolve([
+              {
+                id: '99999999-9999-4999-8999-999999999999',
+                rowLabel: 'A',
+                colNumber: 1,
+                seatType: 'normal',
+                seatPrice: 80000,
+              },
+            ]),
+        };
+      }
+      if (table === 'booking_combos as bc') {
+        return {
+          join: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockResolvedValue([]),
+        };
+      }
+      throw new Error(`Unexpected conn table: ${table}`);
+    });
+    conn.transaction = vi.fn(async (cb) => cb(trx));
+
+    const bookingModel = createBookingModel(conn);
+
+    const detail = await bookingModel.getCustomerBookingById({
+      bookingId: BOOKING_ID,
+      userId: CUSTOMER_ID,
+    });
+    expect(detail.canCancel).toBe(false);
+    expect(detail.cancelPolicyReason).toContain('phiên thanh toán');
+
+    await expect(
+      bookingModel.cancelBooking({
+        bookingId: BOOKING_ID,
+        actor: { type: 'customer', userId: CUSTOMER_ID },
+        requestId: 'req-cancel-active-session',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'BOOKING_NOT_CANCELLABLE',
+    });
+
+    // Khi phiên đã failed (Payment Service đã chốt kết thúc) thì canCancel quay lại true.
+    bookingRow.payment_session_status = 'failed';
+    const detailAfterFail = await bookingModel.getCustomerBookingById({
+      bookingId: BOOKING_ID,
+      userId: CUSTOMER_ID,
+    });
+    expect(detailAfterFail.canCancel).toBe(true);
+    expect(detailAfterFail.paymentUrl).toBeNull();
+  });
+});
