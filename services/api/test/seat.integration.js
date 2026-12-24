@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import createKnex from 'knex';
@@ -50,6 +51,7 @@ const requiredMigrations = [
   '202612090010_create_booking_seats.js',
   '202612090011_create_booking_combos.js',
   '202612160001_align_hold_booking_schema_v22.js',
+  '202612240001_add_dashboard_query_indexes.js',
 ];
 
 const app = createApp({
@@ -332,4 +334,107 @@ test('returns 404 when the showtime is still scheduled (not public)', async () =
 
   assert.equal(response.status, 404);
   assert.equal(response.body.error.code, 'SHOWTIME_NOT_FOUND');
+});
+
+test('responds under 100ms median on a 120-seat hall with active holds and bookings in PostgreSQL', async () => {
+  const [perfScreen] = await db('screens')
+    .insert({
+      cinema_id: cinemaId,
+      name: 'Phòng Perf 120 ghế',
+      is_active: true,
+    })
+    .returning('id');
+
+  const [perfShowtime] = await db('showtimes')
+    .insert({
+      movie_id: movieId,
+      screen_id: perfScreen.id,
+      format: '2D',
+      starts_at: '2026-12-25T18:00:00+07:00',
+      ends_at: '2026-12-25T20:00:00+07:00',
+      status: 'on_sale',
+    })
+    .returning('id');
+
+  const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  const hallSeats = [];
+  for (const rowLabel of rows) {
+    for (let col = 1; col <= 12; col += 1) {
+      hallSeats.push({
+        screen_id: perfScreen.id,
+        row_label: rowLabel,
+        col_number: col,
+        seat_type: rowLabel === 'J' ? 'couple' : rowLabel >= 'E' ? 'vip' : 'normal',
+        is_active: true,
+      });
+    }
+  }
+
+  const insertedSeats = await db('seats').insert(hallSeats).returning('id');
+  const insertedIds = insertedSeats.map((s) => s.id);
+
+  // Seed 20 actively held seats
+  const [hold] = await db('seat_holds')
+    .insert({
+      showtime_id: perfShowtime.id,
+      guest_token_hash: hashToken(generateOpaqueToken()),
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('id');
+
+  await db('seat_hold_items').insert(
+    insertedIds.slice(0, 20).map((seatId) => ({
+      hold_id: hold.id,
+      showtime_id: perfShowtime.id,
+      seat_id: seatId,
+    })),
+  );
+
+  // Seed 30 actively booked seats
+  const [booking] = await db('bookings')
+    .insert({
+      booking_code: `PERF${randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`,
+      showtime_id: perfShowtime.id,
+      guest_name: 'Perf Test',
+      guest_email: 'perf@example.com',
+      status: 'confirmed',
+      total_amount: 2250000,
+    })
+    .returning('id');
+
+  await db('booking_seats').insert(
+    insertedIds.slice(20, 50).map((seatId) => ({
+      booking_id: booking.id,
+      showtime_id: perfShowtime.id,
+      seat_id: seatId,
+      seat_price: 75000,
+      active: true,
+    })),
+  );
+
+  // Warm up connection pool & query plan
+  for (let i = 0; i < 2; i += 1) {
+    const warm = await request(app).get(`/api/v1/showtimes/${perfShowtime.id}/seats`);
+    assert.equal(warm.status, 200);
+    assert.equal(warm.body.data.length, 120);
+  }
+
+  const durationsMs = [];
+  for (let i = 0; i < 10; i += 1) {
+    const start = performance.now();
+    const res = await request(app).get(`/api/v1/showtimes/${perfShowtime.id}/seats`);
+    const elapsed = performance.now() - start;
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.length, 120);
+    durationsMs.push(elapsed);
+  }
+
+  durationsMs.sort((a, b) => a - b);
+  const medianMs = durationsMs[Math.floor(durationsMs.length / 2)];
+  assert.ok(
+    medianMs < 100,
+    `Expected median seat-status latency < 100ms, got ${medianMs.toFixed(2)}ms (samples: ${durationsMs.map((d) => d.toFixed(1)).join(', ')})`,
+  );
 });

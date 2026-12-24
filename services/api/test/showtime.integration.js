@@ -112,6 +112,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db('showtimes').delete();
+  await db('pricing_rules').delete();
   await db('screens').delete();
   await db('movies').delete();
   await db('cinemas').delete();
@@ -255,6 +256,61 @@ test('GET /api/v1/showtimes/:id hides scheduled showtimes (404) while returning 
   assert.equal(onSaleRes.status, 200);
   assert.equal(onSaleRes.body.data.id, onSale.id);
   assert.equal(onSaleRes.body.data.status, 'on_sale');
+});
+
+test('GET /api/v1/showtimes/:id resolves real pricing_rules for weekday vs weekend in Asia/Ho_Chi_Minh timezone and handles missing rule or inactive venue', async () => {
+  await db('pricing_rules').insert([
+    {
+      format: '2D',
+      day_type: 'weekday',
+      base_price: 75000,
+      format_surcharge: 0,
+      vip_multiplier: 1.25,
+      couple_multiplier: 2.1,
+    },
+    {
+      format: '2D',
+      day_type: 'weekend',
+      base_price: 95000,
+      format_surcharge: 10000,
+      vip_multiplier: 1.3,
+      couple_multiplier: 2.2,
+    },
+  ]);
+
+  // 2026-12-20T17:00:00Z = Monday 2026-12-21 00:00+07:00 (weekday in Vietnam)
+  const weekdayShowtime = await insertShowtime('2026-12-20T17:00:00.000Z', '2D');
+  // 2026-12-18T17:30:00Z = Saturday 2026-12-19 00:30+07:00 (weekend in Vietnam)
+  const weekendShowtime = await insertShowtime('2026-12-18T17:30:00.000Z', '2D');
+  // IMAX has no pricing_rules row configured -> pricing must be null
+  const unpricedShowtime = await insertShowtime('2026-12-21T10:00:00+07:00', 'IMAX');
+
+  const weekdayRes = await request(app).get(`/api/v1/showtimes/${weekdayShowtime.id}`);
+  assert.equal(weekdayRes.status, 200);
+  assert.deepEqual(weekdayRes.body.data.pricing, {
+    basePrice: 75000,
+    formatSurcharge: 0,
+    vipMultiplier: 1.25,
+    coupleMultiplier: 2.1,
+  });
+
+  const weekendRes = await request(app).get(`/api/v1/showtimes/${weekendShowtime.id}`);
+  assert.equal(weekendRes.status, 200);
+  assert.deepEqual(weekendRes.body.data.pricing, {
+    basePrice: 95000,
+    formatSurcharge: 10000,
+    vipMultiplier: 1.3,
+    coupleMultiplier: 2.2,
+  });
+
+  const unpricedRes = await request(app).get(`/api/v1/showtimes/${unpricedShowtime.id}`);
+  assert.equal(unpricedRes.status, 200);
+  assert.equal(unpricedRes.body.data.pricing, null);
+
+  await db('screens').where({ id: screenId }).update({ is_active: false });
+  const inactiveScreenRes = await request(app).get(`/api/v1/showtimes/${weekdayShowtime.id}`);
+  assert.equal(inactiveScreenRes.status, 404);
+  assert.equal(inactiveScreenRes.body.error.code, 'SHOWTIME_NOT_FOUND');
 });
 
 test('keeps the movie and its showtimes when an admin tries to delete a scheduled movie', async () => {
