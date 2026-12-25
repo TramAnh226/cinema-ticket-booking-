@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MovieShowtimes } from '@/components/MovieShowtimes';
 import { apiFetch } from '@/lib/apiClient';
 
@@ -78,6 +78,76 @@ const SAMPLE_SHOWTIMES = [
   },
 ];
 
+// Pin system clock to 2026-12-25 09:00+07:00 so getTodayVN() deterministically returns '2026-12-25'
+const FIXED_SYSTEM_TIME = new Date('2026-12-25T02:00:00.000Z');
+const DEFAULT_DATE = '2026-12-25';
+
+const EVENING_DEC_25_SHOWTIMES = [
+  SAMPLE_SHOWTIMES[1], // Cinema Quận 1, 19:30 VN (2026-12-25)
+  {
+    id: '33333333-3333-4333-8333-333333333334',
+    movieId: MOVIE.id,
+    cinemaId: CINEMA_2,
+    cinemaName: 'Cinema Thủ Đức',
+    cinemaAddress: '456 Võ Văn Ngân',
+    cinemaCity: 'TP.HCM',
+    screenId: '44444444-4444-4444-8444-444444444443',
+    screenName: 'Phòng 3',
+    format: '2D',
+    startsAt: '2026-12-25T13:30:00.000Z', // 20:30 VN (evening)
+    endsAt: '2026-12-25T15:30:00.000Z',
+    status: 'on_sale',
+  },
+];
+
+const EVENING_DEC_26_SHOWTIMES = [
+  {
+    id: '33333333-3333-4333-8333-333333333335',
+    movieId: MOVIE.id,
+    cinemaId: CINEMA_1,
+    cinemaName: 'Cinema Quận 1',
+    cinemaAddress: '123 Lê Lợi',
+    cinemaCity: 'TP.HCM',
+    screenId: '44444444-4444-4444-8444-444444444441',
+    screenName: 'Phòng 1',
+    format: '2D',
+    startsAt: '2026-12-26T12:00:00.000Z', // 19:00 VN (evening)
+    endsAt: '2026-12-26T14:00:00.000Z',
+    status: 'on_sale',
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333336',
+    movieId: MOVIE.id,
+    cinemaId: CINEMA_2,
+    cinemaName: 'Cinema Thủ Đức',
+    cinemaAddress: '456 Võ Văn Ngân',
+    cinemaCity: 'TP.HCM',
+    screenId: '44444444-4444-4444-8444-444444444443',
+    screenName: 'Phòng 3',
+    format: '3D',
+    startsAt: '2026-12-26T13:15:00.000Z', // 20:15 VN (evening)
+    endsAt: '2026-12-26T15:15:00.000Z',
+    status: 'on_sale',
+  },
+];
+
+const DEC_27_SHOWTIMES = [
+  {
+    id: '33333333-3333-4333-8333-333333333337',
+    movieId: MOVIE.id,
+    cinemaId: CINEMA_1,
+    cinemaName: 'Cinema Quận 1',
+    cinemaAddress: '123 Lê Lợi',
+    cinemaCity: 'TP.HCM',
+    screenId: '44444444-4444-4444-8444-444444444441',
+    screenName: 'Phòng 1',
+    format: '2D',
+    startsAt: '2026-12-27T04:00:00.000Z', // 11:00 VN (2026-12-27)
+    endsAt: '2026-12-27T06:00:00.000Z',
+    status: 'on_sale',
+  },
+];
+
 function SeatRouteProbe() {
   const { showtimeId } = useParams();
   const location = useLocation();
@@ -112,6 +182,12 @@ function renderMovieShowtimes(movie = MOVIE) {
 describe('MovieShowtimes component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FIXED_SYSTEM_TIME);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('requests showtimes with movieId and pageSize=100, groups by cinema, and excludes foreign movie items', async () => {
@@ -130,6 +206,7 @@ describe('MovieShowtimes component', () => {
 
     expect(apiFetch).toHaveBeenCalledTimes(1);
     const [requestUrl] = apiFetch.mock.calls[0];
+    expect(requestUrl).toContain(`date=${DEFAULT_DATE}`);
     expect(requestUrl).toContain(`movieId=${MOVIE.id}`);
     expect(requestUrl).toContain('pageSize=100');
     expect(requestUrl).not.toContain('timeSlot=');
@@ -161,8 +238,8 @@ describe('MovieShowtimes component', () => {
     const user = userEvent.setup();
     apiFetch
       .mockResolvedValueOnce({ data: SAMPLE_SHOWTIMES })
-      .mockResolvedValueOnce({ data: [SAMPLE_SHOWTIMES[1]] })
-      .mockResolvedValueOnce({ data: [SAMPLE_SHOWTIMES[2]] });
+      .mockResolvedValueOnce({ data: EVENING_DEC_25_SHOWTIMES })
+      .mockResolvedValueOnce({ data: EVENING_DEC_26_SHOWTIMES });
 
     renderMovieShowtimes();
     await screen.findByRole('heading', { name: 'Cinema Quận 1' });
@@ -170,6 +247,8 @@ describe('MovieShowtimes component', () => {
     const cinemaSelect = screen.getByLabelText(/Rạp chiếu/i);
     const timeSlotSelect = screen.getByLabelText(/Khung giờ/i);
     const dateInput = screen.getByLabelText(/Ngày chiếu/i);
+
+    expect(dateInput).toHaveValue(DEFAULT_DATE);
 
     await user.selectOptions(cinemaSelect, CINEMA_1);
     expect(cinemaSelect).toHaveValue(CINEMA_1);
@@ -179,10 +258,17 @@ describe('MovieShowtimes component', () => {
     await waitFor(() => {
       expect(apiFetch).toHaveBeenCalledTimes(2);
     });
+    expect(apiFetch.mock.calls[1][0]).toContain(`date=${DEFAULT_DATE}`);
     expect(apiFetch.mock.calls[1][0]).toContain('timeSlot=evening');
     expect(cinemaSelect).toHaveValue('');
     expect(screen.getByText('19:30')).toBeInTheDocument();
+    expect(screen.getByText('20:30')).toBeInTheDocument();
     expect(screen.queryByText('10:00')).not.toBeInTheDocument();
+
+    // Select a cinema again before changing date so the date-change reset is actually verified
+    await user.selectOptions(cinemaSelect, CINEMA_1);
+    expect(cinemaSelect).toHaveValue(CINEMA_1);
+    expect(screen.queryByRole('heading', { name: 'Cinema Thủ Đức' })).not.toBeInTheDocument();
 
     fireEvent.change(dateInput, { target: { value: '2026-12-26' } });
 
@@ -191,13 +277,17 @@ describe('MovieShowtimes component', () => {
     });
     expect(apiFetch.mock.calls[2][0]).toContain('date=2026-12-26');
     expect(apiFetch.mock.calls[2][0]).toContain('timeSlot=evening');
-    expect(await screen.findByRole('heading', { name: 'Cinema Thủ Đức' })).toBeInTheDocument();
+    expect(cinemaSelect).toHaveValue('');
+    expect(await screen.findByRole('heading', { name: 'Cinema Quận 1' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cinema Thủ Đức' })).toBeInTheDocument();
+    expect(screen.getByText('19:00')).toBeInTheDocument();
+    expect(screen.getByText('20:15')).toBeInTheDocument();
   });
 
   it('clears the date without getting stuck in loading state and shows choose-date prompt', async () => {
     apiFetch
       .mockResolvedValueOnce({ data: SAMPLE_SHOWTIMES })
-      .mockResolvedValueOnce({ data: [SAMPLE_SHOWTIMES[0]] });
+      .mockResolvedValueOnce({ data: DEC_27_SHOWTIMES });
 
     renderMovieShowtimes();
     await screen.findByRole('heading', { name: 'Cinema Quận 1' });
@@ -214,6 +304,7 @@ describe('MovieShowtimes component', () => {
 
     fireEvent.change(dateInput, { target: { value: '2026-12-27' } });
     expect(await screen.findByRole('heading', { name: 'Cinema Quận 1' })).toBeInTheDocument();
+    expect(screen.getByText('11:00')).toBeInTheDocument();
     expect(apiFetch).toHaveBeenCalledTimes(2);
     expect(apiFetch.mock.calls[1][0]).toContain('date=2026-12-27');
   });
