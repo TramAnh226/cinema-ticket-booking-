@@ -1,8 +1,10 @@
-# Dung lượng JavaScript và CSS khi tải trang chủ CineVN lần đầu
+# Hiệu năng trang chủ CineVN
 
 Mục 3.3 của đề bài quy định dung lượng tải ban đầu sau khi nén gzip không vượt quá **250 KB**. Trong phép đo ngày 25/12/2026 cho [issue #16](https://github.com/TramAnh226/cinema-ticket-booking-/issues/16), cả ba phiên bản đều đạt yêu cầu. Sau hai bước tối ưu, trang chủ tải **218,82 KB gzip**, giảm **8,28%** so với mức ban đầu 238,57 KB.
 
-## Môi trường đo
+Mục 3.3 cũng yêu cầu **Lighthouse Performance trên desktop đạt từ 80/100** với dữ liệu mẫu. Bản sau tối ưu đạt trung vị **100/100** trong [ba lượt đo với Core API](#lighthouse-desktop).
+
+## Môi trường đo dung lượng JS/CSS
 
 | Thành phần | Cấu hình |
 |---|---|
@@ -12,7 +14,7 @@ Mục 3.3 của đề bài quy định dung lượng tải ban đầu sau khi n�
 | Trình duyệt | Chromium 148.0.7778.96 chạy ở chế độ headless, khung nhìn 1280 × 800 px, không giới hạn băng thông. |
 | Dữ liệu | API mô phỏng phản hồi sau 200 ms. Trang chủ hiển thị 4 phim đang chiếu và 4 phim sắp chiếu cùng poster SVG của dự án. |
 
-Mỗi nhóm phim gồm 4 bản ghi đầu tiên theo thứ tự trong [tệp dữ liệu mẫu](../services/api/src/db/fixtures/catalog.seed.json) sau khi lọc theo trạng thái. Cách chọn này giữ nội dung trang chủ ổn định giữa các lượt đo. Kết quả này chưa bao gồm điểm Lighthouse Desktop trên bản tích hợp với Core API.
+Mỗi nhóm phim gồm 4 bản ghi đầu tiên theo thứ tự trong [tệp dữ liệu mẫu](../services/api/src/db/fixtures/catalog.seed.json) sau khi lọc theo trạng thái. Cách chọn này giữ nội dung trang chủ ổn định giữa các lượt đo dung lượng.
 
 ## Phương pháp đo
 
@@ -43,7 +45,7 @@ Dấu “—” ở hai dòng `vendor-react` và `rolldown-runtime` cho biết m
 
 **Bước 2 — Tách React và gom các import tĩnh.** Cấu hình trong [vite.config.js](../apps/web/vite.config.js) gom React, React DOM và Scheduler vào `vendor-react`, đồng thời giữ các import tĩnh còn lại của ứng dụng trong cùng nhóm. So với bước 1, trang chủ tải thêm 2 tệp và 549 byte gzip. Tệp JavaScript chính giảm từ 568,67 xuống 349,51 KB trước gzip. Chunk lớn nhất của toàn bộ bản build là `AdminDashboardPage` (460,31 KB), dưới ngưỡng cảnh báo mặc định của Vite.
 
-Bản chỉ tách trang quản trị có tổng dung lượng nhỏ nhất. Bản tách thêm React xử lý được cảnh báo kích thước chunk và vẫn thấp hơn giới hạn của đề 31,18 KB gzip. Ảnh hưởng của số yêu cầu tăng lên đối với thời gian hiển thị cần được đánh giá bằng Lighthouse trên bản tích hợp.
+Bản chỉ tách trang quản trị có tổng dung lượng nhỏ nhất. Bản tách thêm React xử lý được cảnh báo kích thước chunk và vẫn thấp hơn giới hạn của đề 31,18 KB gzip. Lighthouse chỉ đo bản cuối nên chưa thể kết luận riêng về ảnh hưởng của số yêu cầu tăng thêm đến thời gian hiển thị.
 
 ### Minh chứng
 
@@ -83,3 +85,50 @@ npm run dev:api
 3. Nhập `/\.(js|css)(\?|$)/` vào ô **Filter**. Đối chiếu từng tệp tải thành công với log của cùng lần build và cộng các giá trị ở cột gzip. Thực hiện tổng cộng 3 lượt trong các phiên độc lập.
 
 Kết quả kiểm tra thủ công được đối chiếu với dòng **Tổng dung lượng gzip theo log Vite** của phiên bản tương ứng trong bảng so sánh.
+
+## Lighthouse Desktop
+
+Ngày 25/12/2026, trang chủ được đo trên bản production kết hợp [53cea07](https://github.com/TramAnh226/cinema-ticket-booking-/commit/53cea0769951910515136c3c3bccdf29781bf73c) và bản sửa favicon từ [PR #88](https://github.com/TramAnh226/cinema-ticket-booking-/pull/88). Sau khi merge, kết quả đối chiếu SHA-256 xác nhận cả 473 tệp nguồn và 90 tệp đầu ra khi build sạch [commit 750cdf0](https://github.com/TramAnh226/cinema-ticket-booking-/commit/750cdf0c60b78e081b1d21662a79bf32c25542b2) đều trùng với bản đã đo.
+
+Lighthouse CLI 13.9.1 chạy trên Windows với Chrome 159 ở chế độ headless, cấu hình Desktop 1350 × 940 px và chế độ mô phỏng mặc định. Trang chủ kết nối với Core API chạy ở chế độ development và PostgreSQL 17 Alpine đã nạp đủ 3 tệp seed của dự án. Mỗi lượt dùng một phiên Chrome mới, chưa đăng nhập.
+
+| Báo cáo HTML | Performance (/100) | FCP (ms) | LCP (ms) | TBT (ms) | CLS |
+|---|---:|---:|---:|---:|---:|
+| [Lượt 1](performance/lighthouse/run1.report.html) | 99 | 251 | 563 | 93 | 0,00021 |
+| [Lượt 2](performance/lighthouse/run2.report.html) | 100 | 249 | 560 | 0 | 0,00021 |
+| [Lượt 3](performance/lighthouse/run3.report.html) | 100 | 248 | 557 | 0 | 0,00021 |
+
+Cả ba lượt đều vượt ngưỡng 80, với trung vị **100/100**. Hai truy vấn phim đang chiếu, sắp chiếu và yêu cầu tải `favicon.svg` đều trả về HTTP 200 trong mỗi lượt. Để xem báo cáo đầy đủ từ GitHub, tải tệp HTML của từng lượt và mở bằng Chrome.
+
+### Chuẩn bị trang chủ
+
+Dùng bản production và Core API ở bước 1 và 2 của [phần cách đo lại](#cách-đo-lại). Có thể bỏ qua thao tác cộng dung lượng trong Network. Giữ cả hai máy chủ hoạt động trong suốt quá trình đo.
+
+Các cổng trong ví dụ có thể thay đổi theo máy. Nếu đổi cổng API, cập nhật `VITE_API_BASE_URL` theo `API_PORT` trước khi build web. Nếu đổi cổng preview, cập nhật `CLIENT_ORIGIN` và địa chỉ đo Lighthouse.
+
+Mở `http://127.0.0.1:4187/` khi chưa đăng nhập. Kiểm tra cả hai danh sách phim và poster đã hiển thị. Nếu trang trống hoặc API báo lỗi, kiểm tra lại dữ liệu mẫu, địa chỉ API và `CLIENT_ORIGIN` trước khi đo.
+
+### Đo trực tiếp trong Chrome
+
+1. Mở trang chủ trong cửa sổ ẩn danh, nhấn **F12 → Lighthouse**. Nếu thẻ bị ẩn, mở menu **»** trên thanh công cụ DevTools.
+2. Chọn **Navigation**, **Desktop** và chỉ đánh dấu **Performance**. Giữ chế độ xóa dữ liệu trang trước mỗi lượt đo.
+3. Nhấn **Analyze page load**. Chờ báo cáo hoàn tất, giữ nguyên trang trong lúc đo. Kiểm tra ảnh chụp trong báo cáo có hiển thị nội dung phim.
+4. Mở menu **⋮** của báo cáo, chọn **Save as HTML**. Lưu theo số lượt, đóng toàn bộ cửa sổ ẩn danh rồi lặp lại đến khi đủ 3 báo cáo. Ghi điểm Performance, FCP, LCP, TBT và CLS của từng lượt, sau đó lấy trung vị điểm Performance để đối chiếu với đề.
+
+### Chạy lại bằng dòng lệnh như lần đo gốc
+
+Đây là cách thay thế cho thao tác trong DevTools. Với Chrome đã cài trên máy, mở cửa sổ PowerShell thứ ba và chạy lệnh sau. Lần đầu, `npx` có thể yêu cầu tải Lighthouse. Mỗi lượt mở một phiên Chrome riêng và lưu cả HTML lẫn JSON trong thư mục tạm ngoài repo.
+
+```powershell
+$out = Join-Path $env:TEMP ("cinevn-lighthouse-" + (Get-Date -Format yyyyMMdd-HHmmss))
+New-Item -ItemType Directory -Path $out
+foreach ($i in 1..3) {
+    npx --yes lighthouse@13.9.1 http://127.0.0.1:4187/ --preset=desktop --only-categories=performance `
+        --chrome-flags="--headless=new --disable-extensions --no-first-run" `
+        --output=html --output=json --output-path="$out/run$i"
+    if ($LASTEXITCODE -ne 0) { break }
+}
+Get-ChildItem $out
+```
+
+Mở các tệp `run1.report.html`, `run2.report.html` và `run3.report.html` để xem kết quả. Khi so sánh các lần đo, ghi kèm commit, phiên bản Chrome và Lighthouse, nguồn dữ liệu và cấu hình thiết bị. Điểm có thể dao động theo tải của máy và phiên bản Lighthouse tích hợp trong Chrome.
