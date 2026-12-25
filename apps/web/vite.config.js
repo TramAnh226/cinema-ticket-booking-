@@ -16,6 +16,27 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+              priority: 1,
+            },
+            {
+              // Keep the remaining static imports together without bundling lazy routes.
+              name: 'app',
+              test: /[\\/]index\.html$/,
+              priority: 0,
+            },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',

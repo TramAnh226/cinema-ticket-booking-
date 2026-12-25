@@ -1,0 +1,79 @@
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 3290 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                              0.47 kB │ gzip:   0.33 kB
+dist/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2     10.25 kB
+dist/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2      11.23 kB
+dist/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2       18.74 kB
+dist/assets/inter-greek-wght-normal-CkhJZR-_.woff2          18.99 kB
+dist/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2   25.96 kB
+dist/assets/inter-latin-wght-normal-Dx4kXJAl.woff2          48.25 kB
+dist/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2      85.06 kB
+dist/assets/index-DR3OpGUt.css                             104.01 kB │ gzip:  17.95 kB
+dist/assets/minus-V5mNlrQc.js                                0.14 kB │ gzip:   0.15 kB
+dist/assets/check-DjZKLzzB.js                                0.15 kB │ gzip:   0.15 kB
+dist/assets/plus-DS-BCsqx.js                                 0.18 kB │ gzip:   0.16 kB
+dist/assets/x-wlw-hwmX.js                                    0.18 kB │ gzip:   0.17 kB
+dist/assets/arrow-left-BDmond63.js                           0.19 kB │ gzip:   0.18 kB
+dist/assets/arrow-right-CZOAAESZ.js                          0.19 kB │ gzip:   0.17 kB
+dist/assets/clock-CM7ytf-G.js                                0.19 kB │ gzip:   0.18 kB
+dist/assets/search-xnEH-MZD.js                               0.20 kB │ gzip:   0.18 kB
+dist/assets/rotate-ccw-CuE6XqIm.js                           0.22 kB │ gzip:   0.20 kB
+dist/assets/chevron-right-CG3Rs-Tp.js                        0.26 kB │ gzip:   0.19 kB
+dist/assets/circle-exclamation-point-Bve8Wpp9.js             0.33 kB │ gzip:   0.23 kB
+dist/assets/armchair-CNtGo5k9.js                             0.39 kB │ gzip:   0.25 kB
+dist/assets/dist-DN6oQy2k.js                                 0.63 kB │ gzip:   0.44 kB
+dist/assets/label-BUr5TbqQ.js                                0.73 kB │ gzip:   0.46 kB
+dist/assets/map-pin-DV-Ggmln.js                              0.75 kB │ gzip:   0.40 kB
+dist/assets/input-DEZRI1Jn.js                                0.81 kB │ gzip:   0.43 kB
+dist/assets/separator-5KU6mnXZ.js                            0.87 kB │ gzip:   0.49 kB
+dist/assets/card-BThM2X7t.js                                 1.37 kB │ gzip:   0.55 kB
+dist/assets/catalogApi-G9IZ_Lw2.js                           1.45 kB │ gzip:   0.75 kB
+dist/assets/TrailerButton-BI02jBpB.js                        1.78 kB │ gzip:   1.03 kB
+dist/assets/BookingDetailPage-CjhAspxF.js                    2.01 kB │ gzip:   0.98 kB
+dist/assets/dialog-CScKAgSD.js                               2.29 kB │ gzip:   0.87 kB
+dist/assets/useMutation-dT5FoZeb.js                          2.29 kB │ gzip:   0.94 kB
+dist/assets/adminCatalogApi-qDrOgRwM.js                      2.29 kB │ gzip:   1.12 kB
+dist/assets/field-CCdlBI_n.js                                2.68 kB │ gzip:   1.05 kB
+dist/assets/DeleteCatalogDialog-BGay7pn_.js                  2.71 kB │ gzip:   1.40 kB
+dist/assets/ForgotPasswordPage-C080l2Ja.js                   2.79 kB │ gzip:   1.30 kB
+dist/assets/LoginPage-CEyoUaEL.js                            3.16 kB │ gzip:   1.44 kB
+dist/assets/ResetPasswordPage-D454ulX3.js                    3.67 kB │ gzip:   1.50 kB
+dist/assets/MovieSearch-CXvDVIpV.js                          4.05 kB │ gzip:   1.96 kB
+dist/assets/VerifyEmailPage-CTxfvH0r.js                      4.31 kB │ gzip:   1.72 kB
+dist/assets/DataTable-BmAQvN5R.js                            4.31 kB │ gzip:   1.77 kB
+dist/assets/alert-dialog-BtDAKQls.js                         4.74 kB │ gzip:   1.46 kB
+dist/assets/RegisterPage-CWlSIWyB.js                         5.00 kB │ gzip:   1.81 kB
+dist/assets/bookingStatus-DSiohEbV.js                        5.18 kB │ gzip:   2.24 kB
+dist/assets/dist-s_Jc-i1X.js                                 5.64 kB │ gzip:   2.13 kB
+dist/assets/StaffCheckinPage-7VxndmKS.js                     5.87 kB │ gzip:   2.38 kB
+dist/assets/MovieListPage-D7FsoW0O.js                        5.89 kB │ gzip:   2.51 kB
+dist/assets/LookupPage-CM_OYG4a.js                           6.09 kB │ gzip:   2.60 kB
+dist/assets/HomePage-D9Yj8L-D.js                             6.55 kB │ gzip:   2.34 kB
+dist/assets/ProfilePage-DL2vnsoC.js                          7.10 kB │ gzip:   2.27 kB
+dist/assets/AdminCombosPage-CYHYIgjV.js                      7.10 kB │ gzip:   2.73 kB
+dist/assets/AdminScreensPage-zWkulN3T.js                     7.29 kB │ gzip:   2.47 kB
+dist/assets/AdminGenresPage-D7Vszhii.js                      7.38 kB │ gzip:   2.95 kB
+dist/assets/useQuery-CYacpklH.js                             8.00 kB │ gzip:   2.94 kB
+dist/assets/AdminCinemasPage-M2MLit5J.js                     8.02 kB │ gzip:   2.62 kB
+dist/assets/AdminPricingPage-CvL7j3vp.js                     8.44 kB │ gzip:   2.87 kB
+dist/assets/MyBookingsPage-PMMSIGk5.js                       8.96 kB │ gzip:   2.83 kB
+dist/assets/AdminMoviesPage-Bucbb-dn.js                     10.10 kB │ gzip:   3.72 kB
+dist/assets/AdminShowtimesPage-B80PSGJB.js                  11.81 kB │ gzip:   3.83 kB
+dist/assets/AdminSeatsPage-CsHMph6g.js                      12.34 kB │ gzip:   3.87 kB
+dist/assets/MovieOverviewPage-BQ0hThOm.js                   12.75 kB │ gzip:   3.79 kB
+dist/assets/AdminUsersPage-C_kfYGBQ.js                      13.95 kB │ gzip:   4.36 kB
+dist/assets/AdminMovieFormPage-DYak0S6t.js                  17.76 kB │ gzip:   7.08 kB
+dist/assets/index.module-PZ065MDX.js                        24.82 kB │ gzip:   7.13 kB
+dist/assets/SeatMapPage-Dyw1Qmuk.js                         24.97 kB │ gzip:   9.10 kB
+dist/assets/aria-hidden-Cxm4A0rI.js                         31.17 kB │ gzip:  10.98 kB
+dist/assets/zod-XJ24q42B.js                                 42.62 kB │ gzip:  14.67 kB
+dist/assets/BookingTicketDetail-B9sEcn3l.js                 43.58 kB │ gzip:  14.91 kB
+dist/assets/CheckoutShowtimePage-9ZwmQhvO.js                50.03 kB │ gzip:  16.35 kB
+dist/assets/select-J_RdlGMa.js                              58.52 kB │ gzip:  20.06 kB
+dist/assets/AdminDashboardPage-RA_DArWS.js                 460.23 kB │ gzip: 129.35 kB
+dist/assets/index-QLjOiVYT.js                              568.67 kB │ gzip: 176.89 kB
+
+✓ built in 753ms

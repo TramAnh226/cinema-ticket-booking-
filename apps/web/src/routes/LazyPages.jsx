@@ -19,6 +19,9 @@ const LazyAdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'))
 const LazyStaffCheckinPage = lazy(() => import('../pages/StaffCheckinPage'));
 const LazyAdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
 const LazyAdminScreensPage = lazy(() => import('../pages/admin/AdminScreensPage'));
+const LazyAdminSeatsPage = lazy(() => import('../pages/admin/AdminSeatsPage'));
+const LazyAdminCombosPage = lazy(() => import('../pages/admin/AdminCombosPage'));
+const LazyAdminPricingPage = lazy(() => import('../pages/admin/AdminPricingPage'));
 const LazyAdminShowtimesPage = lazy(() => import('../pages/admin/AdminShowtimesPage'));
 const LazyAdminGenresPage = lazy(() => import('../pages/admin/AdminGenresPage'));
 const LazyAdminMoviesPage = lazy(() => import('../pages/admin/AdminMoviesPage'));
@@ -27,7 +30,13 @@ const LazyAdminUsersPage = lazy(() => import('../pages/AdminUsersPage'));
 
 function PageSuspense({ children }) {
   return (
-    <Suspense fallback={<div className="py-12 text-center text-sm text-muted-foreground">Đang tải...</div>}>
+    <Suspense
+      fallback={
+        <div role="status" className="py-12 text-center text-sm text-muted-foreground">
+          Đang tải...
+        </div>
+      }
+    >
       {children}
     </Suspense>
   );
@@ -173,6 +182,30 @@ export function AdminScreensRoute() {
   return (
     <PageSuspense>
       <LazyAdminScreensPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminSeatsRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminSeatsPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminCombosRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminCombosPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminPricingRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminPricingPage />
     </PageSuspense>
   );
 }
