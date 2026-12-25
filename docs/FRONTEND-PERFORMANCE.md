@@ -1,13 +1,13 @@
 # Dung lượng JavaScript và CSS khi tải trang chủ CineVN lần đầu
 
-Mục 3.3 của đề bài quy định dung lượng tải ban đầu sau khi nén gzip không vượt quá **250 KB**. Phép đo ngày 25/12/2026 trên [phiên bản 42478d4](https://github.com/TramAnh226/cinema-ticket-booking-/commit/42478d424d928a1f6345e7d5d38f7fd0f4af2990) ghi nhận **238,57 KB** trong cả ba lượt. Sau khi tách ba trang quản trị theo [issue #16](https://github.com/TramAnh226/cinema-ticket-booking-/issues/16), dung lượng giảm còn **218,27 KB** (giảm **8,51%**). Cả hai phiên bản đều đạt yêu cầu.
+Mục 3.3 của đề bài quy định dung lượng tải ban đầu sau khi nén gzip không vượt quá **250 KB**. Trong phép đo ngày 25/12/2026 cho [issue #16](https://github.com/TramAnh226/cinema-ticket-booking-/issues/16), cả ba phiên bản đều đạt yêu cầu. Sau hai bước tối ưu, trang chủ tải **218,82 KB gzip**, giảm **8,28%** so với mức ban đầu 238,57 KB.
 
 ## Môi trường đo
 
 | Thành phần | Cấu hình |
 |---|---|
 | Hệ thống | Windows, PowerShell, Node.js 24.22.0, npm 11.19.1, Vite 8.4.1 |
-| Bản dựng | Hai phiên bản dùng cùng `package-lock.json`. Vite chạy ở chế độ production mặc định, không đặt `NODE_ENV` và không thêm tệp `.env` riêng. |
+| Bản dựng | Cả ba phiên bản dùng cùng `package-lock.json`. Vite chạy ở chế độ production mặc định, không đặt `NODE_ENV` và không thêm tệp `.env` riêng. |
 | Máy chủ | Vite preview phục vụ bản production trên máy cục bộ tại `http://127.0.0.1:4187/`. |
 | Trình duyệt | Chromium 148.0.7778.96 chạy ở chế độ headless, khung nhìn 1280 × 800 px, không giới hạn băng thông. |
 | Dữ liệu | API mô phỏng phản hồi sau 200 ms. Trang chủ hiển thị 4 phim đang chiếu và 4 phim sắp chiếu cùng poster SVG của dự án. |
@@ -22,34 +22,42 @@ Phép đo tính mỗi phản hồi JavaScript và CSS một lần, bao gồm c�
 
 Chỉ số so sánh trước và sau tối ưu là **tổng dung lượng JS/CSS sau khi nén gzip từng tệp**. Công cụ đo tự động ghi nhận các phản hồi, nén riêng nội dung đã giải mã của từng tệp bằng `zlib.gzipSync` của Node.js với cấu hình mặc định, rồi cộng số byte trong cột `gzip` của từng bảng CSV. Quy ước quy đổi là 1 KB = 1 000 byte.
 
-## Kết quả trước và sau khi tách trang quản trị
+## So sánh ba phiên bản
 
-Ở [commit 0682a7d](https://github.com/TramAnh226/cinema-ticket-booking-/commit/0682a7de9fa08d9052e0b230b20de26247902ee0), ba trang quản lý sơ đồ ghế, combo và bảng giá chuyển sang dùng `React.lazy`. Mỗi trang có một tệp JavaScript riêng, chỉ tải khi người dùng có quyền truy cập mở trang tương ứng. Cả ba tệp đều không xuất hiện trong danh sách tài nguyên tải khi mở trang chủ.
+| Chỉ số | [Ban đầu · 42478d4](https://github.com/TramAnh226/cinema-ticket-booking-/commit/42478d424d928a1f6345e7d5d38f7fd0f4af2990) | [Tách trang quản trị · 0682a7d](https://github.com/TramAnh226/cinema-ticket-booking-/commit/0682a7de9fa08d9052e0b230b20de26247902ee0) | [Tách thêm React · ca1435f](https://github.com/TramAnh226/cinema-ticket-booking-/commit/ca1435fbb589cc65b8d36ba5b92f669f5f6f8e95) |
+|---|---:|---:|---:|
+| JavaScript chính sau gzip (byte) | 213 940 | 175 237 | 107 583 |
+| `vendor-react` sau gzip (byte) | — | — | 67 397 |
+| `rolldown-runtime` sau gzip (byte) | — | — | 448 |
+| Các tệp JavaScript còn lại sau gzip (byte) | 6 763 | 25 169 | 25 527 |
+| CSS sau gzip (byte) | 17 863 | 17 863 | 17 863 |
+| **Tổng dung lượng gzip (byte)** | **238 566** | **218 269** | **218 818** |
+| **Mức giảm so với ban đầu** | — | **8,51%** | **8,28%** |
+| Số yêu cầu JS/CSS | 10 | 18 | 20 |
+| Tổng dung lượng gzip theo log Vite (KB) | 240,64 | 220,06 | 220,63 |
+| Cảnh báo của Vite về chunk lớn hơn 500 KB sau minify | Có | Có | Không |
 
-| Chỉ số | Trước · `42478d4` | Sau · `0682a7d` |
-|---|---:|---:|
-| JavaScript chính sau gzip (byte) | 213 940 | 175 237 |
-| CSS sau gzip (byte) | 17 863 | 17 863 |
-| JavaScript tải thêm sau gzip (byte) | 6 763 | 25 169 |
-| **Tổng dung lượng gzip (byte)** | **238 566** | **218 269** |
-| Số yêu cầu JS/CSS | 10 | 18 |
-| Tổng dung lượng gzip theo log Vite (KB) | 240,64 | 220,06 |
+Dấu “—” ở hai dòng `vendor-react` và `rolldown-runtime` cho biết mã tương ứng chưa được tách thành tệp riêng. Cả ba lượt đo của mỗi phiên bản đều cho cùng tổng dung lượng. Tổng theo log Vite là tổng các giá trị ở cột `viteKB` của CSV, dùng để đối chiếu thủ công.
 
-Tệp JavaScript chính giảm 38 703 byte, nhưng các tệp JavaScript tải thêm tăng 18 406 byte. Tính trên toàn bộ trang chủ, dung lượng giảm **20 297 byte**. Số yêu cầu tăng từ 10 lên 18 do trình duyệt tải riêng một số thành phần dùng chung. Cần đo thêm Lighthouse Desktop trên bản tích hợp để đánh giá tác động đến tốc độ hiển thị.
+**Bước 1 — Tách trang quản trị bằng `React.lazy`.** Ba trang quản lý sơ đồ ghế, combo và bảng giá chỉ tải khi người dùng có quyền mở trang tương ứng. Trang chủ không tải ba tệp này. Tổng dung lượng giảm 20 297 byte, trong khi số yêu cầu tăng từ 10 lên 18 do trình duyệt tải riêng một số thành phần dùng chung.
 
-Cả ba lượt đo của mỗi phiên bản đều cho cùng tổng dung lượng. Hàng cuối dùng số liệu gzip do Vite báo cho từng tệp (cột `viteKB`), phục vụ đối chiếu thủ công.
+**Bước 2 — Tách React và gom các import tĩnh.** Cấu hình trong [vite.config.js](../apps/web/vite.config.js) gom React, React DOM và Scheduler vào `vendor-react`, đồng thời giữ các import tĩnh còn lại của ứng dụng trong cùng nhóm. So với bước 1, trang chủ tải thêm 2 tệp và 549 byte gzip. Tệp JavaScript chính giảm từ 568,67 xuống 349,51 KB trước gzip. Chunk lớn nhất của toàn bộ bản build là `AdminDashboardPage` (460,31 KB), dưới ngưỡng cảnh báo mặc định của Vite.
 
-| Minh chứng | Trước | Sau |
-|---|---|---|
-| Log build | [build.txt](performance/before/build.txt) | [build.txt](performance/after-lazy/build.txt) |
-| Tài nguyên thực tải | [network.csv](performance/before/network.csv) | [network.csv](performance/after-lazy/network.csv) |
-| Ảnh trang chủ | [home.png](performance/before/home.png) | [home.png](performance/after-lazy/home.png) |
+Bản chỉ tách trang quản trị có tổng dung lượng nhỏ nhất. Bản tách thêm React xử lý được cảnh báo kích thước chunk và vẫn thấp hơn giới hạn của đề 31,18 KB gzip. Ảnh hưởng của số yêu cầu tăng lên đối với thời gian hiển thị cần được đánh giá bằng Lighthouse trên bản tích hợp.
+
+### Minh chứng
+
+| Phiên bản | Log build | Tài nguyên thực tải | Ảnh trang chủ |
+|---|---|---|---|
+| Ban đầu | [build.txt](performance/before/build.txt) | [network.csv](performance/before/network.csv) | [home.png](performance/before/home.png) |
+| Tách trang quản trị | [build.txt](performance/after-lazy/build.txt) | [network.csv](performance/after-lazy/network.csv) | [home.png](performance/after-lazy/home.png) |
+| Tách thêm React | [build.txt](performance/after-vendor/build.txt) | [network.csv](performance/after-vendor/network.csv) | [home.png](performance/after-vendor/home.png) |
 
 ## Cách đo lại
 
 ### 1. Chuẩn bị bản production
 
-Chạy các lệnh sau từ thư mục gốc của bản mã nguồn sạch tại commit cần kiểm tra (`42478d4` hoặc `0682a7d`) trong cùng một phiên PowerShell.
+Chạy các lệnh sau từ thư mục gốc của bản mã nguồn sạch tại commit cần kiểm tra (`42478d4`, `0682a7d` hoặc `ca1435f`) trong cùng một phiên PowerShell.
 
 ```powershell
 $env:NODE_ENV
@@ -59,7 +67,7 @@ npm run build
 npm run preview --workspace=@cinema/web -- --host 127.0.0.1 --port 4187 --strictPort
 ```
 
-Hai lệnh đầu kiểm tra và bỏ biến `NODE_ENV` trong phiên PowerShell hiện tại để Vite dùng cấu hình production mặc định. Trong lần đo đối chứng trên cùng commit, khi đặt `NODE_ENV=development`, dung lượng gzip của riêng tệp JavaScript chính theo Vite tăng từ 215,96 KB lên 283,41 KB.
+Hai lệnh đầu kiểm tra và bỏ biến `NODE_ENV` trong phiên PowerShell hiện tại để Vite dùng cấu hình production mặc định. Trong lần đo đối chứng trên commit `42478d4`, khi đặt `NODE_ENV=development`, dung lượng gzip của riêng tệp JavaScript chính theo Vite tăng từ 215,96 KB lên 283,41 KB.
 
 ### 2. Kiểm tra tài nguyên tải về bằng Chrome DevTools
 
@@ -74,4 +82,4 @@ npm run dev:api
 2. Xóa lịch sử yêu cầu, nhấn Ctrl + Shift + R và chờ cả hai danh sách phim hiển thị đầy đủ. Giữ nguyên vị trí trang trong suốt lượt đo.
 3. Nhập `/\.(js|css)(\?|$)/` vào ô **Filter**. Đối chiếu từng tệp tải thành công với log của cùng lần build và cộng các giá trị ở cột gzip. Thực hiện tổng cộng 3 lượt trong các phiên độc lập.
 
-Kết quả tham chiếu theo Vite là **240,64 KB cho 10 tệp** trước khi tách trang và **220,06 KB cho 18 tệp** sau khi tách trang.
+Kết quả kiểm tra thủ công được đối chiếu với dòng **Tổng dung lượng gzip theo log Vite** của phiên bản tương ứng trong bảng so sánh.
