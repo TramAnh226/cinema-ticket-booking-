@@ -1,0 +1,33 @@
+screen,route,widths_px,themes,checks,max_page_overflow_px,axe_rule,affected_nodes_per_check
+Home,/,360|768|1280,dark|light,6,0,label-content-name-mismatch,8
+Danh sách phim,/movies,360|768|1280,dark|light,6,0,label-content-name-mismatch,6
+Chi tiết phim,/movies/con-mat-thu-ba-2026,360|768|1280,dark|light,6,0,,0
+Chọn ghế,/showtimes/:id/seats,360|768|1280,dark|light,6,0,,0
+Chọn bắp nước,/showtimes/:id/checkout,360|768|1280,dark|light,6,0,,0
+Thông tin nhận vé Guest,/showtimes/:id/checkout,360|768|1280,dark|light,6,0,,0
+Lỗi nhập liệu Guest,/showtimes/:id/checkout,360|768|1280,dark|light,6,0,,0
+Thông tin nhận vé Customer,/showtimes/:id/checkout,360|768|1280,dark|light,6,0,,0
+Tra cứu vé,/lookup,360|768|1280,dark|light,6,0,,0
+Kết quả tra cứu,/lookup,360|768|1280,dark|light,6,0,definition-list,1
+Đăng nhập,/login,360|768|1280,dark|light,6,0,,0
+Đăng ký,/register,360|768|1280,dark|light,6,0,,0
+Quên mật khẩu,/forgot-password,360|768|1280,dark|light,6,0,,0
+Đặt lại mật khẩu,/reset-password,360|768|1280,dark|light,6,0,,0
+Xác thực email,/verify-email,360|768|1280,dark|light,6,0,,0
+Hồ sơ Customer,/profile,360|768|1280,dark|light,6,0,,0
+Vé của tôi,/my-bookings,360|768|1280,dark|light,6,0,,0
+Chi tiết vé,/my-bookings/:id,360|768|1280,dark|light,6,0,definition-list,1
+Dashboard,/admin,768|1280,dark|light,4,0,,0
+Cụm rạp,/admin/cinemas,768|1280,dark|light,4,0,,0
+Phòng chiếu,/admin/screens,768|1280,dark|light,4,0,,0
+Sơ đồ ghế,/admin/seats,768|1280,dark|light,4,0,,0
+Suất chiếu,/admin/showtimes,768|1280,dark|light,4,0,,0
+Thể loại,/admin/genres,768|1280,dark|light,4,0,,0
+Quản lý phim,/admin/movies,768|1280,dark|light,4,0,,0
+Thêm phim,/admin/movies/new,768|1280,dark|light,4,0,,0
+Sửa phim,/admin/movies/:id/edit,768|1280,dark|light,4,0,,0
+Combo,/admin/combos,768|1280,dark|light,4,0,,0
+Bảng giá,/admin/pricing,768|1280,dark|light,4,0,,0
+Người dùng,/admin/users,768|1280,dark|light,4,0,,0
+Hồ sơ Admin,/profile,768|1280,dark|light,4,0,,0
+Soát vé,/staff/check-in,768|1280,dark|light,4,0,,0
