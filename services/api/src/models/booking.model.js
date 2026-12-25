@@ -275,14 +275,9 @@ function capPaymentExpiresAt(sessionExpiresAt, bookingExpiresAt) {
   return new Date(Math.min(sessionMs, bookingMs)).toISOString();
 }
 
-/**
- * Đánh dấu phiên thanh toán hiện tại đã thất bại (gọi từ Webhook payment.failed trong cùng transaction).
- * Giữ nguyên bookings.status = 'pending_payment' để khách có thể tạo phiên mới khi đơn còn hạn,
- * đồng thời xóa payment_url/payment_expires_at để POST /bookings/:id/payment-sessions không tái sử dụng link lỗi.
- */
-export async function markBookingPaymentSessionFailed(
+async function updateBookingPaymentSessionOutcome(
   trx,
-  { bookingId, sessionId = null, now = new Date() },
+  { bookingId, sessionId = null, now = new Date(), paymentSessionStatus },
 ) {
   if (!bookingId) return null;
 
@@ -299,7 +294,7 @@ export async function markBookingPaymentSessionFailed(
 
   const [updated] = await query
     .update({
-      payment_session_status: 'failed',
+      payment_session_status: paymentSessionStatus,
       payment_url: null,
       payment_expires_at: null,
       updated_at: now,
@@ -307,6 +302,73 @@ export async function markBookingPaymentSessionFailed(
     .returning('*');
 
   return updated || null;
+}
+
+/**
+ * Đánh dấu phiên thanh toán hiện tại đã thất bại (gọi từ Webhook payment.failed trong cùng transaction).
+ * Giữ nguyên bookings.status = 'pending_payment' để khách có thể tạo phiên mới khi đơn còn hạn,
+ * đồng thời xóa payment_url/payment_expires_at để POST /bookings/:id/payment-sessions không tái sử dụng link lỗi.
+ */
+export async function markBookingPaymentSessionFailed(
+  trx,
+  { bookingId, sessionId = null, now = new Date() },
+) {
+  return updateBookingPaymentSessionOutcome(trx, {
+    bookingId,
+    sessionId,
+    now,
+    paymentSessionStatus: 'failed',
+  });
+}
+
+/**
+ * Đánh dấu phiên thanh toán hiện tại đã hết hạn (gọi từ Webhook payment.expired trong cùng transaction).
+ * Giữ nguyên bookings.status = 'pending_payment' để job hết hạn xử lý theo grace period.
+ */
+export async function markBookingPaymentSessionExpired(
+  trx,
+  { bookingId, sessionId = null, now = new Date() },
+) {
+  return updateBookingPaymentSessionOutcome(trx, {
+    bookingId,
+    sessionId,
+    now,
+    paymentSessionStatus: 'expired',
+  });
+}
+
+/**
+ * Đồng bộ trạng thái/ID phiên thanh toán trên bookings sau khi transition trạng thái đơn từ webhook.
+ */
+export async function syncBookingPaymentSessionAfterTransition(
+  trx,
+  { bookingId, updated, to, sessionId = null, now = new Date() },
+) {
+  if (!updated) return;
+
+  const nextSessionStatus =
+    to === BOOKING_STATUSES.CONFIRMED
+      ? 'succeeded'
+      : to === BOOKING_STATUSES.EXPIRED
+        ? 'expired'
+        : null;
+
+  if (!nextSessionStatus) return;
+
+  const sessionUpdate = trx('bookings').where({ id: bookingId });
+  if (sessionId) {
+    sessionUpdate.where((builder) => {
+      builder.where('payment_session_id', sessionId).orWhereNull('payment_session_id');
+    });
+  }
+
+  await sessionUpdate.update({
+    payment_session_status: nextSessionStatus,
+    ...(sessionId && !updated.payment_session_id
+      ? { payment_session_id: sessionId }
+      : {}),
+    updated_at: now,
+  });
 }
 
 export function createBookingModel(

@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { createPrivateKey } from 'node:crypto';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +43,25 @@ function isValidTrustProxyToken(token) {
 function isValidTrustProxyString(value) {
   const tokens = value.split(',').map((part) => part.trim().toLowerCase());
   return tokens.length > 0 && tokens.every(isValidTrustProxyToken);
+}
+
+function validateProductionServiceKey(data, ctx) {
+  if (data.NODE_ENV !== 'production') return;
+  try {
+    const pem = data.SERVICE_TOKEN_PRIVATE_KEY_PEM.replace(/\\n/g, '\n').trim();
+    if (
+      !pem.startsWith('-----BEGIN PRIVATE KEY-----') ||
+      createPrivateKey(pem).asymmetricKeyType !== 'ed25519'
+    ) {
+      throw new Error('Invalid private key');
+    }
+  } catch {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SERVICE_TOKEN_PRIVATE_KEY_PEM'],
+      message: 'Production requires a valid Ed25519 PKCS#8 private key',
+    });
+  }
 }
 
 const envSchema = z.object({
@@ -116,7 +136,7 @@ const envSchema = z.object({
   BOOKING_CREATE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   BOOKING_PAYMENT_SESSION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   BOOKING_CANCEL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
-});
+}).superRefine(validateProductionServiceKey);
 
 const parseEnv = createEnvLoader({
   serviceName: '@cinema/api',

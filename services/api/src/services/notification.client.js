@@ -195,6 +195,16 @@ export function createNotificationClient({
     });
   }
 
+  async function sendVerificationEmail({ to, fullName, verifyUrl, requestId }) {
+    return sendTemplate({
+      template: 'verify-email',
+      to,
+      data: { fullName, verifyUrl },
+      requestId,
+      maxRetries: 0,
+    });
+  }
+
   async function sendPasswordResetEmail({ to, fullName, resetUrl, requestId }) {
     return sendTemplate({
       template: 'reset-password',
@@ -206,14 +216,16 @@ export function createNotificationClient({
   }
 
   return {
-    async sendVerificationEmail({ to, fullName, verifyUrl, requestId }) {
-      return sendTemplate({
-        template: 'verify-email',
-        to,
-        data: { fullName, verifyUrl },
-        requestId,
-        maxRetries: 0,
-      });
+    sendVerificationEmail,
+
+    /**
+     * Đưa tác vụ gửi email xác thực tài khoản vào hàng đợi chạy nền để không chặn HTTP register/resend.
+     */
+    enqueueVerificationEmail({ to, fullName, verifyUrl, requestId }) {
+      return enqueueTask(
+        () => sendVerificationEmail({ to, fullName, verifyUrl, requestId }),
+        { requestId, template: 'verify-email' },
+      );
     },
 
     sendPasswordResetEmail,
