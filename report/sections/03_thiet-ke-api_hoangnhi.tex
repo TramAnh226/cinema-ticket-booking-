@@ -7,7 +7,155 @@
 \label{sec:hoangnhi:thiet-ke-api}
 
 \subsection{Quy ước thiết kế RESTful API}
-% TODO(hoangnhi): Mô tả quy ước endpoint, phương thức HTTP, mã trạng thái, phân trang, lọc và định dạng lỗi chuẩn.
+\label{subsec:hoangnhi:quy-uoc-rest}
+
+Để đảm bảo tính nhất quán giữa giao diện khách hàng (\texttt{apps/web}) và ba dịch vụ nền (\texttt{services/api}, \texttt{services/payment}, \texttt{services/notification}), nhóm thống nhất bộ quy ước RESTful API bám sát chuẩn giao thức HTTP \cite{rfc9110} và kiểm tra tính hợp lệ ở ranh giới hệ thống bằng thư viện Zod \cite{zod}:
+
+\begin{itemize}
+  \item \textbf{Đường dẫn và đặt tên:} Toàn bộ API công khai và quản trị của Core API đặt dưới tiền tố phiên bản \texttt{/api/v1}, sử dụng danh từ số nhiều dạng \texttt{kebab-case} (ví dụ \texttt{/api/v1/pricing-rules}, \texttt{/api/v1/seat-holds}). Định danh tài nguyên dùng chuẩn UUID; payload JSON và tham số truy vấn dùng \texttt{camelCase}, trong khi tên bảng và cột trong PostgreSQL dùng \texttt{snake\_case}. Dữ liệu thời gian lưu và trao đổi theo chuẩn ISO~8601 UTC (hiển thị theo múi giờ \texttt{Asia/Ho\_Chi\_Minh}); số tiền biểu diễn bằng số nguyên VNĐ.
+  \item \textbf{Ngữ nghĩa phương thức HTTP:} \texttt{GET} dùng cho thao tác đọc an toàn và lũy đẳng; \texttt{POST} dùng để tạo tài nguyên mới hoặc kích hoạt thao tác nghiệp vụ (như giữ ghế, tạo đặt chỗ, tra cứu, hủy vé, soát vé); \texttt{PATCH} dùng để cập nhật từng phần tài nguyên; \texttt{PUT} dùng để thay thế trọn vẹn hoặc chuyển chủ sở hữu (\texttt{PUT /api/v1/seat-holds/:id/owner}, \texttt{PUT /api/v1/movies/:id/poster}); \texttt{DELETE} dùng để xóa hoặc giải phóng tài nguyên.
+  \item \textbf{Phân trang và lọc:} Các endpoint danh sách chuẩn (rạp, phòng, phim, combo, người dùng, lịch sử đặt vé) hỗ trợ phân trang qua bộ tham số truy vấn \texttt{page} (mặc định \texttt{1}) và \texttt{pageSize} (mặc định \texttt{20}, riêng \texttt{/api/v1/bookings/me} mặc định \texttt{10}, giới hạn trần \texttt{MAX\_PAGE\_SIZE = 100}), trả về cấu trúc thống nhất \texttt{\{ data, pagination: \{ page, pageSize, total, totalPages \} \}}. Riêng endpoint gợi ý tự động \texttt{GET /api/v1/movies/suggest} sử dụng tham số \texttt{limit} (từ \texttt{1} đến \texttt{10}, mặc định \texttt{8}). Các tham số lọc như \texttt{q}, \texttt{cinemaId}, \texttt{date}, \texttt{format}, \texttt{timeSlot}, \texttt{status}, \texttt{isActive} đều được ràng buộc chế độ \texttt{.strict()} trên schema Zod để từ chối tham số lạ.
+  \item \textbf{Chống tạo trùng bằng \texttt{Idempotency-Key}:} Các thao tác ghi quan trọng (\texttt{POST /api/v1/seat-holds}, \texttt{POST /api/v1/bookings}, \texttt{POST /api/v1/payments/sessions} và gửi email vé tại Notification Service) yêu cầu header \texttt{Idempotency-Key} dạng UUID. Ở Core API, khóa được quản lý trong bảng \texttt{idempotency\_keys} theo bộ ba \texttt{(owner\_key, operation, idempotency\_key)} kèm mã băm nội dung yêu cầu, thời hạn lưu 24 giờ và khóa xử lý 60 giây. Khi gửi lại cùng khóa và cùng nội dung, hệ thống phát lại trạng thái cùng dữ liệu đã cam kết; nếu đang xử lý trả về \texttt{409 REQUEST\_IN\_PROGRESS}; nếu tái sử dụng khóa với nội dung khác trả về \texttt{422 IDEMPOTENCY\_KEY\_REUSED}; nếu thiếu hoặc sai định dạng UUID trả về \texttt{400 INVALID\_IDEMPOTENCY\_KEY}.
+\end{itemize}
+
+Bảng~\ref{tab:hoangnhi:http-status} tóm tắt các mã trạng thái HTTP được sử dụng thống nhất trên toàn hệ thống.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Bảng quy ước mã trạng thái HTTP trong hệ thống}
+  \label{tab:hoangnhi:http-status}
+  \begin{tabular}{@{}lp{3.6cm}p{9.2cm}@{}}
+    \toprule
+    \textbf{Mã} & \textbf{Ý nghĩa} & \textbf{Ngữ cảnh áp dụng trong hệ thống} \\
+    \midrule
+    \texttt{200} & OK & Đọc chi tiết/danh sách, cập nhật \texttt{PATCH}/\texttt{PUT}, đăng nhập, làm mới token, tra cứu hoặc hủy vé thành công. \\
+    \texttt{201} & Created & Tạo mới tài nguyên (\texttt{POST}) kèm header \texttt{Location} trỏ tới URI tài nguyên vừa tạo. \\
+    \texttt{204} & No Content & Xóa tài nguyên hoặc nhả lượt giữ ghế (\texttt{DELETE}) thành công, không kèm thân phản hồi. \\
+    \texttt{400} & Bad Request & JSON sai cú pháp (\texttt{MALFORMED\_JSON}), tham số đường dẫn/truy vấn sai, hoặc thiếu/sai định dạng \texttt{Idempotency-Key}. \\
+    \texttt{401} & Unauthorized & Thiếu hoặc sai JWT Access Token, Refresh Token, Guest Token (\texttt{GUEST\_TOKEN\_EXPIRED}), API Key hoặc chữ ký Webhook. \\
+    \texttt{403} & Forbidden & Đã xác thực nhưng không đủ vai trò RBAC, sai \texttt{Origin} cookie/CORS, hoặc tài khoản bị khóa. \\
+    \texttt{404} & Not Found & Tài nguyên không tồn tại, không thuộc chủ sở hữu, hoặc nằm ngoài cụm rạp được phân công (\texttt{scopeToCinema}). \\
+    \texttt{409} & Conflict & Xung đột trạng thái nghiệp vụ: trùng slug/khung giờ suất chiếu, ghế đã giữ/đặt, thay đổi giá, hoặc khóa idempotency đang xử lý. \\
+    \texttt{413} & Payload Too Large & Kích thước phần thân yêu cầu vượt quá giới hạn bảo vệ (\texttt{entity.too.large}). \\
+    \texttt{422} & Unprocessable Entity & Thân JSON hợp lệ về cú pháp nhưng vi phạm schema Zod, quy tắc ghế lẻ, thời lượng suất chiếu hoặc tái sử dụng \texttt{Idempotency-Key} khác nội dung. \\
+    \texttt{429} & Too Many Requests & Vượt ngưỡng giới hạn tần suất (rate limit theo IP hoặc chủ sở hữu), luôn kèm header \texttt{Retry-After}. \\
+    \texttt{500} & Internal Server Error & Lỗi ngoài dự kiến phía máy chủ; ghi log chi tiết nội bộ kèm \texttt{requestId}, không trả stack trace hay lỗi SQL ra client. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Mọi lỗi phát sinh trong Core API đều được xử lý tập trung tại \texttt{services/api/src/middlewares/errorHandler.js} thông qua lớp \texttt{AppError}. Cấu trúc JSON lỗi luôn có mã máy đọc (\texttt{code}), thông báo tiếng Việt (\texttt{message}), trường tùy chọn \texttt{details} (chứa \texttt{fieldErrors} theo đường dẫn phẳng và \texttt{formErrors} cho lỗi xác thực) và mã truy vết \texttt{requestId} đồng bộ với header \texttt{x-request-id}:
+
+\begin{lstlisting}[caption={Cau truc JSON phan hoi loi chuan tu errorHandler.js},label={lst:hoangnhi:error-format}]
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Du lieu dau vao khong hop le",
+    "details": {
+      "fieldErrors": {
+        "guest.email": ["Invalid email address"],
+        "combos.0.quantity": ["Must be between 1 and 20"]
+      },
+      "formErrors": []
+    },
+    "requestId": "9f2c8e14-7b6a-4c31-9e0d-42a1b7f8c301"
+  }
+}
+\end{lstlisting}
 
 \subsection{Trích đoạn đặc tả OpenAPI 3.1}
-% TODO(hoangnhi): Trích đoạn đặc tả OpenAPI 3.1 sinh từ Zod schema và minh họa Swagger UI.
+\label{subsec:hoangnhi:openapi}
+
+Để loại bỏ tình trạng tài liệu API lệch so với mã nguồn khi nhiều thành viên phát triển song song, hệ thống áp dụng cách tiếp cận \emph{code-first} từ các schema Zod dùng chung trong gói \texttt{@cinema/shared} kết hợp thư viện \texttt{@asteasolutions/zod-to-openapi} để tự động xuất đặc tả theo chuẩn OpenAPI~3.1.0 \cite{openapi31}:
+
+\begin{itemize}
+  \item \textbf{Tự động xuất và kiểm chuẩn:} Lệnh \texttt{npm run openapi:export} tổng hợp toàn bộ module mô tả trong \texttt{services/api/src/openapi/} thành tệp \texttt{services/api/openapi/openapi.json} (phiên bản đặc tả \texttt{3.1.0}, tiêu đề \emph{Cinema Ticket Booking --- Core API}, phiên bản \texttt{1.0.0}, giấy phép \texttt{MIT}). Tiếp theo, lệnh \texttt{npm run openapi:lint} gọi công cụ Redocly CLI \cite{redocly} kiểm tra cú pháp, tham chiếu schema và quy tắc chất lượng OpenAPI ngay trong quy trình CI nhằm ngăn lỗi hoặc cảnh báo lọt vào nhánh chính.
+  \item \textbf{Tài liệu tương tác Swagger UI:} Core API cung cấp giao diện Swagger UI trực tuyến tại đường dẫn \texttt{/api-docs/} (và tệp JSON đặc tả tại \texttt{/api-docs.json}), cho phép nhóm kiểm thử trực tiếp các endpoint kèm xác thực Bearer JWT, \texttt{X-Guest-Token} và \texttt{Idempotency-Key}.
+\end{itemize}
+
+Tại thời điểm ảnh chụp nhánh chính \texttt{origin/main@65b7f87}, đặc tả OpenAPI~3.1.0 của Core API bao phủ đầy đủ \textbf{77 thao tác API} phân bổ trên \textbf{15 nhóm chức năng (tag)}, được thống kê chi tiết tại Bảng~\ref{tab:hoangnhi:openapi-tags}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Thống kê số lượng thao tác API theo tag trong đặc tả OpenAPI 3.1.0 (\texttt{origin/main@65b7f87})}
+  \label{tab:hoangnhi:openapi-tags}
+  \begin{tabular}{@{}rlr|rlr@{}}
+    \toprule
+    \textbf{STT} & \textbf{Tag OpenAPI} & \textbf{Số thao tác} & \textbf{STT} & \textbf{Tag OpenAPI} & \textbf{Số thao tác} \\
+    \midrule
+    1 & Catalog & 14 & 9 & Seat Hold & 4 \\
+    2 & Auth & 11 & 10 & Seats & 4 \\
+    3 & MasterData & 10 & 11 & Staff & 3 \\
+    4 & Bookings & 6 & 12 & System & 2 \\
+    5 & Showtime & 6 & 13 & Guest & 1 \\
+    6 & Admin Users & 5 & 14 & Seat & 1 \\
+    7 & Combos & 5 & 15 & Webhooks & 1 \\
+    8 & PricingRules & 4 & \multicolumn{2}{l}{\textbf{Tổng cộng (15 tag)}} & \textbf{77} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Đoạn mã~\ref{lst:hoangnhi:openapi-excerpt} trích xuất phần cấu trúc đặc tả JSON sinh tự động trong \texttt{services/api/openapi/openapi.json} cho thao tác tạo suất chiếu \texttt{POST /api/v1/showtimes} cùng lược đồ phản hồi \texttt{ShowtimeOpsItem}, thể hiện rõ ràng buộc bảo mật \texttt{bearerAuth}, kiểu dữ liệu UUID/ISO~8601, header \texttt{Location} ở mã \texttt{201} và tập mã lỗi nghiệp vụ (\texttt{400}, \texttt{401}, \texttt{403}, \texttt{404}, \texttt{409}, \texttt{422}, \texttt{429}, \texttt{500}).
+
+\begin{lstlisting}[caption={Trich doan dac ta OpenAPI 3.1.0 cho POST /api/v1/showtimes},label={lst:hoangnhi:openapi-excerpt}]
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cinema Ticket Booking - Core API",
+    "version": "1.0.0",
+    "license": { "name": "MIT", "identifier": "MIT" }
+  },
+  "paths": {
+    "/api/v1/showtimes": {
+      "post": {
+        "operationId": "createShowtime",
+        "tags": ["Showtime"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "movieId":  { "type": "string", "format": "uuid" },
+                  "screenId": { "type": "string", "format": "uuid" },
+                  "format":   { "type": "string", "enum": ["2D", "3D", "IMAX"] },
+                  "startsAt": { "type": "string", "format": "date-time" },
+                  "endsAt":   { "type": "string", "format": "date-time" }
+                },
+                "required": ["movieId", "screenId", "format", "startsAt", "endsAt"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "headers": { "Location": { "schema": { "type": "string" } } },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "$ref": "#/components/schemas/ShowtimeOpsItem" }
+                  },
+                  "required": ["data"]
+                }
+              }
+            }
+          },
+          "400": { "description": "Malformed JSON or invalid input" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (Admin/Manager only)" },
+          "404": { "description": "Movie/Screen not found or out of scope" },
+          "409": { "description": "SHOWTIME_OVERLAP or MOVIE_ENDED" },
+          "422": { "description": "Schema or duration validation error" },
+          "429": { "description": "Rate limit exceeded" },
+          "500": { "description": "Internal server error" }
+        }
+      }
+    }
+  }
+}
+\end{lstlisting}
