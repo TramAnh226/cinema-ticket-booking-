@@ -9,12 +9,16 @@ import { createOptionalCustomerActor } from '../src/middlewares/bookingAuth.js';
 
 const UUID_V5_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const BOOKING_ID = '11111111-1111-4111-8111-111111111111';
+const OTHER_BOOKING_ID = '22222222-2222-4222-8222-222222222222';
+// Independently computed RFC 4122 UUID v5 for namespace PAYMENT_UUID_NAMESPACE and name `${BOOKING_ID}:1`
+const EXPECTED_UUID_V5_BOOKING_1_ATTEMPT_1 = '577f1127-511a-52cf-a561-77be266481cf';
 
 describe('payment.client unit tests', () => {
   it('generates deterministic RFC 4122 UUID v5 keys per bookingId and attemptNumber', () => {
     const key1a = createPaymentIdempotencyKey(BOOKING_ID, 1);
     const key1b = createPaymentIdempotencyKey(BOOKING_ID, 1, PAYMENT_UUID_NAMESPACE);
     const key2 = createPaymentIdempotencyKey(BOOKING_ID, 2);
+    const otherBookingKey = createPaymentIdempotencyKey(OTHER_BOOKING_ID, 1);
     const customNsKey = createPaymentIdempotencyKey(
       BOOKING_ID,
       1,
@@ -22,9 +26,12 @@ describe('payment.client unit tests', () => {
     );
 
     expect(key1a).toMatch(UUID_V5_REGEX);
+    expect(key1a).toBe(EXPECTED_UUID_V5_BOOKING_1_ATTEMPT_1);
     expect(key1a).toBe(key1b);
     expect(key2).toMatch(UUID_V5_REGEX);
     expect(key2).not.toBe(key1a);
+    expect(otherBookingKey).toMatch(UUID_V5_REGEX);
+    expect(otherBookingKey).not.toBe(key1a);
     expect(customNsKey).not.toBe(key1a);
   });
 
@@ -156,6 +163,51 @@ describe('payment.client unit tests', () => {
       expect(result).toBeNull();
     }
   });
+
+  it('passes AbortSignal.timeout(5000) to fetch and returns null when request hangs until timeout', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const controller = new AbortController();
+      setTimeout(() => {
+        controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      }, 15);
+      return controller.signal;
+    });
+
+    try {
+      let receivedSignal;
+      const hangingFetch = vi.fn((_url, init) => {
+        receivedSignal = init?.signal;
+        return new Promise((_resolve, reject) => {
+          if (!init?.signal) return;
+          if (init.signal.aborted) {
+            reject(init.signal.reason);
+            return;
+          }
+          init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+        });
+      });
+
+      const client = createPaymentClient({
+        baseUrl: 'http://localhost:4001',
+        apiKey: 'secret-key',
+        clientOrigin: 'http://localhost:5173',
+        fetchImpl: hangingFetch,
+      });
+
+      const result = await client.createSession({
+        bookingId: BOOKING_ID,
+        bookingCode: 'K7M4Q9XT2P',
+        amount: 100000,
+      });
+
+      expect(timeoutSpy).toHaveBeenCalledWith(5000);
+      expect(receivedSignal).toBeInstanceOf(AbortSignal);
+      expect(receivedSignal.aborted).toBe(true);
+      expect(result).toBeNull();
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
 });
 
 describe('createOptionalCustomerActor middleware unit tests', () => {
@@ -198,8 +250,8 @@ describe('createOptionalCustomerActor middleware unit tests', () => {
     expect(err?.code).toBe('INVALID_TOKEN');
   });
 
-  it('forwards authModel resolution errors (e.g. token revoked / inactive user)', async () => {
-    const middleware = createOptionalCustomerActor({
+  it('forwards authModel resolution errors (e.g. inactive user or revoked token version)', async () => {
+    const inactiveMiddleware = createOptionalCustomerActor({
       verifyJwt: vi.fn().mockResolvedValue({
         id: 'user-1',
         role: ROLES.CUSTOMER,
@@ -210,19 +262,46 @@ describe('createOptionalCustomerActor middleware unit tests', () => {
         findUserById: vi.fn().mockResolvedValue({
           id: 'user-1',
           role: ROLES.CUSTOMER,
-          isActive: false,
-          tokenVersion: 1,
+          is_active: false,
+          token_version: 1,
         }),
         getUserCinemaIds: vi.fn().mockResolvedValue([]),
       },
     });
-    const req = { headers: { authorization: 'Bearer valid.jwt.token' } };
-    const next = vi.fn();
+    const inactiveReq = { headers: { authorization: 'Bearer valid.jwt.token' } };
+    const inactiveNext = vi.fn();
 
-    await middleware(req, {}, next);
+    await inactiveMiddleware(inactiveReq, {}, inactiveNext);
 
-    const err = next.mock.calls[0][0];
-    expect(err?.statusCode).toBe(401);
+    const inactiveErr = inactiveNext.mock.calls[0][0];
+    expect(inactiveErr?.statusCode).toBe(401);
+    expect(inactiveErr?.message).toContain('bị khóa');
+
+    const revokedMiddleware = createOptionalCustomerActor({
+      verifyJwt: vi.fn().mockResolvedValue({
+        id: 'user-1',
+        role: ROLES.CUSTOMER,
+        cinemaIds: [],
+        tokenVersion: 1,
+      }),
+      authModel: {
+        findUserById: vi.fn().mockResolvedValue({
+          id: 'user-1',
+          role: ROLES.CUSTOMER,
+          is_active: true,
+          token_version: 2,
+        }),
+        getUserCinemaIds: vi.fn().mockResolvedValue([]),
+      },
+    });
+    const revokedReq = { headers: { authorization: 'Bearer valid.jwt.token' } };
+    const revokedNext = vi.fn();
+
+    await revokedMiddleware(revokedReq, {}, revokedNext);
+
+    const revokedErr = revokedNext.mock.calls[0][0];
+    expect(revokedErr?.statusCode).toBe(401);
+    expect(revokedErr?.message).toContain('thu hồi');
   });
 
   it('returns 403 FORBIDDEN for authenticated non-customer roles', async () => {

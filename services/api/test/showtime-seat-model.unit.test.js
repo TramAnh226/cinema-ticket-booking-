@@ -34,12 +34,25 @@ function createQueryChain(result) {
       calls.push(['whereRaw', ...args]);
       return chain;
     }),
+    modify: vi.fn((fn) => {
+      calls.push(['modify', fn]);
+      fn(chain);
+      return chain;
+    }),
+    count: vi.fn((...args) => {
+      calls.push(['count', ...args]);
+      return chain;
+    }),
     orderBy: vi.fn((...args) => {
       calls.push(['orderBy', ...args]);
       return chain;
     }),
     limit: vi.fn((...args) => {
       calls.push(['limit', ...args]);
+      return chain;
+    }),
+    offset: vi.fn((...args) => {
+      calls.push(['offset', ...args]);
       return chain;
     }),
     forUpdate: vi.fn(() => {
@@ -128,27 +141,57 @@ describe('createShowtimeModel unit tests', () => {
   it('queries public share showtimes and filtered showtimes list', async () => {
     const shareRows = [{ id: SHOWTIME_ID, format: '2D' }];
     const listRows = [{ id: SHOWTIME_ID, movieTitle: 'Phim A', format: 'IMAX' }];
-    const conn = createSequencedConnection([shareRows, listRows, listRows]);
+    const conn = createSequencedConnection([
+      shareRows,
+      listRows,
+      { total: '1' },
+      listRows,
+      { total: '11' },
+    ]);
     const model = createShowtimeModel(conn);
 
     expect(await model.listShareShowtimes(MOVIE_ID)).toEqual(shareRows);
-    expect(await model.listShowtimes({ date: '2026-12-25' })).toEqual(listRows);
+    expect(await model.listShowtimes({ date: '2026-12-25' })).toEqual({
+      data: listRows,
+      pagination: {
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        totalPages: 1,
+      },
+    });
     expect(
       await model.listShowtimes({
         date: '2026-12-25',
         cinemaId: CINEMA_ID,
+        movieId: MOVIE_ID,
         format: 'IMAX',
         timeSlot: 'evening',
+        page: 2,
+        pageSize: 10,
       }),
-    ).toEqual(listRows);
+    ).toEqual({
+      data: listRows,
+      pagination: {
+        page: 2,
+        pageSize: 10,
+        total: 11,
+        totalPages: 2,
+      },
+    });
 
-    const thirdChain = conn.createdChains[2].chain;
-    expect(thirdChain.where).toHaveBeenCalledWith('c.id', CINEMA_ID);
-    expect(thirdChain.where).toHaveBeenCalledWith('st.format', 'IMAX');
-    expect(thirdChain.whereRaw).toHaveBeenCalledWith(
+    const filteredRowsChain = conn.createdChains[3].chain;
+    const filteredCountChain = conn.createdChains[4].chain;
+    expect(filteredRowsChain.where).toHaveBeenCalledWith('c.id', CINEMA_ID);
+    expect(filteredRowsChain.where).toHaveBeenCalledWith('st.movie_id', MOVIE_ID);
+    expect(filteredRowsChain.where).toHaveBeenCalledWith('st.format', 'IMAX');
+    expect(filteredRowsChain.whereRaw).toHaveBeenCalledWith(
       expect.stringContaining('Asia/Ho_Chi_Minh'),
       ['2026-12-25', '18:00'],
     );
+    expect(filteredRowsChain.limit).toHaveBeenCalledWith(10);
+    expect(filteredRowsChain.offset).toHaveBeenCalledWith(10);
+    expect(filteredCountChain.count).toHaveBeenCalledWith('* as total');
   });
 
   it('loads showtime detail with pricing rule, without pricing rule, or returns null when missing', async () => {
@@ -275,7 +318,7 @@ describe('createShowtimeModel unit tests', () => {
       createShowtimeModel(
         createSequencedConnection([{ ...movieActive, duration_minutes: 150 }]),
       ).createShowtime(payload),
-    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+    ).rejects.toMatchObject({ statusCode: 422, code: 'VALIDATION_ERROR' });
 
     // 4. Screen not found
     await expect(
@@ -352,7 +395,7 @@ describe('createShowtimeModel unit tests', () => {
       createShowtimeModel(createSequencedConnection([current])).updateShowtime(SHOWTIME_ID, {
         startsAt: '2026-12-25T13:00:00+07:00',
       }),
-    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+    ).rejects.toMatchObject({ statusCode: 422, code: 'VALIDATION_ERROR' });
 
     await expect(
       createShowtimeModel(createSequencedConnection([current, undefined])).updateShowtime(SHOWTIME_ID, {
@@ -371,7 +414,7 @@ describe('createShowtimeModel unit tests', () => {
       createShowtimeModel(
         createSequencedConnection([current, { ...movie, duration_minutes: 150 }]),
       ).updateShowtime(SHOWTIME_ID, { endsAt: '2026-12-25T12:10:00+07:00' }),
-    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+    ).rejects.toMatchObject({ statusCode: 422, code: 'VALIDATION_ERROR' });
 
     await expect(
       createShowtimeModel(createSequencedConnection([current, movie, undefined])).updateShowtime(SHOWTIME_ID, {

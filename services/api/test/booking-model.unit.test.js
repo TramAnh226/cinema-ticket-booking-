@@ -59,7 +59,12 @@ function createQueryChain(outcome) {
 
 function createSequencedConnection(outcomes, { now = new Date('2026-12-20T08:00:00.000Z') } = {}) {
   const queue = [...outcomes];
-  const fn = vi.fn(() => createQueryChain(queue.shift()));
+  const createdChains = [];
+  const fn = vi.fn((table) => {
+    const chain = createQueryChain(queue.shift());
+    createdChains.push({ table, chain });
+    return chain;
+  });
   fn.fn = { now: vi.fn(() => now) };
   fn.raw = vi.fn((sql) => {
     if (typeof sql === 'string' && sql.includes('statement_timestamp')) {
@@ -68,6 +73,7 @@ function createSequencedConnection(outcomes, { now = new Date('2026-12-20T08:00:
     return sql;
   });
   fn.transaction = vi.fn(async (callback) => callback(fn));
+  fn.createdChains = createdChains;
   return fn;
 }
 
@@ -252,10 +258,23 @@ describe('createBookingModel staff helpers', () => {
     expect(upcoming).toHaveLength(1);
 
     expect(await model.listShowtimeAudienceForStaff(SHOWTIME_ID)).toBeNull();
+    const audienceStart = conn.createdChains.length;
     const audience = await model.listShowtimeAudienceForStaff(SHOWTIME_ID);
     expect(audience.audience[0].seats).toEqual(['A1']);
+    const [audienceShowtimeChain, audienceBookingsChain, audienceSeatsChain] = conn.createdChains
+      .slice(audienceStart)
+      .map((entry) => entry.chain);
+    expect(audienceShowtimeChain.where).toHaveBeenCalledWith('st.id', SHOWTIME_ID);
+    expect(audienceBookingsChain.where).toHaveBeenCalledWith('b.showtime_id', SHOWTIME_ID);
+    expect(audienceBookingsChain.whereIn).toHaveBeenCalledWith('b.status', [
+      BOOKING_STATUSES.CONFIRMED,
+      BOOKING_STATUSES.CHECKED_IN,
+    ]);
+    expect(audienceSeatsChain.whereIn).toHaveBeenCalledWith('bs.booking_id', [BOOKING_ID]);
+    expect(audienceSeatsChain.where).toHaveBeenCalledWith('bs.active', true);
 
     expect(await model.checkInBooking({ bookingId: BOOKING_ID })).toBeNull();
+    const checkInStart = conn.createdChains.length;
     const checkedIn = await model.checkInBooking({ bookingId: BOOKING_ID, actor: 'staff-1' });
     expect(checkedIn).toMatchObject({
       bookingId: BOOKING_ID,
@@ -263,6 +282,16 @@ describe('createBookingModel staff helpers', () => {
       seats: ['A1'],
       qrPayload: 'K7M4Q9XT2P',
     });
+    const checkInUpdateChain = conn.createdChains[checkInStart].chain;
+    expect(checkInUpdateChain.where).toHaveBeenCalledWith({ id: BOOKING_ID });
+    expect(checkInUpdateChain.whereIn).toHaveBeenCalledWith('status', [BOOKING_STATUSES.CONFIRMED]);
+    expect(checkInUpdateChain.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: BOOKING_STATUSES.CHECKED_IN,
+        checked_in_at: expect.any(Date),
+        updated_at: expect.any(Date),
+      }),
+    );
   });
 });
 
