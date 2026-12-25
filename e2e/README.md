@@ -20,6 +20,8 @@ docker compose exec api ./node_modules/.bin/knex seed:run --knexfile services/ap
 ```
 
 > Lưu ý: Đảm bảo đã tạo khóa Ed25519 trong `.env` (`node scripts/generate-ed25519-keys.mjs`) để `api` gửi được email xác thực, email vé QR và email hủy vé sang `notification` → `mailpit`.
+>
+> Bộ E2E tự động đọc header `Retry-After` và chờ qua cửa sổ rate-limit nếu gặp HTTP `429` trên các endpoint xác thực (`register`, `verify-email`, `login`, `refresh`) khi chạy liên tiếp trên cấu hình Docker Compose mặc định (10 req/IP/phút).
 
 ### 2. Cài trình duyệt Chromium cho Playwright (chạy 1 lần)
 

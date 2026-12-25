@@ -3,6 +3,7 @@ import {
   API_ORIGIN,
   API_URL,
   assertStackHealthy,
+  gotoAuthenticatedPage,
   loginViaUi,
 } from './helpers/e2eHelpers.js';
 
@@ -69,7 +70,7 @@ test.describe('Flow 5: Health SOA, OpenAPI Docs, RBAC Guards & SSR Share Page', 
 
     await assertStackHealthy(request);
     await loginViaUi(page, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    await page.goto('/admin');
+    await gotoAuthenticatedPage(page, '/admin');
     await expect(page).toHaveURL(/\/admin/);
     await expect(page.getByRole('navigation', { name: 'Điều hướng quản trị' })).toBeVisible();
   });

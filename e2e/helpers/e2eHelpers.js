@@ -155,6 +155,47 @@ export async function waitForMailpitMessage(
   );
 }
 
+export function parseRetryAfterMs(
+  retryAfterHeader,
+  { fallbackMs = 5_000, maxMs = 65_000 } = {},
+) {
+  if (!retryAfterHeader) return fallbackMs;
+  const raw = String(retryAfterHeader).trim();
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds > 0) {
+    // +1s buffer để chắc chắn cửa sổ rate-limit trên server đã reset
+    return Math.min(Math.ceil(seconds * 1000) + 1_000, maxMs);
+  }
+  const parsedDateMs = Date.parse(raw);
+  if (Number.isFinite(parsedDateMs)) {
+    const diffMs = parsedDateMs - Date.now() + 1_000;
+    return Math.min(Math.max(diffMs, 1_000), maxMs);
+  }
+  return fallbackMs;
+}
+
+/**
+ * Gửi POST và tự động chờ theo header `Retry-After` nếu gặp HTTP 429
+ * (ví dụ `sensitiveAuthRateLimiter` mặc định 10 req/IP/phút trên Docker Compose).
+ */
+export async function postWithRateLimitRetry(
+  request,
+  url,
+  options = {},
+  { maxAttempts = 3 } = {},
+) {
+  let res;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    res = await request.post(url, options);
+    if (res.status() !== 429 || attempt === maxAttempts) {
+      return res;
+    }
+    const waitMs = parseRetryAfterMs(res.headers()['retry-after']);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  return res;
+}
+
 export async function registerAndVerifyCustomer(request, overrides = {}) {
   const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const customer = {
@@ -164,7 +205,7 @@ export async function registerAndVerifyCustomer(request, overrides = {}) {
     password: overrides.password || 'CinemaE2E2026',
   };
 
-  const regRes = await request.post(`${API_URL}/auth/register`, {
+  const regRes = await postWithRateLimitRetry(request, `${API_URL}/auth/register`, {
     data: customer,
   });
   if (regRes.status() !== 201) {
@@ -178,7 +219,7 @@ export async function registerAndVerifyCustomer(request, overrides = {}) {
     throw new Error(`Không trích xuất được token xác thực email từ Mailpit cho ${customer.email}`);
   }
 
-  const verifyRes = await request.post(`${API_URL}/auth/verify-email`, {
+  const verifyRes = await postWithRateLimitRetry(request, `${API_URL}/auth/verify-email`, {
     data: { token: tokenMatch[1] },
   });
   if (!verifyRes.ok()) {
@@ -192,8 +233,61 @@ export async function loginViaUi(page, { email, password }) {
   await page.goto('/login');
   await page.getByLabel(/^Email$/i).fill(email);
   await page.getByLabel(/^Mật khẩu$/i).fill(password);
-  await page.getByRole('button', { name: /^Đăng nhập$/i }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const [loginRes] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/v1/auth/login') &&
+          res.request().method() === 'POST',
+      ),
+      page.getByRole('button', { name: /^Đăng nhập$/i }).click(),
+    ]);
+
+    if (loginRes.status() === 429 && attempt < 3) {
+      const waitMs = parseRetryAfterMs(loginRes.headers()['retry-after']);
+      await page.waitForTimeout(waitMs);
+      continue;
+    }
+
+    if (!loginRes.ok()) {
+      throw new Error(
+        `Đăng nhập qua UI thất bại cho ${email}: HTTP ${loginRes.status()} ${await loginRes.text()}`,
+      );
+    }
+
+    await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+    return;
+  }
+}
+
+/**
+ * Điều hướng tới trang cần phiên đăng nhập bằng `page.goto`.
+ * Nếu lệnh `POST /api/v1/auth/refresh` khi khởi tạo SPA bị 429, chờ theo `Retry-After` rồi tải lại
+ * để tránh mất phiên đăng nhập giả do rate-limit giữa các flow E2E liên tiếp.
+ */
+export async function gotoAuthenticatedPage(page, url) {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const refreshPromise = page
+      .waitForResponse(
+        (res) =>
+          res.url().includes('/api/v1/auth/refresh') &&
+          res.request().method() === 'POST',
+        { timeout: 10_000 },
+      )
+      .catch(() => null);
+
+    await page.goto(url);
+    const refreshRes = await refreshPromise;
+
+    if (refreshRes && refreshRes.status() === 429 && attempt < 3) {
+      const waitMs = parseRetryAfterMs(refreshRes.headers()['retry-after']);
+      await page.waitForTimeout(waitMs);
+      continue;
+    }
+
+    return;
+  }
 }
 
 export function seatButtonLocator(page, label) {
@@ -249,7 +343,7 @@ function pickValidEdgeSeats(seats) {
  * đảm bảo test soát vé có thể chạy lặp lại nhiều lần mà không phụ thuộc mã cố định như DEMO0001.
  */
 export async function createConfirmedBookingForStaff(request, { email, password }) {
-  const loginRes = await request.post(`${API_URL}/auth/login`, {
+  const loginRes = await postWithRateLimitRetry(request, `${API_URL}/auth/login`, {
     data: { email, password },
   });
   if (!loginRes.ok()) {

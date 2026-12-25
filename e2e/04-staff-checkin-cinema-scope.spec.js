@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   assertStackHealthy,
   createConfirmedBookingForStaff,
+  gotoAuthenticatedPage,
   loginViaUi,
   registerAndVerifyCustomer,
 } from './helpers/e2eHelpers.js';
@@ -23,7 +24,7 @@ test.describe('Flow 4: Soát vé Staff & kiểm soát quyền truy cập theo va
     // 2. Customer đăng nhập -> bị chặn quyền truy cập
     const customer = await registerAndVerifyCustomer(request);
     await loginViaUi(page, customer);
-    await page.goto('/staff/check-in');
+    await gotoAuthenticatedPage(page, '/staff/check-in');
     await expect(page.getByText('Không có quyền truy cập')).toBeVisible();
   });
 
@@ -44,7 +45,7 @@ test.describe('Flow 4: Soát vé Staff & kiểm soát quyền truy cập theo va
 
     await loginViaUi(page, { email: STAFF_EMAIL, password: STAFF_PASSWORD });
 
-    await page.goto('/staff/check-in');
+    await gotoAuthenticatedPage(page, '/staff/check-in');
     await expect(page.getByLabel(/Mã đặt chỗ/i)).toBeVisible();
 
     await page.getByLabel(/Mã đặt chỗ/i).fill(bookingCode);

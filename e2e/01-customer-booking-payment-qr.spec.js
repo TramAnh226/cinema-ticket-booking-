@@ -3,7 +3,9 @@ import {
   assertStackHealthy,
   extractBookingCodeFromUrl,
   findPlayableShowtime,
+  gotoAuthenticatedPage,
   loginViaUi,
+  parseRetryAfterMs,
   registerAndVerifyCustomer,
   seatButtonLocator,
   waitForMailpitMessage,
@@ -23,7 +25,7 @@ test.describe('Flow 1: Customer đặt vé -> thanh toán sandbox -> webhook -> 
 
     await loginViaUi(page, customer);
 
-    await page.goto(`/showtimes/${showtime.id}/seats`);
+    await gotoAuthenticatedPage(page, `/showtimes/${showtime.id}/seats`);
     for (const label of chosenLabels) {
       await seatButtonLocator(page, label).click();
     }
@@ -39,9 +41,23 @@ test.describe('Flow 1: Customer đặt vé -> thanh toán sandbox -> webhook -> 
     await page.waitForURL(/\/pay\/[0-9a-f-]+/i);
 
     await expect(page.getByRole('heading', { name: /Xác nhận thanh toán/i })).toBeVisible();
+    const lookupRefreshPromise = page
+      .waitForResponse(
+        (res) =>
+          res.url().includes('/api/v1/auth/refresh') &&
+          res.request().method() === 'POST',
+        { timeout: 15_000 },
+      )
+      .catch(() => null);
     await page.getByRole('button', { name: 'Thanh toán thành công' }).click();
 
     await page.waitForURL(/\/lookup\?bookingCode=/i);
+    const lookupRefreshRes = await lookupRefreshPromise;
+    if (lookupRefreshRes && lookupRefreshRes.status() === 429) {
+      await page.waitForTimeout(parseRetryAfterMs(lookupRefreshRes.headers()['retry-after']));
+      await gotoAuthenticatedPage(page, page.url());
+    }
+
     const bookingCode = extractBookingCodeFromUrl(page.url());
     expect(bookingCode).toMatch(/^[A-Z0-9]{8,16}$/);
 
@@ -51,7 +67,7 @@ test.describe('Flow 1: Customer đặt vé -> thanh toán sandbox -> webhook -> 
     await expect(page.getByText(/Đã xác nhận/i).first()).toBeVisible();
 
     // Kiểm tra đơn hiển thị trong Lịch sử đặt vé (/my-bookings)
-    await page.goto('/my-bookings');
+    await gotoAuthenticatedPage(page, '/my-bookings');
     await expect(page.getByText(bookingCode)).toBeVisible();
 
     // Xác nhận email vé điện tử chứa mã đặt chỗ đã tới Mailpit
