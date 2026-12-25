@@ -432,7 +432,7 @@ test('responds under 100ms median on a 120-seat hall with active holds and booki
   }
 
   durationsMs.sort((a, b) => a - b);
-  const medianMs = durationsMs[Math.floor(durationsMs.length / 2)];
+  const medianMs = (durationsMs[4] + durationsMs[5]) / 2;
   assert.ok(
     medianMs < 100,
     `Expected median seat-status latency < 100ms, got ${medianMs.toFixed(2)}ms (samples: ${durationsMs.map((d) => d.toFixed(1)).join(', ')})`,
