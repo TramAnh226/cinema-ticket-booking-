@@ -172,6 +172,10 @@ export default function AdminShowtimesPage() {
   });
   const screens = screensResp?.data ?? [];
 
+  const cinemaScopeKey = [...(Array.isArray(user?.cinemaIds) ? user.cinemaIds : [])]
+    .sort()
+    .join(',');
+
   const {
     data: showtimesResp,
     isLoading,
@@ -179,7 +183,16 @@ export default function AdminShowtimesPage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['admin-showtimes', filterCinemaId, filterDate, filterStatus, filterFormat],
+    queryKey: [
+      'admin-showtimes',
+      user?.id ?? null,
+      user?.role ?? null,
+      cinemaScopeKey,
+      filterCinemaId,
+      filterDate,
+      filterStatus,
+      filterFormat,
+    ],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filterCinemaId) params.set('cinemaId', filterCinemaId);
@@ -275,10 +288,10 @@ export default function AdminShowtimesPage() {
       if (formMovieId !== editingShowtime.movieId) changed.movieId = formMovieId;
       if (formScreenId !== editingShowtime.screenId) changed.screenId = formScreenId;
       if (formFormat !== editingShowtime.format) changed.format = formFormat;
-      if (Date.parse(startsAtIso) !== Date.parse(editingShowtime.startsAt)) {
+      if (formStartsAt !== isoToDatetimeLocalVn(editingShowtime.startsAt)) {
         changed.startsAt = startsAtIso;
       }
-      if (Date.parse(endsAtIso) !== Date.parse(editingShowtime.endsAt)) {
+      if (formEndsAt !== isoToDatetimeLocalVn(editingShowtime.endsAt)) {
         changed.endsAt = endsAtIso;
       }
 
