@@ -20,12 +20,19 @@ test.describe('Flow 5: Health SOA, OpenAPI Docs, RBAC Guards & SSR Share Page', 
     const docsRes = await request.get(`${API_ORIGIN}/api-docs/`);
     expect(docsRes.status()).toBe(200);
 
-    // 2. Guest vào /my-bookings bị chuyển hướng về /login, vào /admin bị chặn
+    // 2. Guest vào /my-bookings và /admin đều bị chuyển hướng về /login và không thấy nội dung quản trị
     await page.goto('/my-bookings');
     await page.waitForURL(/\/login/i);
 
     await page.goto('/admin');
-    await expect(page).not.toHaveURL(/\/admin\/users/i);
+    await page.waitForURL(/\/login/i);
+    await expect(page).toHaveURL(/\/login/i);
+    await expect(page.getByRole('navigation', { name: 'Điều hướng quản trị' })).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', {
+        name: /Bảng điều khiển Vận hành & Quản trị|Dashboard thống kê/i,
+      }),
+    ).toHaveCount(0);
 
     // 3. Lấy một phim đang chiếu từ API công khai và kiểm tra trang SSR /share/movies/:slug
     const moviesRes = await request.get(`${API_URL}/movies`, {
@@ -64,5 +71,6 @@ test.describe('Flow 5: Health SOA, OpenAPI Docs, RBAC Guards & SSR Share Page', 
     await loginViaUi(page, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
     await page.goto('/admin');
     await expect(page).toHaveURL(/\/admin/);
+    await expect(page.getByRole('navigation', { name: 'Điều hướng quản trị' })).toBeVisible();
   });
 });
