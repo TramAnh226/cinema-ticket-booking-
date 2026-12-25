@@ -2,7 +2,7 @@
 
 ## Hiện trạng trước khi sửa (Before)
 
-Ngày 25/12/2026, nhóm kiểm tra giao diện theo mục 3.3 và 3.4 của đề bài trên [commit 942386c](https://github.com/TramAnh226/cinema-ticket-booking-/commit/942386c15a88cb646e47e42dd2fd48da619dfe38) thuộc [PR #100](https://github.com/TramAnh226/cinema-ticket-booking-/pull/100), phục vụ [issue #16](https://github.com/TramAnh226/cinema-ticket-booking-/issues/16). Mốc này chưa bao gồm thay đổi loader/action của [PR #104](https://github.com/TramAnh226/cinema-ticket-booking-/pull/104).
+Ngày 25/12/2026, nhóm kiểm tra giao diện theo mục 3.3 và 3.4 của đề bài trên [commit 942386c](https://github.com/TramAnh226/cinema-ticket-booking-/commit/942386c15a88cb646e47e42dd2fd48da619dfe38) thuộc [PR #100](https://github.com/TramAnh226/cinema-ticket-booking-/pull/100), phục vụ [issue #16](https://github.com/TramAnh226/cinema-ticket-booking-/issues/16). Mốc này chưa bao gồm thay đổi loader/action của [PR #105](https://github.com/TramAnh226/cinema-ticket-booking-/pull/105).
 
 Trong **164 lượt kiểm tra**, không ghi nhận trang nào tràn ngang toàn bộ khung nhìn. Ba điểm cần xem xét là tên truy cập của thẻ phim, cấu trúc bảng tiền vé và hiện tượng dịch chuyển bố cục khi mở trực tiếp một số trang ở 360 px.
 
@@ -46,14 +46,49 @@ Quét tự động chưa phát hiện lỗi `color-contrast` trong các trạng 
 | Chuyển từ bắp nước sang thông tin nhận vé, gửi form Guest trống bằng nút thanh toán | Focus chuyển tới bước mới. Khi gửi, ba trường hiện lỗi cạnh ô nhập và focus về trường lỗi đầu tiên. |
 | Gửi trống các form đăng nhập, đăng ký, quên mật khẩu và tra cứu | Các trường có nhãn, đánh dấu `aria-invalid` và liên kết với thông báo lỗi qua `aria-describedby`. |
 
-### Hai cảnh báo của axe
+### Hai cảnh báo của axe trước khi sửa
 
-| Vị trí | Kết quả mỗi lượt | Điểm cần đối chiếu |
+| Vị trí | Quy tắc axe | Nguyên nhân |
 |---|---|---|
-| [MovieCard](../apps/web/src/components/catalog/MovieCard.jsx) | `label-content-name-mismatch` trên 8 thẻ ở trang chủ và 6 thẻ ở danh sách phim | `aria-label` có tên phim nhưng thay thế phần chữ khác trong liên kết. Cần xác định phần nào là nhãn hiển thị và phần nào là thông tin bổ sung trước khi kết luận. |
-| [BookingTicketDetail](../apps/web/src/components/booking/BookingTicketDetail.jsx) | `definition-list` tại một bảng tiền trong kết quả tra cứu và một bảng trong chi tiết vé Customer | `Separator` nằm trực tiếp trong `dl`, xen giữa các nhóm `dt` và `dd`. Cần giữ cấu trúc danh sách hợp lệ khi phân cách dòng tổng tiền. |
+| [MovieCard](../apps/web/src/components/catalog/MovieCard.jsx) | `label-content-name-mismatch` | `aria-label` chỉ nêu tên phim và thao tác xem chi tiết, bỏ qua các thông tin khác hiển thị trên thẻ. |
+| [BookingTicketDetail](../apps/web/src/components/booking/BookingTicketDetail.jsx) | `definition-list` | `Separator` nằm trực tiếp trong `dl`, xen giữa các nhóm `dt` và `dd`. |
 
-Hai cảnh báo lặp lại ở cả ba chiều rộng và hai giao diện. [Trích xuất kết quả axe ở 360 px, giao diện tối](accessibility/before/axe-findings.json) lưu các phần tử liên quan, ví dụ HTML và thông báo gốc. Số phần tử trong bảng tính riêng từng màn hình, không cộng dồn qua các lần đổi giao diện.
+Hai cảnh báo lặp lại ở cả ba chiều rộng và hai giao diện. [Trích xuất kết quả axe ở 360 px, giao diện tối](accessibility/before/axe-findings.json) lưu các phần tử liên quan, ví dụ HTML và thông báo gốc.
+
+### Đối chiếu sau khi sửa khả năng truy cập (After)
+
+Ngày 26/12/2026, nhóm kiểm tra bản production sau khi sửa trên nền commit [7bd0887](https://github.com/TramAnh226/cinema-ticket-booking-/commit/7bd0887). Chrome 159.0.8154.113, Playwright 1.59.1 và axe-core 4.14.1 chạy với cùng bộ quy tắc như lần đầu. Đợt này gồm **24 lượt đối chiếu** trên bốn màn hình và **12 lượt bổ sung** cho hai tình huống ảnh lỗi hoặc thiếu.
+
+Mỗi trạng thái được quét 6 lần ở 360, 768 và 1280 px, với giao diện sáng và tối. Bảng ghi **số phần tử bị axe cảnh báo trong mỗi lượt**. Kết quả giống nhau ở cả 6 tổ hợp của từng trạng thái.
+
+| Màn hình | Mã trong tệp After | [Before](accessibility/before/checks.csv) | [After](accessibility/after/accessibility-checks.json) |
+|---|---|---:|---:|
+| Trang chủ | `home` | 8 | 0 |
+| Danh sách phim | `movies` | 6 | 0 |
+| Kết quả tra cứu vé Guest | `lookupResult` | 1 | 0 |
+| Chi tiết vé Customer | `ticket` | 1 | 0 |
+| Trang chủ khi phim đầu tiên thiếu URL poster | `home-missing` | — | 0 |
+| Trang chủ khi trình duyệt chặn ảnh phim đầu tiên | `home-blocked` | — | 0 |
+
+Dấu “—” chỉ hai trạng thái chưa có trong 164 lượt Before. Mỗi trạng thái kiểm tra đồng thời banner và thẻ của cùng phim trên trang chủ.
+
+- **Thẻ phim.** Liên kết lấy tên truy cập từ chữ hiển thị trên thẻ. Poster vẫn có `alt` và `loading="lazy"`. Trong liên kết, trình đọc màn hình bỏ qua poster để tránh đọc tên phim hai lần. Phím Enter vẫn mở trang chi tiết phim.
+- **Phim nổi bật.** Khi ảnh lỗi hoặc thiếu, tên truy cập của liên kết cũ chỉ nêu thao tác và tên phim, bỏ qua dòng “Chưa có ảnh áp phích”. Liên kết mới lấy mô tả của ảnh hoặc nội dung thay thế, kèm thao tác “Xem chi tiết phim”. Khi đổi phim, tên và đường dẫn cùng cập nhật.
+- **Bảng tiền vé.** Đường viền CSS trên dòng tổng cộng thay cho `Separator`. Danh sách `dl` giữ ba cặp nhãn và giá trị cho tiền ghế, bắp nước và tổng cộng. Cả hai lượt tra cứu Guest và xem vé Customer đều hiển thị mã QR của vé mẫu `DEMO0001` và tổng tiền 75.000 ₫.
+
+Trong [36 lượt kiểm tra After](accessibility/after/accessibility-checks.json), mỗi dòng dữ liệu ghi trạng thái (`n`), chiều rộng theo px (`w`), giao diện (`theme`), độ tràn ngang theo px (`over`) và danh sách lỗi axe (`v`). Tất cả đều có `over = 0` và `v = []`. Đợt này chưa đo lại CLS hay toàn bộ 164 tổ hợp ban đầu.
+
+#### Kiểm tra lại hai tình huống poster
+
+1. Trên trang chủ, chọn phim đầu tiên đang chiếu có poster và một phim kế tiếp có ảnh hợp lệ. Với `home-missing`, dùng Playwright thay `posterUrl` của phim đầu tiên bằng `null` trong phản hồi danh sách phim tại trình duyệt. Với `home-blocked`, giữ nguyên URL và chặn riêng yêu cầu tải ảnh đó. Không thay đổi dữ liệu trong PostgreSQL.
+2. Chờ cả banner và thẻ phim hiện “Chưa có ảnh áp phích”. Kiểm tra tên truy cập và quét axe ở ba chiều rộng trên cả hai giao diện. Tên phim chỉ xuất hiện một lần trong mỗi liên kết. Thẻ phim vẫn có phân loại tuổi và thời lượng nếu có dữ liệu.
+3. Chuyển sang phim kế tiếp. Kiểm tra tiêu đề, đường dẫn, `alt`, `width="400"`, `height="600"` và `loading="lazy"`. Quay lại phim đầu, đưa focus đến liên kết banner rồi nhấn Enter để xác nhận đúng trang chi tiết.
+
+Các ca hồi quy nằm trong [HomePage](../apps/web/src/test/HomePage.test.jsx), [MovieCard](../apps/web/src/test/MovieCard.test.jsx), [LookupPage](../apps/web/src/test/LookupPage.test.jsx) và [MyBookingsPage](../apps/web/src/test/MyBookingsPage.test.jsx). Chạy riêng bốn tệp từ thư mục gốc bằng lệnh sau.
+
+```powershell
+npm run test --workspace=@cinema/web -- src/test/HomePage.test.jsx src/test/MovieCard.test.jsx src/test/LookupPage.test.jsx src/test/MyBookingsPage.test.jsx
+```
 
 ### Dịch chuyển bố cục khi tải trực tiếp
 

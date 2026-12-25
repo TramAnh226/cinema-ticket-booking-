@@ -169,6 +169,17 @@ describe('LookupPage (/lookup)', () => {
     const qrImg = await screen.findByAltText('Mã QR vé K7M4Q9XT2P');
     expect(qrImg.getAttribute('src')).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
 
+    const summary = screen.getByText('Tổng cộng').closest('dl');
+    expect(summary).not.toBeNull();
+    expect(Array.from(summary.children, (row) => row.firstElementChild?.textContent)).toEqual([
+      'Tiền ghế', 'Bắp nước', 'Tổng cộng',
+    ]);
+    for (const row of summary.children) {
+      expect(row.tagName).toBe('DIV');
+      expect(Array.from(row.children, (item) => item.tagName)).toEqual(['DT', 'DD']);
+    }
+    expect(summary.lastElementChild.querySelector('dd')).toHaveTextContent(/245\.000\s*₫/);
+
     // Open cancel AlertDialog and confirm
     await user.click(screen.getByRole('button', { name: 'Hủy vé' }));
     expect(

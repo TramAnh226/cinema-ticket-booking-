@@ -269,6 +269,12 @@ describe('RequireCustomer, MyBookingsPage & BookingDetailPage', () => {
 
     expect(await screen.findByText('Lật Mặt 8')).toBeInTheDocument();
     expect(await screen.findByAltText('Mã QR vé K7M4Q9XT2P')).toBeInTheDocument();
+    const summary = screen.getByText('Tổng cộng').closest('dl');
+    expect(summary).not.toBeNull();
+    expect(Array.from(summary.children, (row) => row.firstElementChild?.textContent)).toEqual([
+      'Tiền ghế', 'Bắp nước', 'Tổng cộng',
+    ]);
+    expect(summary.lastElementChild.querySelector('dd')).toHaveTextContent(/245\.000\s*₫/);
     expect(
       screen.getByText('Chỉ được hủy vé trước giờ chiếu tối thiểu 2 giờ.'),
     ).toBeInTheDocument();

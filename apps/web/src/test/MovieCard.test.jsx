@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -15,18 +15,18 @@ const movie = {
 function renderCard(overrides = {}, showStatus = false, compact = false, catalog = false) {
   render(<MemoryRouter><Routes>
     <Route path="/" element={<MovieCard movie={{ ...movie, ...overrides }} showStatus={showStatus} compact={compact} catalog={catalog} />} />
-    <Route path="/movies/:slug" element={<h1>Trang chi tiết phim</h1>} />
+    <Route path={`/movies/${overrides.slug ?? movie.slug}`} element={<h1>Trang chi tiết phim</h1>} />
   </Routes></MemoryRouter>);
 }
 
 describe('MovieCard', () => {
   it('has one detail link and no separate CTA', () => {
     renderCard();
-    const link = screen.getByRole('link', { name: `Chi tiết ${movie.title}` });
+    const link = screen.getByRole('link', { name: `T16 ${movie.title} 166 phút` });
     expect(link).toHaveAttribute('href', '/movies/dune-phan-hai');
     expect(screen.getAllByRole('link')).toHaveLength(1);
     expect(link).toContainElement(screen.getByRole('heading', { name: movie.title }));
-    expect(link).toContainElement(screen.getByRole('img', { name: `Áp phích phim ${movie.title}` }));
+    expect(link).toContainElement(screen.getByAltText(`Áp phích phim ${movie.title}`));
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.queryByTitle(`Trailer ${movie.title}`)).not.toBeInTheDocument();
   });
@@ -42,8 +42,9 @@ describe('MovieCard', () => {
   });
   it('shows the status on the poster and the release date in the catalog', () => {
     renderCard({ status: 'coming_soon', releaseDate: '2026-12-18' }, true, false, true);
-    const poster = screen.getByRole('img', { name: `Áp phích phim ${movie.title}` });
-    expect(poster.parentElement).toContainElement(screen.getByText('Sắp chiếu'));
+    const poster = screen.getByAltText(`Áp phích phim ${movie.title}`);
+    expect(poster.closest('.relative')).toContainElement(screen.getByText('Sắp chiếu'));
+    expect(screen.getByRole('link')).toHaveAccessibleName(`T16 Sắp chiếu ${movie.title} Khởi chiếu 18/12/2026`);
     expect(screen.getAllByText('Sắp chiếu')).toHaveLength(1);
     expect(screen.getByText('18/12/2026')).toHaveAttribute('datetime', '2026-12-18');
   });
@@ -58,7 +59,7 @@ describe('MovieCard', () => {
   });
   it('renders the compact upcoming entry with one link, date and age rating', () => {
     renderCard({ status: 'coming_soon', releaseDate: '2026-12-18' }, false, true);
-    const link = screen.getByRole('link', { name: `Chi tiết ${movie.title}` });
+    const link = screen.getByRole('link', { name: `Khởi chiếu 18/12/2026 ${movie.title} T16` });
     expect(screen.getAllByRole('link')).toHaveLength(1);
     expect(link).toContainElement(screen.getByText('18/12/2026'));
     expect(link).toContainElement(screen.getByText('T16'));
@@ -70,7 +71,24 @@ describe('MovieCard', () => {
     renderCard({ title }, false, false, true);
     expect(screen.getByRole('heading', { name: title })).not.toHaveClass('line-clamp-2');
     await user.tab();
-    expect(screen.getByRole('link', { name: `Chi tiết ${title}` })).toHaveFocus();
+    expect(screen.getByRole('link', { name: `T16 ${title} 166 phút` })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: 'Trang chi tiết phim' })).toBeInTheDocument();
+  });
+  it.each([
+    ['missing', null],
+    ['failed', movie.posterUrl],
+  ])('keeps one title, metadata and keyboard navigation with a %s poster', async (_, posterUrl) => {
+    const user = userEvent.setup();
+    renderCard({ posterUrl }, true, false, true);
+    if (posterUrl) fireEvent.error(screen.getByAltText(`Áp phích phim ${movie.title}`));
+
+    const link = screen.getByRole('link');
+    expect(link).toContainElement(screen.getByText('Chưa có ảnh áp phích'));
+    expect(link).toHaveAccessibleName(`T16 Đang chiếu ${movie.title} 166 phút`);
+    expect(link).toHaveAttribute('href', `/movies/${movie.slug}`);
+    await user.tab();
+    expect(link).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('heading', { name: 'Trang chi tiết phim' })).toBeInTheDocument();
   });

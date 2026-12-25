@@ -386,8 +386,7 @@ export function BookingTicketDetail({
                   <dt className="text-muted-foreground">Bắp nước</dt>
                   <dd>{formatVND(booking.comboSubtotal)}</dd>
                 </div>
-                <Separator className="my-2" />
-                <div className="flex items-center justify-between gap-2 font-bold">
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-2 font-bold">
                   <dt className="text-base text-foreground">Tổng cộng</dt>
                   <dd className="text-xl text-brand">{formatVND(booking.totalAmount)}</dd>
                 </div>
