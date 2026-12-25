@@ -168,7 +168,7 @@ describe('Section 3.1 Security Audit (9-item verification)', () => {
           if (row.id === oldTokenId && !row.revoked_at) {
             row.revoked_at = new Date();
             row.replaced_by = newToken.id;
-            tokens.set(newToken.token_hash, {
+            tokens.set(newToken.tokenHash, {
               id: newToken.id,
               user_id: newToken.userId,
               token_hash: newToken.tokenHash,
@@ -216,6 +216,7 @@ describe('Section 3.1 Security Audit (9-item verification)', () => {
       .post('/api/v1/auth/refresh')
       .set('Cookie', cookie2);
     expect(blockedNewest.status).toBe(401);
+    expect(blockedNewest.body.error.code).toBe('REFRESH_TOKEN_REUSED');
   });
 
   it('3. enforces RBAC 403 and scopeToCinema 404 anti-IDOR across cinemas', async () => {
