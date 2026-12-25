@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  posterUploadSchema,
   posterUrlSchema,
+  catalogPaginationSchema,
+  genreListQuerySchema,
+  genreResponseSchema,
+  movieResponseSchema,
+  movieSuggestionSchema,
   catalogIdParamsSchema,
   catalogSlugParamsSchema,
   movieListQuerySchema,
@@ -23,7 +29,40 @@ const validMovie = {
   genreIds: ['00000000-0000-4000-8000-000000000001'],
 };
 
+describe('Poster upload payload', () => {
+  // A 2×3 WebP matches the aspect ratio produced by preparePoster.
+  const image =
+    'UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoCAAMAAMAWJaACdLoB+AADsAD+8ut//SbPE2eJs+SR/87BsS7XrAAA';
+  const poster = { image, mimeType: 'image/webp' };
+
+  it('accepts the raw Base64 WebP payload sent after cropping', () => {
+    expect(posterUploadSchema.parse(poster)).toEqual(poster);
+  });
+
+  it('rejects a FileReader data URL when the client leaves the prefix in image', () => {
+    const result = posterUploadSchema.safeParse({
+      ...poster,
+      image: `data:image/webp;base64,${image}`,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error.issues.map((issue) => issue.path)).toEqual([['image']]);
+  });
+
+  it('rejects SVG uploads even though local SVG poster URLs are supported', () => {
+    const result = posterUploadSchema.safeParse({
+      image: btoa('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+      mimeType: 'image/svg+xml',
+    });
+    expect(result.success).toBe(false);
+    expect(result.error.issues.map((issue) => issue.path)).toEqual([['mimeType']]);
+  });
+});
+
 describe('Catalog write schemas', () => {
+  it('trims a genre rename without adding an omitted slug to the PATCH', () => {
+    expect(updateGenreSchema.parse({ name: '  Hài  ' })).toEqual({ name: 'Hài' });
+  });
+
   it('accepts minimal movie data and preserves omitted PATCH fields', () => {
     expect(createMovieSchema.parse(validMovie)).toEqual(validMovie);
     expect(updateMovieSchema.parse({ title: 'Tên mới' })).toEqual({ title: 'Tên mới' });
@@ -80,6 +119,13 @@ describe('Catalog write schemas', () => {
 });
 
 describe('Catalog read schemas', () => {
+  it('parses the full page of genres requested by the movie filter', () => {
+    expect(genreListQuerySchema.parse({ page: '1', pageSize: '100' })).toEqual({
+      page: 1,
+      pageSize: 100,
+    });
+  });
+
   it('uses default pagination when no query is provided', () => {
     expect(movieListQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
   });
@@ -107,6 +153,63 @@ describe('Catalog read schemas', () => {
   });
 });
 
+
+describe('Catalog responses', () => {
+  const genre = { id: validMovie.genreIds[0], name: 'Hài', slug: 'hai' };
+  const suggestion = {
+    id: '00000000-0000-4000-8000-000000000002',
+    title: validMovie.title,
+    originalTitle: null,
+    slug: validMovie.slug,
+    releaseDate: null,
+    posterUrl: null,
+    status: validMovie.status,
+  };
+  const movie = {
+    ...suggestion,
+    durationMinutes: validMovie.durationMinutes,
+    description: null,
+    director: null,
+    castMembers: null,
+    country: null,
+    language: null,
+    ageRating: null,
+    trailerUrl: null,
+    genres: [genre],
+  };
+
+  it('preserves the genre ID, display name and slug used by the admin editor', () => {
+    expect(genreResponseSchema.parse(genre)).toEqual(genre);
+  });
+
+  it('accepts a coming-soon movie with genres before its release details are available', () => {
+    expect(movieResponseSchema.parse(movie)).toEqual(movie);
+  });
+
+  it('preserves only project Cloudinary posters in movie and suggestion responses', () => {
+    const posterUrl = `https://res.cloudinary.com/x9plhzeb/image/upload/v123/cinema/posters/${movie.id}.webp`;
+    const wrongCloud = posterUrl.replace('/x9plhzeb/', '/other/');
+
+    for (const [schema, response] of [
+      [movieResponseSchema, movie],
+      [movieSuggestionSchema, suggestion],
+    ]) {
+      expect(schema.parse({ ...response, posterUrl }).posterUrl).toBe(posterUrl);
+      const result = schema.safeParse({ ...response, posterUrl: wrongCloud });
+      expect(result.success).toBe(false);
+      expect(result.error.issues.map((issue) => issue.path)).toEqual([['posterUrl']]);
+    }
+  });
+
+  it('accepts zero total pages when a movie search has no matches', () => {
+    const pagination = { page: 1, pageSize: 20, total: 0, totalPages: 0 };
+    expect(catalogPaginationSchema.parse(pagination)).toEqual(pagination);
+  });
+
+  it('accepts an autocomplete result without full movie details', () => {
+    expect(movieSuggestionSchema.parse(suggestion)).toEqual(suggestion);
+  });
+});
 
 describe('Movie search queries', () => {
   it('accepts trimmed search and allowlisted filters and sorts', () => {
