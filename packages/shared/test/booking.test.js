@@ -21,8 +21,8 @@ import {
   myBookingsQuerySchema,
 } from '../src/index.js';
 
-const VALID_UUID_1 = '11111111-1111-4111-8111-111111111111';
-const VALID_UUID_2 = '22222222-2222-4222-8222-222222222222';
+const VALID_UUID_1 = 'a1b2c3d4-e5f6-4111-8a1b-1111111111ab';
+const VALID_UUID_2 = 'b2c3d4e5-f6a7-4222-9b2c-2222222222cd';
 const VALID_UUID_3 = '33333333-3333-4333-8333-333333333333';
 const VALID_UUID_4 = '44444444-4444-4444-8444-444444444444';
 const VALID_UUID_5 = '55555555-5555-4555-8555-555555555555';
@@ -434,6 +434,13 @@ describe('Booking response schemas & PII masking', () => {
           id: VALID_UUID_1,
           rowLabel: 'A',
           colNumber: 1,
+          seatType: 'normal',
+          seatPrice: 75000,
+        },
+        {
+          id: VALID_UUID_2,
+          rowLabel: 'A',
+          colNumber: 2,
           seatType: 'normal',
           seatPrice: 75000,
         },
