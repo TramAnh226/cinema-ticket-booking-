@@ -61,13 +61,13 @@ function getSeatAriaLabel(seat) {
 
 function getSeatButtonClass(seat) {
   if (!seat.isActive) {
-    return 'border-dashed border-muted-foreground/40 bg-muted text-muted-foreground opacity-60 hover:opacity-80';
+    return 'border-dashed border-muted-foreground/40 bg-muted text-muted-foreground hover:border-muted-foreground dark:opacity-60 dark:hover:opacity-80 dark:hover:border-muted-foreground/40';
   }
   if (seat.seatType === SEAT_TYPES.VIP) {
-    return 'border-amber-500/60 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300';
+    return 'border-amber-500/60 bg-amber-500/15 text-warning hover:bg-amber-500/25 dark:text-amber-300';
   }
   if (seat.seatType === SEAT_TYPES.COUPLE) {
-    return 'border-pink-500/60 bg-pink-500/15 text-pink-700 hover:bg-pink-500/25 dark:text-pink-300';
+    return 'border-pink-500/60 bg-pink-500/15 text-pink-700 hover:bg-pink-500/25 hover:text-pink-800 dark:hover:text-pink-300 dark:text-pink-300';
   }
   return 'border-primary/40 bg-primary/10 text-foreground hover:bg-primary/20';
 }

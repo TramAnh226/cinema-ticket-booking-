@@ -1,0 +1,57 @@
+id,element,theme,state,token_or_svg,foreground_srgb,background_srgb,ratio,minimum,result,screenshot
+table-cell,DataTable ô tên,light,rest,text-card-foreground,#0a0a0a,#ffffff,19.79815,4.5,pass,
+table-cell,DataTable ô tên,light,hover,text-card-foreground,#0a0a0a,#fbfcfd,19.27432,4.5,pass,
+table-header,DataTable tiêu đề,light,hover,text-muted-foreground,#475569,#f8fafc,7.24251,4.5,pass,
+table-cell,DataTable ô tên,dark,rest,text-card-foreground,#f8fafc,#1e293b,13.98170,4.5,pass,
+table-cell,DataTable ô tên,dark,hover,text-card-foreground,#f8fafc,#1e293b,13.98170,4.5,pass,
+table-header,DataTable tiêu đề,dark,hover,text-muted-foreground,#cbd5e1,#1e293b,9.85296,4.5,pass,
+sort-probe,Nút sắp xếp (mẫu),light,rest,text-foreground / hover:text-primary,#0a0a0a,#f8fafc,18.92249,4.5,pass,
+sort-probe,Nút sắp xếp (mẫu),light,hover,text-foreground / hover:text-primary,#e11d48,#f8fafc,4.48936,4.5,below,
+sort-probe,Nút sắp xếp (mẫu),dark,rest,text-foreground / hover:text-primary,#f8fafc,#1e293b,13.98170,4.5,pass,
+sort-probe,Nút sắp xếp (mẫu),dark,hover,text-foreground / hover:text-primary,#e11d48,#1e293b,3.11441,4.5,below,
+inactive,Admin đã tắt,light,rest,text-muted-foreground opacity-60 hover:opacity-80,#9199a5,#f7f9fb,2.72436,4.5,below,vip-light.png
+inactive,Admin đã tắt,light,hover,text-muted-foreground opacity-60 hover:opacity-80,#6c7787,#f4f7fa,4.22189,4.5,below,
+vip,Admin VIP,light,rest,text-amber-700 dark:text-amber-300,#bb4d00,#fff0d9,4.48388,4.5,below,vip-light.png
+vip,Admin VIP,light,hover,text-amber-700 dark:text-amber-300,#bb4d00,#fee5bf,4.11407,4.5,below,vip-light.png
+couple,Admin đôi,light,rest,text-pink-700 dark:text-pink-300,#c6005c,#fee1f0,4.84926,4.5,pass,
+couple,Admin đôi,light,hover,text-pink-700 dark:text-pink-300,#c6005c,#fdcce6,4.20630,4.5,below,
+inactive,Admin đã tắt,dark,rest,text-muted-foreground opacity-60 hover:opacity-80,#86909f,#1e293b,4.53045,4.5,pass,vip-dark.png
+inactive,Admin đã tắt,dark,hover,text-muted-foreground opacity-60 hover:opacity-80,#a8b3c0,#1e293b,6.87840,4.5,pass,
+vip,Admin VIP,dark,rest,text-amber-700 dark:text-amber-300,#ffd230,#403a32,7.76413,4.5,pass,vip-dark.png
+vip,Admin VIP,dark,hover,text-amber-700 dark:text-amber-300,#ffd230,#55452c,6.38263,4.5,pass,vip-dark.png
+couple,Admin đôi,dark,rest,text-pink-700 dark:text-pink-300,#fda5d5,#3f2b49,6.96832,4.5,pass,
+couple,Admin đôi,dark,hover,text-pink-700 dark:text-pink-300,#fda5d5,#542c53,6.18610,4.5,pass,
+pending,Chờ thanh toán,light,rest,text-amber-700 dark:text-amber-300,#bb4d00,#fff0d9,4.48388,4.5,below,pending-light.png
+pending,Chờ thanh toán,dark,rest,text-amber-700 dark:text-amber-300,#ffd230,#403f32,7.34830,4.5,pass,
+customer-vip,Khách VIP,light,rest,text-[#69479b] dark:text-violet-300,#69479b,#eae5f1,5.70585,4.5,pass,
+customer-vip,Khách VIP,light,hover,text-[#69479b] dark:text-violet-300,#69479b,#e4d1e1,4.87562,4.5,pass,
+customer-couple,Khách đôi,light,rest,text-teal-800 dark:text-teal-300,#005f5a,#dbe9e8,6.04514,4.5,pass,
+customer-couple,Khách đôi,light,hover,text-teal-800 dark:text-teal-300,#005f5a,#d5d4d8,5.11334,4.5,pass,
+customer-vip,Khách VIP,dark,rest,text-[#69479b] dark:text-violet-300,#c4b3ff,#353c57,5.80733,4.5,pass,
+customer-vip,Khách VIP,dark,hover,text-[#69479b] dark:text-violet-300,#c4b3ff,#48425d,5.07896,4.5,pass,
+customer-couple,Khách đôi,dark,rest,text-teal-800 dark:text-teal-300,#46ecd5,#244450,7.04734,4.5,pass,
+customer-couple,Khách đôi,dark,hover,text-teal-800 dark:text-teal-300,#46ecd5,#374a57,6.23773,4.5,pass,
+checked,Đã check-in,light,rest,text-emerald-600,#009966,#ffffff,3.65322,4.5,below,
+waiting,Chưa check-in,light,rest,text-muted-foreground,#475569,#ffffff,7.57766,4.5,pass,
+checked,Đã check-in,dark,rest,text-emerald-600,#009966,#1e293b,4.00434,4.5,below,staff-dark.png
+waiting,Chưa check-in,dark,rest,text-muted-foreground,#cbd5e1,#1e293b,9.85296,4.5,pass,staff-dark.png
+staff-link,Liên kết Soát vé,light,rest,text-primary,#e11d48,#ffffff,4.69711,4.5,pass,
+staff-link,Liên kết Soát vé,dark,rest,text-primary,#e11d48,#1e293b,3.11441,4.5,below,
+tick0,Trục doanh thu ngày,light,rest,#666,#666666,#ffffff,5.74184,4.5,pass,charts-light.png
+plot0,Dữ liệu doanh thu ngày,light,rest,hsl(var(--primary)),none,#ffffff,,3,no-stroke,charts-light.png
+tick1,Trục lấp đầy,light,rest,#666,#666666,#ffffff,5.74184,4.5,pass,charts-light.png
+plot1,Dữ liệu lấp đầy,light,rest,#16a34a,#16a34a,#ffffff,3.29573,3,pass,charts-light.png
+tick2,Trục doanh thu phim,light,rest,#666,#666666,#ffffff,5.74184,4.5,pass,charts-light.png
+plot2,Dữ liệu doanh thu phim,light,rest,hsl(var(--primary)),#000000,#ffffff,21.00000,3,pass,charts-light.png
+tick3,Trục doanh thu rạp,light,rest,#666,#666666,#ffffff,5.74184,4.5,pass,charts-light.png
+plot3,Dữ liệu doanh thu rạp,light,rest,#7c3aed,#7c3aed,#ffffff,5.69859,3,pass,charts-light.png
+legend,Chú giải doanh thu,light,rest,text-card-foreground,#0a0a0a,#ffffff,19.79815,4.5,pass,charts-light.png
+tick0,Trục doanh thu ngày,dark,rest,#666,#666666,#1e293b,2.54774,4.5,below,charts-dark.png
+plot0,Dữ liệu doanh thu ngày,dark,rest,hsl(var(--primary)),none,#1e293b,,3,no-stroke,charts-dark.png
+tick1,Trục lấp đầy,dark,rest,#666,#666666,#1e293b,2.54774,4.5,below,charts-dark.png
+plot1,Dữ liệu lấp đầy,dark,rest,#16a34a,#16a34a,#1e293b,4.43868,3,pass,charts-dark.png
+tick2,Trục doanh thu phim,dark,rest,#666,#666666,#1e293b,2.54774,4.5,below,charts-dark.png
+plot2,Dữ liệu doanh thu phim,dark,rest,hsl(var(--primary)),#000000,#1e293b,1.43553,3,below,charts-dark.png
+tick3,Trục doanh thu rạp,dark,rest,#666,#666666,#1e293b,2.54774,4.5,below,charts-dark.png
+plot3,Dữ liệu doanh thu rạp,dark,rest,#7c3aed,#7c3aed,#1e293b,2.56708,3,below,charts-dark.png
+legend,Chú giải doanh thu,dark,rest,text-card-foreground,#f8fafc,#1e293b,13.98170,4.5,pass,charts-dark.png
