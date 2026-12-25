@@ -512,4 +512,53 @@ describe('AdminShowtimesPage', () => {
       view.unmount();
     }
   });
+
+  it('filters cinema dropdowns to assigned cinemaIds for MANAGER role', async () => {
+    const user = userEvent.setup();
+    const assignedCinema = { id: 'cin-1', name: 'Cinema Quận 1', isActive: true };
+    const otherCinema = { id: 'cin-2', name: 'Cinema Thủ Đức', isActive: true };
+
+    apiFetch.mockImplementation(async (url) => {
+      if (url.startsWith('/cinemas')) return { data: [assignedCinema, otherCinema] };
+      if (url.startsWith('/movies')) return { data: [MOVIE_1] };
+      if (url.startsWith('/admin/showtimes')) return { data: [] };
+      return { data: [] };
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider skipInitialRefresh>
+            <SessionGate
+              user={{
+                id: 'u-manager',
+                role: ROLES.MANAGER,
+                email: 'manager@cinevn.local',
+                cinemaIds: ['cin-1'],
+              }}
+            >
+              <AdminShowtimesPage />
+              <Toaster />
+            </SessionGate>
+          </AuthProvider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    const filterSelect = await screen.findByLabelText('Lọc cụm rạp');
+    await waitFor(() => {
+      expect(within(filterSelect).getByRole('option', { name: assignedCinema.name })).toBeInTheDocument();
+    });
+    expect(within(filterSelect).queryByRole('option', { name: otherCinema.name })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Thêm suất chiếu' }));
+    const dialog = await screen.findByRole('dialog');
+    const modalCinemaSelect = within(dialog).getByLabelText('Cụm rạp');
+    expect(within(modalCinemaSelect).getByRole('option', { name: assignedCinema.name })).toBeInTheDocument();
+    expect(within(modalCinemaSelect).queryByRole('option', { name: otherCinema.name })).not.toBeInTheDocument();
+  });
 });
