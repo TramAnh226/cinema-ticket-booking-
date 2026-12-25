@@ -11,26 +11,50 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import { genreError, movieError, useCatalogMutation } from '@/lib/adminCatalogApi';
+import { useGenreAction } from './useGenreAction';
 
-export default function DeleteCatalogDialog({ resource, item, onClose, onCloseAutoFocus }) {
-  const remove = useCatalogMutation(resource);
-  const label = resource === 'movies' ? 'phim' : 'thể loại';
-  const cancelRef = useRef(null);
-  useEffect(() => {
-    if (remove.isError) cancelRef.current?.focus();
-  }, [remove.isError]);
+export default function DeleteCatalogDialog(props) {
+  return props.resource === 'genres' ? <DeleteGenre {...props} /> : <DeleteMovie {...props} />;
+}
 
+function DeleteGenre(props) {
+  const remove = useGenreAction(({ ok }) => {
+    if (ok) {
+      toast.success('Đã xóa thể loại');
+      props.onClose();
+    }
+  });
+  return (
+    <DeleteConfirmation
+      {...props}
+      remove={remove}
+      confirmDelete={() => remove.send('DELETE', { id: props.item.id })}
+    />
+  );
+}
+
+function DeleteMovie(props) {
+  const remove = useCatalogMutation('movies');
   function confirmDelete() {
     remove.mutate(
-      { method: 'DELETE', id: item.id },
+      { method: 'DELETE', id: props.item.id },
       {
         onSuccess: () => {
-          toast.success(`Đã xóa ${label}`);
-          onClose();
+          toast.success('Đã xóa phim');
+          props.onClose();
         },
       },
     );
   }
+  return <DeleteConfirmation {...props} remove={remove} confirmDelete={confirmDelete} />;
+}
+
+function DeleteConfirmation({ resource, item, onClose, onCloseAutoFocus, remove, confirmDelete }) {
+  const label = resource === 'movies' ? 'phim' : 'thể loại';
+  const cancelRef = useRef(null);
+  useEffect(() => {
+    if (remove.error) cancelRef.current?.focus();
+  }, [remove.error]);
 
   return (
     <AlertDialog

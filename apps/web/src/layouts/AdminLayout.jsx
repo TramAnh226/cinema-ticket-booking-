@@ -15,10 +15,7 @@ export default function AdminLayout() {
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
       <aside className="rounded-2xl border border-border bg-card p-2 text-card-foreground lg:p-4">
-        <nav
-          aria-label="Điều hướng quản trị"
-          className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap lg:flex-col"
-        >
+        <nav aria-label="Điều hướng quản trị" className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap lg:flex-col">
           <NavLink to="/admin/cinemas" className={navLinkClass}>
             Cụm rạp
           </NavLink>
