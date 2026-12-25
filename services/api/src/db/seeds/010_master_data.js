@@ -1,4 +1,5 @@
 // Dữ liệu demo giả lập cho môi trường phát triển (gồm phòng Screen 3 có lối đi và ghế tắt); chạy idempotent bằng onConflict().ignore(), không xóa dữ liệu sẵn có.
+import { assertDemoSeedAllowed } from '../fixtures/demo-seed-guard.js';
 
 // Khớp CHECK chk_seats_seat_type; không import từ packages/shared để seed chạy độc lập với thư mục gốc repo.
 const SEAT_TYPES = { NORMAL: 'normal', VIP: 'vip', COUPLE: 'couple' };
@@ -93,12 +94,7 @@ const DEMO_COMBOS = [
 ];
 
 export async function seed(knex) {
-  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
-    throw new Error(
-      'Refusing to run demo master data seed in production without ALLOW_DEMO_SEED=true',
-    );
-  }
-
+  assertDemoSeedAllowed();
   await knex('cinemas').insert(DEMO_CINEMAS).onConflict(['slug']).ignore();
 
   const cinemaRows = await knex('cinemas')

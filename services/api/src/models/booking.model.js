@@ -605,8 +605,8 @@ export function createBookingModel(
           'sc.name as screenName',
           'm.title as movieTitle',
         )
-        .where('st.status', 'on_sale')
-        .where('st.starts_at', '>', connection.fn.now())
+        .whereIn('st.status', ['on_sale', 'started'])
+        .where('st.ends_at', '>', connection.fn.now())
         .where('c.is_active', true)
         .where('sc.is_active', true)
         .orderBy('st.starts_at')
