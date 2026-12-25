@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { assertDemoSeedAllowed } from '../fixtures/demo-seed-guard.js';
 
 const DEMO_CINEMA_SLUG = 'cinema-demo-quan-1';
 const DEMO_BOOKING_CODE = 'DEMO0001';
@@ -41,9 +42,6 @@ async function ensureShowtime(knex, { movie, screen, format, date, time }) {
     .where({ movie_id: movie.id, screen_id: screen.id, format, starts_at: start })
     .first();
   if (existing) {
-    if (existing.status !== 'on_sale') {
-      await knex('showtimes').where({ id: existing.id }).update({ status: 'on_sale' });
-    }
     return existing;
   }
 
@@ -62,6 +60,8 @@ async function ensureShowtime(knex, { movie, screen, format, date, time }) {
 async function ensureDemoBooking(knex, showtime, screen) {
   const existing = await knex('bookings').where({ booking_code: DEMO_BOOKING_CODE }).first();
   if (existing) return existing;
+  // An existing showtime may have been closed or advanced by an operator.
+  if (showtime.status !== 'on_sale' || new Date(showtime.starts_at) <= new Date()) return null;
 
   const seat = await knex('seats as s')
     .select('s.id', 's.seat_type')
@@ -90,7 +90,7 @@ async function ensureDemoBooking(knex, showtime, screen) {
     : seat.seat_type === 'couple'
       ? Number(pricing.couple_multiplier)
       : 1;
-  const seatPrice = Math.round((Number(pricing.base_price) + Number(pricing.format_surcharge)) * multiplier);
+  const seatPrice = Math.round(Number(pricing.base_price) * multiplier + Number(pricing.format_surcharge));
 
   return knex.transaction(async (trx) => {
     const bookingId = crypto.randomUUID();
@@ -134,6 +134,7 @@ async function ensureDemoBooking(knex, showtime, screen) {
 }
 
 export async function seed(knex) {
+  assertDemoSeedAllowed();
   const cinema = await knex('cinemas').where({ slug: DEMO_CINEMA_SLUG, is_active: true }).first();
   if (!cinema) throw new Error(`Missing demo cinema ${DEMO_CINEMA_SLUG}; run 010_master_data first`);
 

@@ -137,6 +137,7 @@ export function useHoldTransfer(state, dispatch) {
       dispatch({ type: 'RESET_BOOKING' });
       setJob(idle);
     } else {
+      if (state.order) dispatch({ type: 'CLEAR_BOOKING_REQUEST' });
       if (state.customerInfo) dispatch({ type: 'SET_CUSTOMER_INFO', payload: null });
       setJob((state.hold || tracking) && client ? pending : idle);
     }

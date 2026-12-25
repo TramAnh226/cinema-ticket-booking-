@@ -78,11 +78,21 @@ export function registerShowtimePaths(registry) {
     }),
   );
 
+  const showtimePagination = registry.register(
+    'ShowtimePagination',
+    z.object({
+      page: z.number().int().min(1),
+      pageSize: z.number().int().min(1).max(100),
+      total: z.number().int().min(0),
+      totalPages: z.number().int().min(0),
+    }),
+  );
+
   registry.registerPath({
     method: 'get',
     path: '/api/v1/showtimes',
     operationId: 'listShowtimes',
-    summary: 'Danh sách suất chiếu theo rạp, ngày, định dạng và khung giờ',
+    summary: 'Danh sách suất chiếu sắp tới theo phim, rạp, ngày, định dạng và khung giờ (có phân trang)',
     tags: ['Showtime'],
     security: [],
     request: {
@@ -95,6 +105,7 @@ export function registerShowtimePaths(registry) {
           'application/json': {
             schema: z.object({
               data: z.array(showtime),
+              pagination: showtimePagination,
             }),
           },
         },
@@ -109,7 +120,7 @@ export function registerShowtimePaths(registry) {
     method: 'get',
     path: '/api/v1/showtimes/{id}',
     operationId: 'getShowtimeById',
-    summary: 'Chi tiết suất chiếu và bảng giá',
+    summary: 'Chi tiết suất chiếu công khai (ẩn suất scheduled) và bảng giá',
     tags: ['Showtime'],
     security: [],
     request: {
@@ -193,14 +204,14 @@ export function registerShowtimePaths(registry) {
         },
         content: { 'application/json': { schema: z.object({ data: showtimeOpsItem }) } },
       },
-      400: errorResponse('JSON không đúng cú pháp hoặc thời lượng suất chiếu không hợp lệ'),
+      400: errorResponse('JSON không đúng cú pháp'),
       401: errorResponse('Chưa xác thực hoặc token không hợp lệ'),
       403: errorResponse('Chỉ Admin hoặc Manager được tạo suất chiếu'),
       404: errorResponse('Không tìm thấy phim, phòng chiếu hoặc ngoài phạm vi quản lý'),
       409: errorResponse(
         'Khung giờ bị trùng với suất chiếu khác cùng phòng hoặc phim đã ngừng chiếu (MOVIE_ENDED)',
       ),
-      422: errorResponse('Dữ liệu đầu vào sai schema'),
+      422: errorResponse('Dữ liệu đầu vào sai schema hoặc thời lượng suất chiếu ngắn hơn thời lượng phim'),
       429: errorResponse('Vượt giới hạn yêu cầu'),
       500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
@@ -225,14 +236,16 @@ export function registerShowtimePaths(registry) {
         description: 'Cập nhật suất chiếu thành công',
         content: { 'application/json': { schema: z.object({ data: showtimeOpsItem }) } },
       },
-      400: errorResponse('Tham số, JSON hoặc thời lượng suất chiếu không hợp lệ'),
+      400: errorResponse('Tham số hoặc JSON không hợp lệ'),
       401: errorResponse('Chưa xác thực hoặc token không hợp lệ'),
       403: errorResponse('Chỉ Admin hoặc Manager được cập nhật suất chiếu'),
       404: errorResponse('Không tìm thấy suất chiếu hoặc ngoài phạm vi quản lý'),
       409: errorResponse(
         'Suất chiếu không còn scheduled, trùng khung giờ hoặc phim đã ngừng chiếu (MOVIE_ENDED)',
       ),
-      422: errorResponse('Dữ liệu đầu vào sai schema'),
+      422: errorResponse(
+        'Dữ liệu đầu vào sai schema, thời gian kết thúc không sau thời gian bắt đầu hoặc thời lượng suất chiếu ngắn hơn thời lượng phim',
+      ),
       429: errorResponse('Vượt giới hạn yêu cầu'),
       500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },

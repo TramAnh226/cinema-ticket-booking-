@@ -14,6 +14,7 @@ import { createSeatRouter } from './seat.routes.js';
 import { createMasterDataRouter } from './masterdata.routes.js';
 import { createBookingRouter } from './booking.routes.js';
 import { createWebhookRouter } from './webhook.routes.js';
+import { createAnalyticsRouter } from './analytics.routes.js';
 
 export function createV1Router(options = {}) {
   const router = Router();
@@ -35,6 +36,7 @@ export function createV1Router(options = {}) {
     createCatalogRouter(options.catalogModel, { authenticate, posterStorage: options.posterStorage }),
   );
   router.use(createShowtimeRouter(options.showtimeModel, { authenticate }));
+  router.use(createAnalyticsRouter({ analyticsModel: options.analyticsModel, authenticate }));
   router.use(
     createSeatRouter(options.seatModel, {
       seatPollingRateLimitMax: options.seatPollingRateLimitMax,
@@ -53,6 +55,9 @@ export function createV1Router(options = {}) {
       optionalCustomerActor,
       idempotencyModel: options.idempotencyModel,
       lookupRateLimitMax: options.lookupRateLimitMax,
+      bookingCreateRateLimitMax: options.bookingCreateRateLimitMax,
+      bookingPaymentSessionRateLimitMax: options.bookingPaymentSessionRateLimitMax,
+      bookingCancelRateLimitMax: options.bookingCancelRateLimitMax,
     }),
   );
   router.use(

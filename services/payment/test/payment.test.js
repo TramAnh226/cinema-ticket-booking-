@@ -14,6 +14,7 @@ function createInMemoryPaymentModel({ now = () => Date.now() } = {}) {
 
   return {
     deliveries,
+    async withIdempotencyTransaction(key, work) { return work(this); },
     async findBySessionId(sessionId) {
       return transactions.get(sessionId) ?? null;
     },

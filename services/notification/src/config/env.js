@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { createPublicKey } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -12,6 +13,21 @@ const DEV_DEFAULTS = Object.freeze({
   NOTIFICATION_DATABASE_URL:
     'postgresql://notification_user:notification_dev_pass@localhost:5432/cinema_notification',
 });
+
+function validateProductionKey(data, ctx) {
+  if (data.NODE_ENV !== 'production') return;
+  try {
+    const pem = data.SERVICE_TOKEN_PUBLIC_KEY_PEM.replace(/\\n/g, '\n').trim();
+    if (!pem.startsWith('-----BEGIN PUBLIC KEY-----') ||
+        createPublicKey(pem).asymmetricKeyType !== 'ed25519') throw new Error('Invalid public key');
+  } catch {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SERVICE_TOKEN_PUBLIC_KEY_PEM'],
+      message: 'Production requires a valid Ed25519 SPKI public key',
+    });
+  }
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -30,7 +46,7 @@ const envSchema = z.object({
 }).refine((data) => Boolean(data.SMTP_USER) === Boolean(data.SMTP_PASS), {
   message: 'SMTP_USER và SMTP_PASS phải được cấu hình cùng nhau',
   path: ['SMTP_USER'],
-});
+}).superRefine(validateProductionKey);
 
 export const loadEnv = createEnvLoader({
   serviceName: '@cinema/notification',

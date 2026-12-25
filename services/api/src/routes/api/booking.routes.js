@@ -27,7 +27,11 @@ import { AppError } from '../../middlewares/errorHandler.js';
 
 import { createOptionalCustomerActor } from '../../middlewares/bookingAuth.js';
 import { idempotency } from '../../middlewares/idempotency.js';
-import { createRateLimiter, noStorePersonalData } from '../../middlewares/security.js';
+import {
+  createOwnerRateLimiter,
+  createRateLimiter,
+  noStorePersonalData,
+} from '../../middlewares/security.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.js';
 
 import { createBookingModel } from '../../models/booking.model.js';
@@ -63,6 +67,34 @@ function createLookupRateLimiters(max) {
   ];
 }
 
+function createBookingIdActionRateLimiters({ max, defaultMax, message }) {
+  const resolvedMax = max ?? (env.NODE_ENV === 'test' ? 1000 : defaultMax);
+  const windowMs = 60 * 1000;
+
+  return [
+    // Giới hạn theo IP.
+    createRateLimiter({
+      windowMs,
+      max: resolvedMax,
+      message,
+    }),
+
+    // Giới hạn theo IP + bookingId để tránh dò contact hoặc spam thao tác lên cùng một đơn.
+    createRateLimiter({
+      windowMs,
+      max: resolvedMax,
+      message,
+      keyGenerator: (req) => {
+        const bookingId = String(req.params?.id ?? '')
+          .trim()
+          .toLowerCase();
+
+        return `${ipKeyGenerator(req.ip || '')}:${bookingId}`;
+      },
+    }),
+  ];
+}
+
 export function createBookingRouter({
   bookingModel = createBookingModel(undefined, {
     paymentTtlSeconds: env.BOOKING_PAYMENT_TTL_SECONDS,
@@ -76,6 +108,9 @@ export function createBookingRouter({
   optionalCustomerActor = createOptionalCustomerActor(),
   idempotencyModel,
   lookupRateLimitMax,
+  bookingCreateRateLimitMax,
+  bookingPaymentSessionRateLimitMax,
+  bookingCancelRateLimitMax,
 } = {}) {
   const router = Router();
 
@@ -96,13 +131,41 @@ export function createBookingRouter({
     ...(idempotencyModel ? { idempotencyModel } : {}),
   });
 
+  const resolvedCreateMax =
+    bookingCreateRateLimitMax ??
+    (env.NODE_ENV === 'test' ? 1000 : env.BOOKING_CREATE_RATE_LIMIT_MAX);
+  const createBookingIpLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: resolvedCreateMax,
+    message: 'Bạn đặt vé quá nhanh, vui lòng thử lại sau.',
+  });
+  const createBookingOwnerLimiter = createOwnerRateLimiter({
+    windowMs: 60 * 1000,
+    max: resolvedCreateMax,
+    message: 'Bạn đặt vé quá nhanh, vui lòng thử lại sau.',
+  });
+
+  const paymentSessionRateLimiters = createBookingIdActionRateLimiters({
+    max: bookingPaymentSessionRateLimitMax,
+    defaultMax: env.BOOKING_PAYMENT_SESSION_RATE_LIMIT_MAX,
+    message: 'Bạn yêu cầu phiên thanh toán quá nhanh, vui lòng thử lại sau.',
+  });
+
+  const cancelRateLimiters = createBookingIdActionRateLimiters({
+    max: bookingCancelRateLimitMax,
+    defaultMax: env.BOOKING_CANCEL_RATE_LIMIT_MAX,
+    message: 'Bạn gửi yêu cầu hủy vé quá nhanh, vui lòng thử lại sau.',
+  });
+
   const lookupRateLimiters = createLookupRateLimiters(lookupRateLimitMax);
 
-  // 1. Customer / Guest tạo Booking từ Hold.
+  // 1. Customer / Guest tạo Booking từ Hold (V22: rate limit theo IP trước xác thực và theo chủ sau xác thực).
   router.post(
     '/bookings',
     noStorePersonalData,
+    createBookingIpLimiter,
     resolvedAuthenticateOrGuest,
+    createBookingOwnerLimiter,
     validateBody(createBookingSchema),
     bookingIdempotency,
     controller.createBooking,
@@ -112,6 +175,7 @@ export function createBookingRouter({
   router.post(
     '/bookings/:id/payment-sessions',
     noStorePersonalData,
+    ...paymentSessionRateLimiters,
     validateParams(bookingIdParamsSchema),
     optionalCustomerActor,
     validateBody(createBookingPaymentSessionSchema.optional()),
@@ -153,6 +217,7 @@ export function createBookingRouter({
   router.post(
     '/bookings/:id/cancel',
     noStorePersonalData,
+    ...cancelRateLimiters,
     validateParams(bookingIdParamsSchema),
     optionalCustomerActor,
     validateBody(cancelBookingRequestSchema.optional()),

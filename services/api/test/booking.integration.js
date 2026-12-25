@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import createKnex from 'knex';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { createAnalyticsModel } from '../src/models/analytics.model.js';
 import {
   createBookingModel,
   markBookingPaymentSessionFailed,
@@ -251,7 +252,7 @@ beforeEach(async () => {
     .returning('*');
 });
 
-test('POST /bookings creates customer booking from hold, calculates E3 pricing, consumes hold, and allows idempotent replay', async () => {
+async function createTwoSeatBooking() {
   const [hold] = await db('seat_holds')
     .insert({
       showtime_id: showtime.id,
@@ -282,6 +283,32 @@ test('POST /bookings creates customer booking from hold, calculates E3 pricing, 
     });
 
   assert.equal(res.status, 201);
+  return { res, hold, idemKey };
+}
+
+test('dashboard keeps paid metrics after check-in and groups by Vietnam showtime day', async () => {
+  const { res } = await createTwoSeatBooking();
+  const booking = () => db('bookings').where({ id: res.body.data.bookingId });
+  const model = createAnalyticsModel(db);
+  const range = { from: '2027-01-01T00:00:00+07:00', to: '2027-01-02T00:00:00+07:00' };
+  const show = () => db('showtimes').where({ id: showtime.id });
+  await show().update({ starts_at: range.from, ends_at: '2027-01-01T02:00:00+07:00' });
+  assert.equal((await model.getDashboard(range)).totals.revenue, 0);
+  await booking().update({ status: 'confirmed' });
+  const paid = await model.getDashboard(range);
+  assert.deepEqual(paid.totals, { revenue: 310000, tickets: 2, bookings: 1, capacity: 2, occupancyRate: 100 });
+  assert.deepEqual(paid.daily, [{ date: '2027-01-01', ...paid.totals }]);
+  await booking().update({ status: 'checked_in' });
+  await show().update({ status: 'started' });
+  assert.deepEqual(await model.getDashboard(range), paid);
+  await show().update({ status: 'scheduled' });
+  assert.equal((await model.getDashboard(range)).totals.capacity, 0);
+  await show().update({ status: 'completed', starts_at: range.to, ends_at: '2027-01-02T02:00:00+07:00' });
+  assert.deepEqual((await model.getDashboard(range)).daily, []);
+});
+
+test('POST /bookings creates customer booking from hold, calculates E3 pricing, consumes hold, and allows idempotent replay', async () => {
+  const { res, hold, idemKey } = await createTwoSeatBooking();
   assert.equal(res.body.data.seatSubtotal, 180000);
   assert.equal(res.body.data.comboSubtotal, 130000);
   assert.equal(res.body.data.totalAmount, 310000);

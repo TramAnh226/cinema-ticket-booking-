@@ -461,7 +461,9 @@ export function createBookingModel(
     const isPayable =
       row.status === BOOKING_STATUSES.PENDING_PAYMENT &&
       row.paymentSessionStatus !== 'failed' &&
-      row.paymentSessionStatus !== 'expired';
+      row.paymentSessionStatus !== 'expired' &&
+      Boolean(row.paymentExpiresAt) &&
+      new Date(row.paymentExpiresAt).getTime() > Date.now();
     const hasTicketQr =
       row.status === BOOKING_STATUSES.CONFIRMED || row.status === BOOKING_STATUSES.CHECKED_IN;
 
@@ -603,8 +605,8 @@ export function createBookingModel(
           'sc.name as screenName',
           'm.title as movieTitle',
         )
-        .where('st.status', 'on_sale')
-        .where('st.starts_at', '>', connection.fn.now())
+        .whereIn('st.status', ['on_sale', 'started'])
+        .where('st.ends_at', '>', connection.fn.now())
         .where('c.is_active', true)
         .where('sc.is_active', true)
         .orderBy('st.starts_at')
