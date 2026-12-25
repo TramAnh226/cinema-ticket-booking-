@@ -97,6 +97,7 @@ describe('@cinema/api base app', () => {
     expect(res.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(res.text).toContain('property="og:image"');
     expect(res.text).toContain('http://localhost:5173/images/movies/demo.svg');
+    expect(res.headers['content-security-policy']).toMatch(/img-src [^;]*http:\/\/localhost:5173(?: |;|$)/);
     expect(res.text).toContain('Rạp &lt;1&gt;');
   });
 

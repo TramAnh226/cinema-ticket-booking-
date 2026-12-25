@@ -254,6 +254,11 @@ export function createBookingRouter({
     noStorePersonalData,
     authenticate,
     staffRoles,
+    createRateLimiter({
+      max: env.STAFF_CHECK_IN_RATE_LIMIT_MAX,
+      keyGenerator: (req) => `staff:${req.user.id}`,
+      message: 'Bạn soát vé quá nhanh, vui lòng thử lại sau.',
+    }),
     validateBody(staffCheckInRequestSchema),
     loadStaffBooking,
     scopeToCinema((req) => req.staffBooking.cinemaId),
