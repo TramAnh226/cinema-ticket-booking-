@@ -346,16 +346,20 @@ describe('AdminCombosPage', () => {
     // AdminLayout must include nav link to /admin/combos
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin/combos']}>
-        <Routes>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route path="combos" element={<div>Trang Combo</div>} />
-          </Route>
-        </Routes>
+        <AuthProvider skipInitialRefresh>
+          <SessionGate user={{ id: 'u-admin', role: ROLES.ADMIN, email: 'admin@cinevn.local' }}>
+            <Routes>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route path="combos" element={<div>Trang Combo</div>} />
+              </Route>
+            </Routes>
+          </SessionGate>
+        </AuthProvider>
       </MemoryRouter>,
     );
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng quản trị' });
-    expect(within(nav).getByRole('link', { name: 'Combo' })).toHaveAttribute('href', '/admin/combos');
+    expect(await within(nav).findByRole('link', { name: 'Combo' })).toHaveAttribute('href', '/admin/combos');
     unmount();
 
     // router.jsx must define /admin/combos child route under /admin

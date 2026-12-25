@@ -439,16 +439,20 @@ describe('AdminShowtimesPage', () => {
   it('wires /admin/showtimes in AdminLayout and router allowing ADMIN & MANAGER while blocking STAFF & CUSTOMER', async () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin/showtimes']}>
-        <Routes>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route path="showtimes" element={<div>Trang Suất chiếu</div>} />
-          </Route>
-        </Routes>
+        <AuthProvider skipInitialRefresh>
+          <SessionGate user={{ id: 'u-admin', role: ROLES.ADMIN, email: 'admin@cinevn.local' }}>
+            <Routes>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route path="showtimes" element={<div>Trang Suất chiếu</div>} />
+              </Route>
+            </Routes>
+          </SessionGate>
+        </AuthProvider>
       </MemoryRouter>,
     );
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng quản trị' });
-    expect(within(nav).getByRole('link', { name: 'Suất chiếu' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Suất chiếu' })).toHaveAttribute(
       'href',
       '/admin/showtimes',
     );
