@@ -14,6 +14,71 @@ const TIME_SLOT_OPTIONS = [
   { value: 'night', label: 'Khuya (00:00 - 06:00)' },
 ];
 
+const SHOWTIME_PAGE_SIZE = 100;
+const MAX_SHOWTIME_PAGES = 20;
+
+function parseTotalPages(response) {
+  const raw = Number(response?.pagination?.totalPages ?? 1);
+  if (!Number.isFinite(raw) || raw < 1) return 1;
+  return Math.min(Math.floor(raw), MAX_SHOWTIME_PAGES);
+}
+
+async function fetchAllMovieShowtimes({ date, movieId, timeSlot, signal }) {
+  const buildUrl = (page) => {
+    const params = new URLSearchParams({
+      date,
+      movieId,
+      pageSize: String(SHOWTIME_PAGE_SIZE),
+    });
+    if (page > 1) {
+      params.set('page', String(page));
+    }
+    if (timeSlot) {
+      params.set('timeSlot', timeSlot);
+    }
+    return `/showtimes?${params.toString()}`;
+  };
+
+  const firstResponse = await apiFetch(buildUrl(1), { signal });
+  let totalPages = parseTotalPages(firstResponse);
+
+  if (totalPages <= 1) {
+    return firstResponse;
+  }
+
+  const responses = [firstResponse];
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextResponse = await apiFetch(buildUrl(page), { signal });
+    responses.push(nextResponse);
+    totalPages = Math.max(totalPages, parseTotalPages(nextResponse));
+  }
+
+  const merged = [];
+  const seenIds = new Set();
+  for (const response of responses) {
+    const items = Array.isArray(response?.data) ? response.data : [];
+    for (const item of items) {
+      if (item?.id) {
+        if (seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+      }
+      merged.push(item);
+    }
+  }
+
+  return {
+    ...firstResponse,
+    data: merged,
+    pagination: {
+      ...firstResponse.pagination,
+      page: 1,
+      pageSize: merged.length,
+      total: firstResponse.pagination?.total ?? merged.length,
+      totalPages: 1,
+    },
+  };
+}
+
 function getTodayVN() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -39,17 +104,13 @@ export function MovieShowtimes({ movie }) {
 
   const showtimeQuery = useQuery({
     queryKey: ['movie-showtimes', movie?.id ?? null, date, timeSlot],
-    queryFn: ({ signal }) => {
-      const params = new URLSearchParams({
+    queryFn: ({ signal }) =>
+      fetchAllMovieShowtimes({
         date,
         movieId: movie.id,
-        pageSize: '100',
-      });
-      if (timeSlot) {
-        params.set('timeSlot', timeSlot);
-      }
-      return apiFetch(`/showtimes?${params.toString()}`, { signal });
-    },
+        timeSlot,
+        signal,
+      }),
     enabled: isQueryEnabled,
   });
 
