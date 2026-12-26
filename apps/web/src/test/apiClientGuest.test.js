@@ -9,6 +9,29 @@ import {
 } from '../lib/apiClient';
 
 describe('apiClient guest token & Idempotency-Key retry behavior', () => {
+  it.each([
+    [new TypeError('Failed to fetch'), 'Không thể kết nối đến máy chủ. Vui lòng thử lại.'],
+    [new DOMException('Timed out', 'TimeoutError'), 'Yêu cầu quá thời gian chờ. Vui lòng thử lại.'],
+  ])('localizes transport failures without changing their kind', async (error, message) => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(error));
+    await expect(apiFetch('/movies')).rejects.toMatchObject({ name: error.name, message });
+  });
+
+  it('keeps intentional cancellations intact', async () => {
+    const abort = new DOMException('Cancelled', 'AbortError');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abort));
+    await expect(apiFetch('/movies')).rejects.toBe(abort);
+  });
+
+  it('preserves HTTP metadata while localizing server failures', async () => {
+    const error = { code: 'UNAVAILABLE', message: 'Service unavailable', requestId: 'req-1' };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error }, { status: 503 })));
+    await expect(apiFetch('/movies')).rejects.toMatchObject({
+      status: 503, code: error.code, requestId: error.requestId,
+      message: 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.',
+    });
+  });
+
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
