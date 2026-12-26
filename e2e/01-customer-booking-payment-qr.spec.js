@@ -66,6 +66,17 @@ test.describe('Flow 1: Customer đặt vé -> thanh toán sandbox -> webhook -> 
     await expect(page.getByText(customer.email)).toBeVisible();
     await expect(page.getByText(/Đã xác nhận/i).first()).toBeVisible();
 
+    // Xác nhận ảnh mã QR thực sự đã render thành công (không rơi vào fallback lỗi tạo QR)
+    const qrImage = page.getByRole('img', { name: `Mã QR vé ${bookingCode}` });
+    await expect(qrImage).toBeVisible();
+    await expect(qrImage).toHaveAttribute('src', /^data:image\/svg\+xml/i);
+    await expect
+      .poll(() =>
+        qrImage.evaluate((img) => img.complete && img.naturalWidth > 0 && img.naturalHeight > 0),
+      )
+      .toBe(true);
+    await expect(page.getByText(/Không thể tạo hình QR/i)).toHaveCount(0);
+
     // Kiểm tra đơn hiển thị trong Lịch sử đặt vé (/my-bookings)
     await gotoAuthenticatedPage(page, '/my-bookings');
     await expect(page.getByText(bookingCode)).toBeVisible();
