@@ -1,39 +1,31 @@
-import { catalogIdParamsSchema, genreListQuerySchema } from '@cinema/shared';
-import { data } from 'react-router';
-import { genrePageOptions, mutateCatalog } from '../lib/adminCatalogApi';
+import { genrePageOptions } from '../lib/genrePageOptions';
 import { GenresErrorBoundary, GenresFallback } from './AdminGenresRoute';
 
-function createGenresLoader(queryClient) {
-  return async ({ request }) => {
-    const params = new URL(request.url).searchParams;
-    const page = genreListQuerySchema.shape.page.catch(1).parse(params.get('page'));
-    const pageSize = genreListQuerySchema.shape.pageSize.catch(10).parse(params.get('pageSize'));
-
-    const genres = await queryClient.ensureQueryData(genrePageOptions(page, pageSize));
-    return { page, pageSize, genres };
-  };
+function chunkLoadFailed(cause) {
+  // Retrying the loader alone cannot recover a failed module import.
+  throw Object.assign(new Error('Không tải được trang thể loại.', { cause }), {
+    code: 'GENRES_CHUNK_ERROR',
+  });
 }
 
-function createGenresAction(queryClient) {
+function createGenresLoader(queryClient) {
+  const defaults = { page: 1, pageSize: 10 };
+
   return async ({ request }) => {
-    const { method } = request;
-    const { id, values } = await request.json();
-    if (
-      !['POST', 'PATCH', 'DELETE'].includes(method) ||
-      (method !== 'POST' && !catalogIdParamsSchema.safeParse({ id }).success)
-    ) {
-      return data({ ok: false, error: { status: 400 } }, { status: 400 });
+    const params = new URL(request.url).searchParams;
+    let pagination = defaults;
+
+    // The menu URL has no pagination input, so its GET can start immediately.
+    if (params.has('page') || params.has('pageSize')) {
+      const { readGenrePagination } = await import('./adminGenresPagination').catch(
+        chunkLoadFailed,
+      );
+      pagination = readGenrePagination(params, defaults);
     }
-    try {
-      await mutateCatalog(queryClient, 'genres', {
-        method,
-        id: method === 'POST' ? undefined : id,
-        values: method === 'DELETE' ? undefined : values,
-      });
-      return { ok: true };
-    } catch (error) {
-      return data({ ok: false, error }, { status: error.status || 500 });
-    }
+
+    const { page, pageSize } = pagination;
+    const genres = await queryClient.ensureQueryData(genrePageOptions(page, pageSize));
+    return { page, pageSize, genres };
   };
 }
 
@@ -41,11 +33,15 @@ export function createAdminGenresRoute(queryClient) {
   return {
     path: 'genres',
     loader: createGenresLoader(queryClient),
-    action: createGenresAction(queryClient),
     HydrateFallback: GenresFallback,
     ErrorBoundary: GenresErrorBoundary,
     lazy: {
-      Component: async () => (await import('../pages/admin/AdminGenresPage')).default,
+      action: async () => {
+        const { createGenresAction } = await import('./adminGenresAction').catch(chunkLoadFailed);
+        return createGenresAction(queryClient);
+      },
+      Component: async () =>
+        (await import('../pages/admin/AdminGenresPage').catch(chunkLoadFailed)).default,
     },
   };
 }

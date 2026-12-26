@@ -57,6 +57,7 @@ it('báo đang tải từ menu, bỏ điều hướng vẫn giữ GET dùng chun
   expect(await screen.findByRole('status')).toHaveTextContent('Đang tải thể loại');
   expect(screen.getByText('Quản lý phim')).toBeVisible();
 
+  expect(apiFetch).toHaveBeenCalledTimes(1);
   const shared = client.ensureQueryData(genrePageOptions(1, 10));
   await user.click(screen.getByRole('link', { name: 'Combo' }));
   await screen.findByText('Quản lý combo');
@@ -84,10 +85,29 @@ it('hiển thị trạng thái tải rồi danh sách trống', async () => {
   expect(apiFetch).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ['tab=list', 1, 10],
+  ['page=abc&pageSize=5', 1, 5],
+  ['page=2&pageSize=101', 2, 10],
+])(
+  'dùng giá trị mặc định riêng cho từng tham số phân trang bị thiếu hoặc sai (%s)',
+  async (search, page, pageSize) => {
+    const { router } = setup(`/admin/genres?${search}`);
+    await screen.findByText('Hài');
+    expect(apiFetch).toHaveBeenCalledExactlyOnceWith(
+      `/genres?page=${page}&pageSize=${pageSize}`,
+      expect.anything(),
+    );
+    expect(router.state.location.search).toBe(`?${search}`);
+  },
+);
+
 it('mở trực tiếp trang 2, loader tải trước khi render và dùng lại cache khi quay về', async () => {
   apiFetch.mockResolvedValue({ data: [genre], pagination: { total: 2, totalPages: 2 } });
   const { user } = setup('/admin/genres?page=2&pageSize=1');
-  expect(apiFetch).toHaveBeenCalledWith('/genres?page=2&pageSize=1', expect.anything());
+  await waitFor(() =>
+    expect(apiFetch).toHaveBeenCalledWith('/genres?page=2&pageSize=1', expect.anything()),
+  );
   await user.click(await screen.findByRole('button', { name: 'Trang trước' }));
   await screen.findByText('Trang 1 / 2');
   await user.click(button('Trang sau'));

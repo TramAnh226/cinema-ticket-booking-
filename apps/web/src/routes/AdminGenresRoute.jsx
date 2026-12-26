@@ -1,7 +1,7 @@
 import { useRevalidator, useRouteError } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { genreError } from '@/lib/adminCatalogApi';
+import { genreError } from '@/lib/genreError';
 
 export function GenresFallback() {
   return (
@@ -16,12 +16,17 @@ export function GenresFallback() {
 
 export function GenresErrorBoundary() {
   const error = useRouteError();
+  const chunkFailed = error.code === 'GENRES_CHUNK_ERROR';
   const { revalidate, state } = useRevalidator();
   return (
     <div className="space-y-3 p-6 text-center">
-      <p role="alert">{genreError(error)}</p>
-      <Button variant="outline" disabled={state === 'loading'} onClick={() => revalidate()}>
-        {state === 'loading' ? 'Đang tải…' : 'Thử lại'}
+      <p role="alert">{chunkFailed ? error.message : genreError(error)}</p>
+      <Button
+        variant="outline"
+        disabled={state === 'loading'}
+        onClick={() => (chunkFailed ? window.location.reload() : revalidate())}
+      >
+        {chunkFailed ? 'Tải lại trang' : state === 'loading' ? 'Đang tải…' : 'Thử lại'}
       </Button>
     </div>
   );
