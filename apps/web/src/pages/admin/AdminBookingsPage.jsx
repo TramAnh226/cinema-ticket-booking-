@@ -31,10 +31,10 @@ import {
   cancelAdminBooking,
   fetchAdminBookingDetail,
   fetchAdminBookings,
+  fetchAllAdminCinemas,
   getAdminBookingErrorMessage,
   getPaymentSessionStatusLabel,
 } from '@/lib/adminBookingsApi';
-import { apiFetch } from '@/lib/apiClient';
 
 const PAGE_SIZE = 10;
 
@@ -113,17 +113,17 @@ export default function AdminBookingsPage() {
 
   const isInvalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
 
-  const { data: cinemasResp } = useQuery({
+  const { data: allCinemas = [] } = useQuery({
     queryKey: ['admin-cinemas-for-bookings', user?.id ?? null, user?.role ?? null, cinemaScopeKey],
-    queryFn: () => apiFetch('/cinemas?pageSize=100'),
+    queryFn: fetchAllAdminCinemas,
   });
 
-  const allCinemas = cinemasResp?.data ?? [];
+  const assignedCinemaIds = Array.isArray(user?.cinemaIds) ? user.cinemaIds : [];
+  const managerHasNoAssignedCinemas =
+    user?.role === ROLES.MANAGER && assignedCinemaIds.length === 0;
   const cinemas =
     user?.role === ROLES.MANAGER
-      ? allCinemas.filter((cinema) =>
-          (Array.isArray(user.cinemaIds) ? user.cinemaIds : []).includes(cinema.id),
-        )
+      ? allCinemas.filter((cinema) => assignedCinemaIds.includes(cinema.id))
       : allCinemas;
 
   const listQueryKey = [
@@ -473,7 +473,7 @@ export default function AdminBookingsPage() {
         </div>
       )}
 
-      {user?.role === ROLES.MANAGER && cinemas.length === 0 && !isLoading && (
+      {managerHasNoAssignedCinemas && (
         <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
           Tài khoản Manager hiện chưa được gán cụm rạp nào.
         </div>
@@ -502,7 +502,7 @@ export default function AdminBookingsPage() {
           if (!open) setDetailId(null);
         }}
       >
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>
               {detailBooking
@@ -514,19 +514,25 @@ export default function AdminBookingsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {isDetailLoading ? (
-            <div role="status" className="py-8 text-center text-sm text-muted-foreground">
-              Đang tải chi tiết đơn đặt chỗ...
-            </div>
-          ) : isDetailError ? (
-            <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-              <p>{getAdminBookingErrorMessage(detailError, 'Không thể tải chi tiết đơn đặt chỗ')}</p>
-              <Button type="button" variant="outline" size="sm" onClick={() => refetchDetail()}>
-                Thử lại
-              </Button>
-            </div>
-          ) : detailBooking ? (
-            <div className="space-y-4 text-sm">
+          <div
+            role="region"
+            aria-label="Thông tin chi tiết đơn đặt chỗ"
+            tabIndex={0}
+            className="-m-1 min-w-0 overflow-y-auto overscroll-contain p-1"
+          >
+            {isDetailLoading ? (
+              <div role="status" className="py-8 text-center text-sm text-muted-foreground">
+                Đang tải chi tiết đơn đặt chỗ...
+              </div>
+            ) : isDetailError ? (
+              <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+                <p>{getAdminBookingErrorMessage(detailError, 'Không thể tải chi tiết đơn đặt chỗ')}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => refetchDetail()}>
+                  Thử lại
+                </Button>
+              </div>
+            ) : detailBooking ? (
+              <div className="space-y-4 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 p-3">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -620,6 +626,7 @@ export default function AdminBookingsPage() {
               </div>
             </div>
           ) : null}
+          </div>
 
           <DialogFooter>
             {isAdmin && detailBooking && canAdminCancelBooking(detailBooking) && (
@@ -650,7 +657,10 @@ export default function AdminBookingsPage() {
           }
         }}
       >
-        <DialogContent showCloseButton={!cancelMutation.isPending}>
+        <DialogContent
+          showCloseButton={!cancelMutation.isPending}
+          className="max-h-[90dvh] overflow-y-auto"
+        >
           <DialogHeader>
             <DialogTitle>
               Hủy đơn đặt chỗ {cancelTarget?.bookingCode}

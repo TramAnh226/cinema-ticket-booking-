@@ -12,6 +12,28 @@ export function getPaymentSessionStatusLabel(status) {
   return PAYMENT_SESSION_STATUS_LABELS[status] || status;
 }
 
+export async function fetchAllAdminCinemas() {
+  const items = [];
+  let page = 1;
+  let totalPages = 1;
+  const maxPages = 50;
+
+  while (page <= totalPages && page <= maxPages) {
+    const resp = await apiFetch(`/cinemas?page=${page}&pageSize=100`);
+    const rows = resp?.data ?? [];
+    items.push(...rows);
+
+    const reportedTotalPages = Number(resp?.pagination?.totalPages ?? 1);
+    if (!Number.isFinite(reportedTotalPages) || reportedTotalPages <= page || rows.length === 0) {
+      break;
+    }
+    totalPages = reportedTotalPages;
+    page += 1;
+  }
+
+  return items;
+}
+
 export function fetchAdminBookings({
   page = 1,
   pageSize = 10,

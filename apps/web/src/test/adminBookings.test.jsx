@@ -354,4 +354,96 @@ describe('AdminBookingsPage', () => {
     const table = screen.getByRole('table', { name: 'Danh sách đặt chỗ quản trị' });
     expect(await within(table).findByText('Đã hủy')).toBeInTheDocument();
   });
+
+  it('fetches all cinema pages when >100 cinemas and bases unassigned notice on user.cinemaIds', async () => {
+    const page2Cinema = { id: '00000000-0000-4000-8000-000000000102', name: 'Cinema Trang 2' };
+    apiFetch.mockImplementation(async (url) => {
+      if (url === '/cinemas?page=1&pageSize=100') {
+        return {
+          data: [CINEMA_A],
+          pagination: { page: 1, pageSize: 100, total: 101, totalPages: 2 },
+        };
+      }
+      if (url === '/cinemas?page=2&pageSize=100') {
+        return {
+          data: [page2Cinema],
+          pagination: { page: 2, pageSize: 100, total: 101, totalPages: 2 },
+        };
+      }
+      if (url.startsWith('/admin/bookings?')) {
+        return {
+          data: [],
+          pagination: { page: 1, pageSize: 10, total: 0, totalPages: 1 },
+        };
+      }
+      return { data: [] };
+    });
+
+    const mgrWithPage2 = renderBookingsPage({
+      user: {
+        id: 'u-mgr-p2',
+        role: ROLES.MANAGER,
+        email: 'mgr-p2@cinevn.local',
+        cinemaIds: [page2Cinema.id],
+      },
+    });
+
+    const cinemaSelect = screen.getByLabelText('Cụm rạp');
+    expect(await within(cinemaSelect).findByRole('option', { name: page2Cinema.name })).toBeInTheDocument();
+    expect(within(cinemaSelect).queryByRole('option', { name: CINEMA_A.name })).not.toBeInTheDocument();
+    expect(screen.queryByText('Tài khoản Manager hiện chưa được gán cụm rạp nào.')).not.toBeInTheDocument();
+    mgrWithPage2.unmount();
+
+    renderBookingsPage({
+      user: {
+        id: 'u-mgr-empty',
+        role: ROLES.MANAGER,
+        email: 'mgr-empty@cinevn.local',
+        cinemaIds: [],
+      },
+    });
+    expect(await screen.findByText('Tài khoản Manager hiện chưa được gán cụm rạp nào.')).toBeInTheDocument();
+  });
+
+  it('constrains detail dialog to 90dvh with scrollable body region for long bookings', async () => {
+    const user = userEvent.setup();
+    const eightSeats = Array.from({ length: 8 }, (_, idx) => ({
+      id: `00000000-0000-4000-8000-00000000071${idx}`,
+      rowLabel: 'C',
+      colNumber: idx + 1,
+      seatType: 'vip',
+      seatPrice: 120000,
+    }));
+
+    apiFetch.mockImplementation(async (url) => {
+      if (url.startsWith('/cinemas')) return { data: [CINEMA_A] };
+      if (url.startsWith('/admin/bookings?')) {
+        return {
+          data: [BOOKING_CONFIRMED],
+          pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+        };
+      }
+      if (url === `/admin/bookings/${BOOKING_CONFIRMED.bookingId}`) {
+        return { data: { ...BOOKING_DETAIL, seats: eightSeats } };
+      }
+      return { data: [] };
+    });
+
+    renderBookingsPage();
+    expect(await screen.findByText('K7M4Q9XT2P')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Chi tiết' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveClass('max-h-[90dvh]', 'grid-rows-[auto_minmax(0,1fr)_auto]', 'overflow-hidden');
+
+    const scrollRegion = within(dialog).getByRole('region', {
+      name: 'Thông tin chi tiết đơn đặt chỗ',
+    });
+    expect(scrollRegion).toHaveClass('overflow-y-auto');
+    expect(await within(scrollRegion).findByText(/Ghế C8/)).toBeInTheDocument();
+    const cancelBtn = within(dialog).getByRole('button', { name: 'Hủy đơn đặt chỗ' });
+    expect(cancelBtn).toBeInTheDocument();
+    expect(scrollRegion.contains(cancelBtn)).toBe(false);
+    expect(within(dialog).getAllByRole('button', { name: 'Đóng' }).length).toBeGreaterThanOrEqual(1);
+  });
 });
