@@ -30,14 +30,15 @@ Cơ sở dữ liệu lõi \texttt{cinema\_core} gồm 21 bảng chia thành bố
   \caption{Tổng hợp 25 bảng nghiệp vụ trên 3 cơ sở dữ liệu PostgreSQL 17.}
   \label{tab:tronghieu:db-tables}
   \footnotesize
-  \begin{tabular}{@{}p{3.6cm}p{2.2cm}p{8.8cm}@{}}
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}p{4.4cm}p{3.4cm}p{7.4cm}@{}}
     \toprule
     \textbf{Tên bảng} & \textbf{Cơ sở dữ liệu} & \textbf{Vai trò \& Khóa ngoại chính} \\
     \midrule
     \texttt{users} & \texttt{cinema\_core} & Lưu tài khoản người dùng (4 vai trò), trạng thái xác thực email, \texttt{is\_active}, \texttt{token\_version} phục vụ thu hồi phiên tức thời. \\
     \texttt{refresh\_tokens} & \texttt{cinema\_core} & Lưu hash refresh token theo \texttt{family\_id}; FK \texttt{user\_id} $\rightarrow$ \texttt{users} (\texttt{CASCADE}) phục vụ rotation và phát hiện tái sử dụng token. \\
     \texttt{password\_reset\_tokens} & \texttt{cinema\_core} & Lưu hash token đặt lại mật khẩu có hạn dùng và \texttt{used\_at}; FK \texttt{user\_id} $\rightarrow$ \texttt{users} (\texttt{CASCADE}). \\
-    \texttt{cinema\_staff\_assignments} & \texttt{cinema\_core} & Phân phạm vi cụm rạp cho \texttt{staff}/\texttt{manager}; FK \texttt{user\_id} $\rightarrow$ \texttt{users} (\texttt{CASCADE}), \texttt{cinema\_id} $\rightarrow$ \texttt{cinemas} (\texttt{RESTRICT}). \\
+    \texttt{cinema\_staff\_\allowbreak assignments} & \texttt{cinema\_core} & Phân phạm vi cụm rạp cho \texttt{staff}/\texttt{manager}; FK \texttt{user\_id} $\rightarrow$ \texttt{users} (\texttt{CASCADE}), \texttt{cinema\_id} $\rightarrow$ \texttt{cinemas} (\texttt{RESTRICT}). \\
     \texttt{guest\_sessions} & \texttt{cinema\_core} & Phiên khách vãng lai lưu \texttt{token\_hash} (SHA-256), TTL 30 phút, không lưu token gốc. \\
     \texttt{movies}, \texttt{genres}, \texttt{movie\_genres} & \texttt{cinema\_core} & Danh mục phim, thể loại và bảng nối N:M (\texttt{movie\_id} \texttt{CASCADE}, \texttt{genre\_id} \texttt{RESTRICT}); hỗ trợ \texttt{poster\_public\_id} (Cloudinary). \\
     \texttt{cinemas}, \texttt{screens}, \texttt{seats} & \texttt{cinema\_core} & Phân cấp rạp $\rightarrow$ phòng chiếu (\texttt{RESTRICT}) $\rightarrow$ sơ đồ ghế (\texttt{CASCADE}) gồm \texttt{row\_label}, \texttt{col\_number}, \texttt{seat\_type}, \texttt{is\_active}. \\
@@ -46,13 +47,13 @@ Cơ sở dữ liệu lõi \texttt{cinema\_core} gồm 21 bảng chia thành bố
     \texttt{seat\_holds}, \texttt{seat\_hold\_items} & \texttt{cinema\_core} & Lượt giữ ghế V22 (TTL 10 phút) thuộc \texttt{user\_id} hoặc \texttt{guest\_token\_hash}; chi tiết ghế gắn FK ghép \texttt{(hold\_id, showtime\_id)} (\texttt{CASCADE}). \\
     \texttt{bookings}, \texttt{booking\_seats}, \texttt{booking\_combos} & \texttt{cinema\_core} & Đơn đặt vé gắn 1:1 với \texttt{hold\_id}, lưu \texttt{booking\_code}, thông tin khách, tổng tiền tách biệt (\texttt{seat\_subtotal}, \texttt{combo\_subtotal}, \texttt{total\_amount}), danh sách ghế và combo đã mua. \\
     \texttt{idempotency\_keys} & \texttt{cinema\_core} & Khóa chống trùng thao tác ghi theo \texttt{(owner\_key, operation, idempotency\_key)} kèm \texttt{request\_hash}, \texttt{lock\_token}, \texttt{lock\_expires\_at} và cache response 24 giờ. \\
-    \texttt{processed\_webhook\_events} & \texttt{cinema\_core} & Lưu \texttt{event\_id} (PK) của các webhook thanh toán đã xử lý để chống xử lý trùng khi Payment retry. \\
+    \texttt{processed\_webhook\_\allowbreak events} & \texttt{cinema\_core} & Lưu \texttt{event\_id} (PK) của các webhook thanh toán đã xử lý để chống xử lý trùng khi Payment retry. \\
     \midrule
     \texttt{payment\_transactions} & \texttt{cinema\_payment} & Giao dịch thanh toán sandbox gắn \texttt{session\_id} (UQ), \texttt{booking\_ref} (= \texttt{bookings.id}), \texttt{booking\_code}, \texttt{amount} và trạng thái. \\
     \texttt{webhook\_deliveries} & \texttt{cinema\_payment} & Nhật ký gửi webhook về Core API; FK \texttt{transaction\_id} $\rightarrow$ \texttt{payment\_transactions} (\texttt{CASCADE}), có \texttt{event\_id}, \texttt{signature}, \texttt{attempts}, \texttt{next\_attempt\_at}. \\
-    \texttt{payment\_idempotency\_keys} & \texttt{cinema\_payment} & Chống tạo trùng phiên thanh toán theo \texttt{idempotency\_key} (PK) với \texttt{payload\_hash} và cơ chế lease \texttt{lock\_expires\_at}. \\
+    \texttt{payment\_idempotency\_\allowbreak keys} & \texttt{cinema\_payment} & Chống tạo trùng phiên thanh toán theo \texttt{idempotency\_key} (PK) với \texttt{payload\_hash} và cơ chế lease \texttt{lock\_expires\_at}. \\
     \midrule
-    \texttt{email\_logs} & \texttt{cinema\_notification} & Nhật ký gửi email (xác thực, đặt lại mật khẩu, vé QR, hủy vé) tích hợp \texttt{idempotency\_key} (UQ), \texttt{payload\_hash}, lease \texttt{lock\_token}/\texttt{lock\_expires\_at} và trạng thái \texttt{uncertain}. \\
+    \texttt{email\_logs} & \texttt{cinema\_\allowbreak notification} & Nhật ký gửi email (xác thực, đặt lại mật khẩu, vé QR, hủy vé) tích hợp \texttt{idempotency\_key} (UQ), \texttt{payload\_hash}, lease \texttt{lock\_token}/\texttt{lock\_expires\_at} và trạng thái \texttt{uncertain}. \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -60,36 +61,39 @@ Cơ sở dữ liệu lõi \texttt{cinema\_core} gồm 21 bảng chia thành bố
 \subsection{Ràng buộc toàn vẹn dữ liệu (CHECK và UNIQUE)}
 \label{subsec:tronghieu:constraints}
 
-Để đảm bảo tính đúng đắn ở tầng cơ sở dữ liệu ngay cả khi có nhiều yêu cầu đồng thời (concurrency), hệ thống khai báo chặt chẽ các ràng buộc \texttt{CHECK}, \texttt{UNIQUE} và \textbf{Partial Unique Index}:
+Để đảm bảo tính đúng đắn ở tầng cơ sở dữ liệu ngay cả khi có nhiều yêu cầu đồng thời (concurrency), hệ thống khai báo chặt chẽ các ràng buộc \texttt{CHECK}, \texttt{UNIQUE} và \textbf{Partial Unique Index} theo chuẩn PostgreSQL 17~\cite{postgresql17-indexes}:
 
+\begin{sloppypar}
 \begin{itemize}
-  \item \textbf{Chống đặt trùng ghế (Double Booking Prevention):} Bảng \texttt{seat\_hold\_items} áp dụng \texttt{UNIQUE(showtime\_id, seat\_id)} đảm bảo một ghế trong một suất chiếu không thể thuộc hai lượt giữ đang tồn tại. Bảng \texttt{booking\_seats} sử dụng partial unique index \texttt{uq\_booking\_seats\_showtime\_seat\_active} trên \texttt{(showtime\_id, seat\_id) WHERE active = true}: khi đơn bị hủy (\texttt{cancelled}) hoặc hết hạn (\texttt{expired}), cột \texttt{active} chuyển sang \texttt{false} giúp giải phóng ghế ngay lập tức mà vẫn bảo toàn lịch sử vé.
-  \item \textbf{Giới hạn một lượt giữ ghế hoạt động cho mỗi chủ sở hữu:} Bảng \texttt{seat\_holds} đặt ràng buộc \texttt{chk\_seat\_holds\_owner} buộc mỗi lượt giữ thuộc đúng một loại chủ sở hữu (\texttt{user\_id} XOR \texttt{guest\_token\_hash}), kết hợp hai partial unique index \texttt{uq\_seat\_holds\_active\_user} và \texttt{uq\_seat\_holds\_active\_guest} (\texttt{WHERE status = 'active'}) nhằm ngăn giữ ghế ảo hàng loạt.
+  \item \textbf{Chống đặt trùng ghế (Double Booking Prevention):} Bảng \texttt{seat\_hold\_items} áp dụng \texttt{UNIQUE(showtime\_id, seat\_id)} đảm bảo một ghế trong một suất chiếu không thể thuộc hai lượt giữ đang tồn tại. Bảng \texttt{booking\_seats} sử dụng partial unique index \texttt{uq\_\allowbreak booking\_\allowbreak seats\_\allowbreak showtime\_\allowbreak seat\_\allowbreak active} trên \texttt{(showtime\_id, seat\_id) WHERE active = true}: khi đơn bị hủy (\texttt{cancelled}) hoặc hết hạn (\texttt{expired}), cột \texttt{active} chuyển sang \texttt{false} giúp giải phóng ghế ngay lập tức mà vẫn bảo toàn lịch sử vé.
+  \item \textbf{Giới hạn một lượt giữ ghế hoạt động cho mỗi chủ sở hữu:} Bảng \texttt{seat\_holds} đặt ràng buộc \texttt{chk\_seat\_holds\_owner} buộc mỗi lượt giữ thuộc đúng một loại chủ sở hữu (\texttt{user\_id} XOR \texttt{guest\_token\_hash}), kết hợp hai partial unique index \texttt{uq\_\allowbreak seat\_\allowbreak holds\_\allowbreak active\_\allowbreak user} và \texttt{uq\_\allowbreak seat\_\allowbreak holds\_\allowbreak active\_\allowbreak guest} (\texttt{WHERE status = 'active'}) nhằm ngăn giữ ghế ảo hàng loạt.
   \item \textbf{Toàn vẹn vòng đời và giá trị miền:} Các cột trạng thái và phân loại đều có ràng buộc \texttt{CHECK} khớp với schema Zod dùng chung: \texttt{users.role} (4 vai trò), \texttt{movies.status} (3 trạng thái), \texttt{movies.age\_rating} (\texttt{P}/\texttt{K}/\texttt{T13}/\texttt{T16}/\texttt{T18}), \texttt{showtimes} (\texttt{ends\_at > starts\_at}), \texttt{bookings.status} (5 trạng thái \texttt{pending\_payment}, \texttt{confirmed}, \texttt{checked\_in}, \texttt{cancelled}, \texttt{expired}), và toàn bộ cột tiền/số lượng/hệ số đều kiểm tra không âm hoặc dương (\texttt{>= 0}, \texttt{> 0}).
-  \item \textbf{Tính duy nhất nghiệp vụ và chống trùng giao dịch:} Ràng buộc duy nhất trên \texttt{users.email}, \texttt{movies.slug}, \texttt{cinemas.slug}, \texttt{screens(cinema\_id, name)}, \texttt{seats(screen\_id, row\_label, col\_number)}, \texttt{pricing\_rules(format, day\_type)}, \texttt{bookings.booking\_code}, \texttt{bookings.hold\_id} (1:1), \texttt{idempotency\_keys(owner\_key, operation, idempotency\_key)} và \texttt{email\_logs.idempotency\_key}.
+  \item \textbf{Tính duy nhất nghiệp vụ và chống trùng giao dịch:} Ràng buộc duy nhất trên \texttt{users.email}, \texttt{movies.slug}, \texttt{cinemas.slug}, \texttt{screens(cinema\_id, name)}, \texttt{seats(screen\_id, row\_label, col\_number)}, \texttt{pricing\_rules(format, day\_type)}, \texttt{bookings.booking\_code}, \texttt{bookings.hold\_id} (1:1), \texttt{idempotency\_keys(owner\_key, operation, idempotency\_key)} và \texttt{email\_logs.\allowbreak idempotency\_key}.
 \end{itemize}
+\end{sloppypar}
 
 \subsection{Chiến lược chỉ mục (Indexing) tối ưu truy vấn}
 \label{subsec:tronghieu:indexes}
 
-Các chỉ mục được thiết kế bám sát những truy vấn có tần suất gọi cao (tìm kiếm phim, xem lịch chiếu, polling trạng thái ghế mỗi 5 giây và thống kê quản trị), tóm tắt trong Bảng~\ref{tab:tronghieu:indexes}.
+Các chỉ mục (B-Tree, Partial Index, Covering Index và GIN \texttt{pg\_trgm})~\cite{postgresql17-indexes} được thiết kế bám sát những truy vấn có tần suất gọi cao (tìm kiếm phim, xem lịch chiếu, polling trạng thái ghế mỗi 5 giây và thống kê quản trị), tóm tắt trong Bảng~\ref{tab:tronghieu:indexes}.
 
 \begin{table}[htbp]
   \centering
   \caption{Các nhóm chỉ mục chính phục vụ truy vấn hiệu năng cao trên PostgreSQL 17.}
   \label{tab:tronghieu:indexes}
   \footnotesize
-  \begin{tabular}{@{}p{4.3cm}p{2.7cm}p{7.6cm}@{}}
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}p{5.0cm}p{3.0cm}p{7.2cm}@{}}
     \toprule
     \textbf{Tên chỉ mục} & \textbf{Bảng (Loại)} & \textbf{Mục đích tối ưu} \\
     \midrule
-    \texttt{idx\_movies\_title\_search}, \texttt{idx\_movies\_original\_title\_search} & \texttt{movies} (GIN \texttt{pg\_trgm}) & Hỗ trợ tìm kiếm mờ không phân biệt dấu tiếng Việt và gợi ý autocomplete theo tiêu đề phim. \\
-    \texttt{idx\_movies\_status\_release\_date} & \texttt{movies} (B-Tree) & Lọc danh sách phim đang chiếu/sắp chiếu và sắp xếp theo ngày khởi chiếu có phân trang ổn định. \\
-    \texttt{idx\_showtimes\_movie\_start}, \texttt{idx\_showtimes\_screen\_start}, \texttt{idx\_showtimes\_status\_start} & \texttt{showtimes} (B-Tree) & Truy vấn lịch chiếu theo phim/ngày/trạng thái (\texttt{GET /showtimes}) và kiểm tra trùng giờ phòng chiếu khi admin tạo suất. \\
-    \texttt{idx\_seats\_active\_screen\_order} & \texttt{seats} (Partial B-Tree) & Chỉ lập chỉ mục ghế \texttt{WHERE is\_active = true} theo thứ tự \texttt{(screen\_id, row\_label, col\_number)} để API trạng thái ghế đạt $< 100$ ms. \\
-    \texttt{idx\_seat\_holds\_expiry\_status}, \texttt{idx\_bookings\_status\_expires\_at} & \texttt{seat\_holds}, \texttt{bookings} (B-Tree) & Quét nhanh lượt giữ ghế hoặc đơn chờ thanh toán quá hạn để giải phóng ghế tự động. \\
-    \texttt{idx\_showtimes\_analytics\_range}, \texttt{idx\_bookings\_analytics\_showtime\_status} & \texttt{showtimes}, \texttt{bookings} (Covering B-Tree) & Tối ưu thống kê Dashboard (\texttt{INCLUDE (total\_amount)} cho phép Index-Only Scan khi tổng hợp doanh thu). \\
-    \texttt{idx\_webhook\_deliveries\_retry} & \texttt{webhook\_deliveries} (B-Tree) & Hỗ trợ worker Payment lấy nhanh các webhook cần retry theo \texttt{(delivery\_status, next\_attempt\_at)}. \\
+    \texttt{idx\_movies\_title\_search}, \texttt{idx\_\allowbreak movies\_\allowbreak original\_\allowbreak title\_\allowbreak search} & \texttt{movies} (GIN \texttt{pg\_trgm}) & Hỗ trợ tìm kiếm mờ không phân biệt dấu tiếng Việt và gợi ý autocomplete theo tiêu đề phim. \\
+    \texttt{idx\_movies\_status\_\allowbreak release\_date} & \texttt{movies} (B-Tree) & Lọc danh sách phim đang chiếu/sắp chiếu và sắp xếp theo ngày khởi chiếu có phân trang ổn định. \\
+    \texttt{idx\_showtimes\_\allowbreak movie\_start}, \texttt{idx\_showtimes\_\allowbreak screen\_start}, \texttt{idx\_showtimes\_\allowbreak status\_start} & \texttt{showtimes} (B-Tree) & Truy vấn lịch chiếu theo phim/ngày/trạng thái (\texttt{GET /showtimes}) và kiểm tra trùng giờ phòng chiếu khi admin tạo suất. \\
+    \texttt{idx\_seats\_active\_\allowbreak screen\_order} & \texttt{seats} (Partial B-Tree) & Chỉ lập chỉ mục ghế \texttt{WHERE is\_active = true} theo thứ tự \texttt{(screen\_id, row\_label, col\_number)} để API trạng thái ghế đạt $< 100$ ms. \\
+    \texttt{idx\_seat\_holds\_\allowbreak expiry\_status}, \texttt{idx\_bookings\_\allowbreak status\_expires\_at} & \texttt{seat\_holds}, \texttt{bookings} (B-Tree) & Quét nhanh lượt giữ ghế hoặc đơn chờ thanh toán quá hạn để giải phóng ghế tự động. \\
+    \texttt{idx\_showtimes\_\allowbreak analytics\_range}, \texttt{idx\_bookings\_\allowbreak analytics\_\allowbreak showtime\_status} & \texttt{showtimes}, \texttt{bookings} (Covering B-Tree) & Tối ưu thống kê Dashboard (\texttt{INCLUDE (total\_amount)} cho phép Index-Only Scan khi tổng hợp doanh thu). \\
+    \texttt{idx\_webhook\_\allowbreak deliveries\_retry} & \texttt{webhook\_\allowbreak deliveries} (B-Tree) & Hỗ trợ worker Payment lấy nhanh các webhook cần retry theo \texttt{(delivery\_status, next\_attempt\_at)}. \\
     \bottomrule
   \end{tabular}
 \end{table}
