@@ -42,6 +42,27 @@ describe('MasterData write schemas', () => {
     expect(createScreenSchema.safeParse({ ...validScreen, name: '' }).success).toBe(false);
   });
 
+  it('reports Vietnamese length limits on the corresponding cinema and screen fields', () => {
+    const cinema = createCinemaSchema.safeParse({
+      ...validCinema,
+      name: 'A'.repeat(121),
+      address: 'B'.repeat(256),
+      city: 'C'.repeat(81),
+      phone: '0'.repeat(21),
+    });
+    expect(Object.fromEntries(cinema.error.issues.map(({ path, message }) => [path[0], message]))).toEqual({
+      name: 'Tên cụm rạp tối đa 120 ký tự',
+      address: 'Địa chỉ tối đa 255 ký tự',
+      city: 'Thành phố tối đa 80 ký tự',
+      phone: 'Số điện thoại tối đa 20 ký tự',
+    });
+
+    const screen = createScreenSchema.safeParse({ ...validScreen, name: 'A'.repeat(81) });
+    expect(screen.error.issues[0]).toMatchObject({
+      path: ['name'], message: 'Tên phòng chiếu tối đa 80 ký tự',
+    });
+  });
+
   it('rejects empty update payloads', () => {
     expect(updateCinemaSchema.safeParse({}).success).toBe(false);
     expect(updateScreenSchema.safeParse({}).success).toBe(false);

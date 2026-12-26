@@ -1,3 +1,4 @@
+import { formatDateTimeVN } from '@cinema/shared';
 import { env } from '../config/env.js';
 import { getCloudinaryCloudName, isAllowedPosterUrl } from '../utils/posterUrl.js';
 
@@ -48,14 +49,6 @@ export function resolveSharePosterUrl(
   return null;
 }
 
-function formatShowtime(startsAt) {
-  return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(startsAt));
-}
-
 function renderNotFoundPage() {
   return '<!doctype html><html lang="vi"><meta charset="utf-8"><title>Không tìm thấy phim</title><h1>Không tìm thấy phim</h1></html>';
 }
@@ -91,7 +84,7 @@ export function createShareController({
       const schedules = showtimes.length
         ? `<ul>${showtimes
             .map(
-              (showtime) => `<li><strong>${escapeHtml(formatShowtime(showtime.startsAt))}</strong> — ${escapeHtml(showtime.format)} · ${escapeHtml(showtime.cinemaName)} · ${escapeHtml(showtime.screenName)}</li>`,
+              (showtime) => `<li><strong>${escapeHtml(formatDateTimeVN(showtime.startsAt))}</strong> — ${escapeHtml(showtime.format)} · ${escapeHtml(showtime.cinemaName)} · ${escapeHtml(showtime.screenName)}</li>`,
             )
             .join('')}</ul>`
         : '<p>Hiện chưa có suất chiếu mở bán.</p>';

@@ -5,20 +5,20 @@ import { booleanQueryField, slugField } from './masterdata.js';
 const twoDecimals = (val) => Number.isFinite(val) && Math.round(val * 100) / 100 === val;
 
 const priceNumberField = z
-  .number()
+  .number({ error: 'Vui lòng nhập số tiền hợp lệ' })
   .int('Giá phải là số nguyên VNĐ')
   .min(0, 'Giá không được âm')
   .max(10000000, 'Giá tối đa 10.000.000');
 
 const multiplierField = z
-  .number()
+  .number({ error: 'Vui lòng nhập hệ số hợp lệ' })
   .finite('Hệ số phải là số hợp lệ')
   .gt(0, 'Hệ số phải lớn hơn 0')
   .max(99.99, 'Hệ số tối đa 99.99')
   .refine(twoDecimals, 'Hệ số tối đa 2 chữ số thập phân');
 
-const formatEnum = z.enum(Object.values(SHOWTIME_FORMATS));
-const dayTypeEnum = z.enum(['weekday', 'weekend']);
+const formatEnum = z.enum(Object.values(SHOWTIME_FORMATS), { error: 'Vui lòng chọn định dạng phim' });
+const dayTypeEnum = z.enum(['weekday', 'weekend'], { error: 'Vui lòng chọn loại ngày' });
 
 const pricingRuleUpdatableFields = {
   basePrice: priceNumberField,
@@ -70,9 +70,9 @@ const httpUrlSchema = z
   }, 'URL ảnh phải dùng giao thức http hoặc https');
 
 const comboFields = {
-  name: z.string().trim().min(1, 'Tên combo không được rỗng').max(120),
+  name: z.string().trim().min(1, 'Tên combo không được rỗng').max(120, 'Tên combo tối đa 120 ký tự'),
   slug: slugField(140),
-  description: z.string().trim().max(1000).nullable().optional(),
+  description: z.string().trim().max(1000, 'Mô tả tối đa 1.000 ký tự').nullable().optional(),
   price: priceNumberField,
   imageUrl: httpUrlSchema.nullable().optional(),
   isActive: z.boolean().optional(),

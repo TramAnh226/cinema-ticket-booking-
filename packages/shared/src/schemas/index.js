@@ -18,7 +18,7 @@ export const vietnamPhoneSchema = z
 export const passwordSchema = z
   .string()
   .min(8, 'Mật khẩu tối thiểu 8 ký tự')
-  .max(72)
+  .max(72, 'Mật khẩu tối đa 72 ký tự')
   .regex(/[A-Z]/, 'Mật khẩu cần ít nhất 1 chữ hoa')
   .regex(/[0-9]/, 'Mật khẩu cần ít nhất 1 chữ số');
 
@@ -27,8 +27,14 @@ export const paginationQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
 });
 
+const fullNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'Họ tên tối thiểu 2 ký tự')
+  .max(100, 'Họ tên tối đa 100 ký tự');
+
 export const registerSchema = z.object({
-  fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+  fullName: fullNameSchema,
   email: z.string().trim().email('Email không hợp lệ').toLowerCase(),
   phone: vietnamPhoneSchema,
   password: passwordSchema,
@@ -36,11 +42,11 @@ export const registerSchema = z.object({
 
 export const loginSchema = z.object({
   email: z.string().trim().email('Email không hợp lệ').toLowerCase(),
-  password: z.string().min(1, 'Vui lòng nhập mật khẩu').max(72),
+  password: z.string().min(1, 'Vui lòng nhập mật khẩu').max(72, 'Mật khẩu tối đa 72 ký tự'),
 });
 
 export const verifyEmailSchema = z.object({
-  token: z.string().trim().min(16, 'Token xác thực không hợp lệ').max(256),
+  token: z.string().trim().min(16, 'Token xác thực không hợp lệ').max(256, 'Mã xác thực tối đa 256 ký tự'),
 });
 
 export const resendVerificationSchema = z.object({
@@ -52,13 +58,13 @@ export const forgotPasswordSchema = z.object({
 });
 
 export const resetPasswordSchema = z.object({
-  token: z.string().trim().min(16, 'Token đặt lại mật khẩu không hợp lệ').max(256),
+  token: z.string().trim().min(16, 'Token đặt lại mật khẩu không hợp lệ').max(256, 'Mã đặt lại mật khẩu tối đa 256 ký tự'),
   newPassword: passwordSchema,
 });
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại').max(72),
+    currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại').max(72, 'Mật khẩu tối đa 72 ký tự'),
     newPassword: passwordSchema,
   })
   .refine((data) => data.currentPassword !== data.newPassword, {
@@ -67,7 +73,7 @@ export const changePasswordSchema = z
   });
 
 export const updateProfileSchema = z.object({
-  fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+  fullName: fullNameSchema,
   phone: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
     vietnamPhoneSchema.nullable().optional(),
@@ -81,7 +87,7 @@ export const adminUserIdParamsSchema = z.object({
 });
 
 export const adminUsersQuerySchema = paginationQuerySchema.extend({
-  q: z.string().trim().max(100).optional(),
+  q: z.string().trim().max(100, 'Từ khóa tìm kiếm tối đa 100 ký tự').optional(),
   role: assignableRoleSchema.optional(),
   isActive: z
     .enum(['true', 'false'])
@@ -90,7 +96,7 @@ export const adminUsersQuerySchema = paginationQuerySchema.extend({
 });
 
 export const adminCreateUserSchema = z.object({
-  fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+  fullName: fullNameSchema,
   email: z.string().trim().email('Email không hợp lệ').toLowerCase(),
   phone: vietnamPhoneSchema.nullable().optional(),
   password: passwordSchema,
@@ -99,14 +105,14 @@ export const adminCreateUserSchema = z.object({
   emailVerified: z.boolean().default(true),
   cinemaIds: z
     .array(z.string().uuid('ID cụm rạp không hợp lệ'))
-    .max(50)
+    .max(50, 'Chỉ được chọn tối đa 50 cụm rạp')
     .refine((ids) => new Set(ids).size === ids.length, 'Danh sách rạp không được trùng')
     .default([]),
 });
 
 export const adminUpdateUserSchema = z
   .object({
-    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100).optional(),
+    fullName: fullNameSchema.optional(),
     phone: vietnamPhoneSchema.nullable().optional(),
     role: assignableRoleSchema.optional(),
     isActive: z.boolean().optional(),
@@ -118,7 +124,7 @@ export const adminUpdateUserSchema = z
 export const adminAssignCinemasSchema = z.object({
   cinemaIds: z
     .array(z.string().uuid('ID cụm rạp không hợp lệ'))
-    .max(50)
+    .max(50, 'Chỉ được chọn tối đa 50 cụm rạp')
     .refine((ids) => new Set(ids).size === ids.length, 'Danh sách rạp không được trùng'),
 });
 
@@ -133,7 +139,7 @@ export const paymentWebhookSchema = z.object({
 });
 
 export const guestCheckoutInfoSchema = z.object({
-  fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+  fullName: fullNameSchema,
   email: z.string().trim().email('Email nhận vé không hợp lệ').toLowerCase(),
   phone: z
     .string()

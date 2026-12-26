@@ -9,7 +9,7 @@ export const bookingIdParamsSchema = z
 
 export const bookingGuestSchema = z
   .object({
-    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100, 'Họ tên tối đa 100 ký tự'),
     email: z.string().trim().email('Email nhận vé không hợp lệ').toLowerCase(),
     phone: z
       .string()
@@ -48,9 +48,16 @@ export const createBookingSchema = z
   })
   .strict();
 
+const bookingContactSchema = z
+  .string()
+  .trim()
+  .min(4, 'Vui lòng nhập email hoặc số điện thoại')
+  .max(255, 'Email hoặc số điện thoại tối đa 255 ký tự')
+  .optional();
+
 export const createBookingPaymentSessionSchema = z
   .object({
-    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
+    contact: bookingContactSchema,
   })
   .strict();
 
@@ -82,7 +89,7 @@ export const bookingLookupRequestSchema = z
       .trim()
       .toUpperCase()
       .regex(/^[A-Z0-9]{8,16}$/, 'Mã đặt chỗ không hợp lệ'),
-    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
+    contact: bookingContactSchema,
   })
   .strict();
 
@@ -102,8 +109,8 @@ export const staffShowtimeParamsSchema = z
 
 export const cancelBookingRequestSchema = z
   .object({
-    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
-    reason: z.string().trim().max(255).optional(),
+    contact: bookingContactSchema,
+    reason: z.string().trim().max(255, 'Lý do hủy vé tối đa 255 ký tự').optional(),
   })
   .strict();
 
