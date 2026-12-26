@@ -1231,6 +1231,421 @@
           "totalPages"
         ]
       },
+      "AdminBookingListItem": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookingCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{8,16}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_payment",
+              "confirmed",
+              "checked_in",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "paymentSessionStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "succeeded",
+              "failed",
+              "expired",
+              null
+            ]
+          },
+          "totalAmount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkedInAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canAdminCancel": {
+            "type": "boolean"
+          },
+          "seatCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seatLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "customer": {
+            "type": "object",
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fullName",
+              "email",
+              "phone"
+            ],
+            "additionalProperties": false
+          },
+          "showtime": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "movieId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "movieTitle": {
+                "type": "string"
+              },
+              "cinemaId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "cinemaName": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "screenName": {
+                "type": "string"
+              },
+              "startsAt": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "2D",
+                  "3D",
+                  "IMAX"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "movieId",
+              "movieTitle",
+              "cinemaId",
+              "cinemaName",
+              "screenId",
+              "screenName",
+              "startsAt",
+              "format"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "bookingId",
+          "bookingCode",
+          "status",
+          "paymentSessionStatus",
+          "totalAmount",
+          "createdAt",
+          "expiresAt",
+          "cancelledAt",
+          "checkedInAt",
+          "canAdminCancel",
+          "seatCount",
+          "seatLabels",
+          "customer",
+          "showtime"
+        ],
+        "additionalProperties": false
+      },
+      "AdminBookingDetail": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookingCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{8,16}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_payment",
+              "confirmed",
+              "checked_in",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "paymentSessionStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "succeeded",
+              "failed",
+              "expired",
+              null
+            ]
+          },
+          "totalAmount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkedInAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canAdminCancel": {
+            "type": "boolean"
+          },
+          "seatCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seatLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "customer": {
+            "type": "object",
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fullName",
+              "email",
+              "phone"
+            ],
+            "additionalProperties": false
+          },
+          "showtime": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "movieId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "movieTitle": {
+                "type": "string"
+              },
+              "cinemaId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "cinemaName": {
+                "type": "string"
+              },
+              "screenId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "screenName": {
+                "type": "string"
+              },
+              "startsAt": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "2D",
+                  "3D",
+                  "IMAX"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "movieId",
+              "movieTitle",
+              "cinemaId",
+              "cinemaName",
+              "screenId",
+              "screenName",
+              "startsAt",
+              "format"
+            ],
+            "additionalProperties": false
+          },
+          "seatSubtotal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "comboSubtotal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "adminCancelReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "rowLabel": {
+                  "type": "string"
+                },
+                "colNumber": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "seatType": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "vip",
+                    "couple"
+                  ]
+                },
+                "seatPrice": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "rowLabel",
+                "colNumber",
+                "seatType",
+                "seatPrice"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "combos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "comboId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "unitPrice": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "comboId",
+                "name",
+                "quantity",
+                "unitPrice"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "bookingId",
+          "bookingCode",
+          "status",
+          "paymentSessionStatus",
+          "totalAmount",
+          "createdAt",
+          "expiresAt",
+          "cancelledAt",
+          "checkedInAt",
+          "canAdminCancel",
+          "seatCount",
+          "seatLabels",
+          "customer",
+          "showtime",
+          "seatSubtotal",
+          "comboSubtotal",
+          "seats",
+          "combos"
+        ],
+        "additionalProperties": false
+      },
       "PricingRuleItem": {
         "type": "object",
         "properties": {
@@ -7111,6 +7526,283 @@
           },
           "422": {
             "description": "Thiếu hoặc sai định dạng dữ liệu đầu vào"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/bookings": {
+      "get": {
+        "operationId": "listAdminBookings",
+        "tags": [
+          "Admin Bookings"
+        ],
+        "summary": "Danh sách đơn đặt chỗ phân trang cho Admin (toàn hệ thống) và Manager (theo cụm rạp được gán)",
+        "description": "Gắn Cache-Control: no-store. Lọc from/to theo ngày tạo đơn (created_at) múi giờ Asia/Ho_Chi_Minh. Manager bị ép phạm vi cụm rạp req.user.cinemaIds ở cả truy vấn danh sách và count. Không trả paymentUrl và qrPayload.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending_payment",
+                "confirmed",
+                "checked_in",
+                "cancelled",
+                "expired"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "cinemaId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "showtimeId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách đơn đặt chỗ có phân trang",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBookingListItem"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/BookingHistoryPagination"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số truy vấn không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "Chỉ Admin hoặc Manager được truy cập"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/bookings/{id}": {
+      "get": {
+        "operationId": "getAdminBookingById",
+        "tags": [
+          "Admin Bookings"
+        ],
+        "summary": "Xem chi tiết đơn đặt chỗ cho Admin/Manager (không trả paymentUrl và qrPayload)",
+        "description": "Gắn Cache-Control: no-store. Với Manager, cụm rạp được tra từ suất chiếu của đơn và đối chiếu qua scopeToCinema; đơn ngoài phạm vi trả 404.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chi tiết đơn đặt chỗ quản trị",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminBookingDetail"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ID đơn đặt vé không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "Chỉ Admin hoặc Manager được truy cập"
+          },
+          "404": {
+            "description": "Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/bookings/{id}/cancel": {
+      "post": {
+        "operationId": "adminCancelBooking",
+        "tags": [
+          "Admin Bookings"
+        ],
+        "summary": "Admin hủy đơn đặt chỗ sự cố (bắt buộc lý do, giải phóng ghế nguyên tử, không tự động hoàn tiền)",
+        "description": "Chỉ dành cho vai trò ADMIN (MANAGER/STAFF nhận 403). Bỏ qua ngưỡng 2 giờ nhưng vẫn chặn khi suất chiếu đã bắt đầu (SHOWTIME_ALREADY_STARTED), đang có/khởi tạo phiên thanh toán (PAYMENT_SESSION_ACTIVE), hoặc trạng thái không hợp lệ (BOOKING_NOT_CANCELLABLE). Ghi audit log và chỉ gửi email thông báo hủy nếu đơn trước đó ở trạng thái confirmed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hủy đơn thành công và giải phóng ghế (không tự động hoàn tiền)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminBookingDetail"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ID đơn đặt vé không hợp lệ"
+          },
+          "401": {
+            "description": "Chưa xác thực"
+          },
+          "403": {
+            "description": "Chỉ Admin mới được phép hủy đơn quản trị"
+          },
+          "404": {
+            "description": "Không tìm thấy đơn đặt vé"
+          },
+          "409": {
+            "description": "Xung đột trạng thái (PAYMENT_SESSION_ACTIVE, SHOWTIME_ALREADY_STARTED, BOOKING_NOT_CANCELLABLE)"
+          },
+          "422": {
+            "description": "Thiếu hoặc sai định dạng lý do hủy (3–255 ký tự)"
           }
         }
       }

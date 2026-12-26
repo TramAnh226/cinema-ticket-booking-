@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import {
+  adminBookingDetailSchema,
+  adminBookingListItemSchema,
+  adminBookingsQuerySchema,
+  adminCancelBookingRequestSchema,
   bookingCreatedDataSchema,
   bookingDetailDataSchema,
   bookingHistoryItemSchema,
@@ -324,6 +328,101 @@ export function registerBookingPaths(registry) {
           'Không thể hủy (BOOKING_ALREADY_CANCELLED, BOOKING_NOT_CANCELLABLE, CANCEL_WINDOW_CLOSED)',
       },
       422: { description: 'Thiếu hoặc sai định dạng dữ liệu đầu vào' },
+    },
+  });
+
+  const AdminBookingListItem = registry.register(
+    'AdminBookingListItem',
+    adminBookingListItemSchema,
+  );
+  const AdminBookingDetail = registry.register('AdminBookingDetail', adminBookingDetailSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/bookings',
+    operationId: 'listAdminBookings',
+    tags: ['Admin Bookings'],
+    summary: 'Danh sách đơn đặt chỗ phân trang cho Admin (toàn hệ thống) và Manager (theo cụm rạp được gán)',
+    description:
+      'Gắn Cache-Control: no-store. Lọc from/to theo ngày tạo đơn (created_at) múi giờ Asia/Ho_Chi_Minh. Manager bị ép phạm vi cụm rạp req.user.cinemaIds ở cả truy vấn danh sách và count. Không trả paymentUrl và qrPayload.',
+    security: [{ bearerAuth: [] }],
+    request: { query: adminBookingsQuerySchema },
+    responses: {
+      200: {
+        description: 'Danh sách đơn đặt chỗ có phân trang',
+        content: {
+          'application/json': {
+            schema: z.object({
+              data: z.array(AdminBookingListItem),
+              pagination: BookingHistoryPagination,
+            }),
+          },
+        },
+      },
+      400: { description: 'Tham số truy vấn không hợp lệ' },
+      401: { description: 'Chưa xác thực' },
+      403: { description: 'Chỉ Admin hoặc Manager được truy cập' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/admin/bookings/{id}',
+    operationId: 'getAdminBookingById',
+    tags: ['Admin Bookings'],
+    summary: 'Xem chi tiết đơn đặt chỗ cho Admin/Manager (không trả paymentUrl và qrPayload)',
+    description:
+      'Gắn Cache-Control: no-store. Với Manager, cụm rạp được tra từ suất chiếu của đơn và đối chiếu qua scopeToCinema; đơn ngoài phạm vi trả 404.',
+    security: [{ bearerAuth: [] }],
+    request: { params: bookingIdParamsSchema },
+    responses: {
+      200: {
+        description: 'Chi tiết đơn đặt chỗ quản trị',
+        content: {
+          'application/json': { schema: z.object({ data: AdminBookingDetail }) },
+        },
+      },
+      400: { description: 'ID đơn đặt vé không hợp lệ' },
+      401: { description: 'Chưa xác thực' },
+      403: { description: 'Chỉ Admin hoặc Manager được truy cập' },
+      404: { description: 'Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác' },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/admin/bookings/{id}/cancel',
+    operationId: 'adminCancelBooking',
+    tags: ['Admin Bookings'],
+    summary: 'Admin hủy đơn đặt chỗ sự cố (bắt buộc lý do, giải phóng ghế nguyên tử, không tự động hoàn tiền)',
+    description:
+      'Chỉ dành cho vai trò ADMIN (MANAGER/STAFF nhận 403). Bỏ qua ngưỡng 2 giờ nhưng vẫn chặn khi suất chiếu đã bắt đầu (SHOWTIME_ALREADY_STARTED), đang có/khởi tạo phiên thanh toán (PAYMENT_SESSION_ACTIVE), hoặc trạng thái không hợp lệ (BOOKING_NOT_CANCELLABLE). Ghi audit log và chỉ gửi email thông báo hủy nếu đơn trước đó ở trạng thái confirmed.',
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: bookingIdParamsSchema,
+      body: {
+        required: true,
+        content: {
+          'application/json': { schema: adminCancelBookingRequestSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Hủy đơn thành công và giải phóng ghế (không tự động hoàn tiền)',
+        content: {
+          'application/json': { schema: z.object({ data: AdminBookingDetail }) },
+        },
+      },
+      400: { description: 'ID đơn đặt vé không hợp lệ' },
+      401: { description: 'Chưa xác thực' },
+      403: { description: 'Chỉ Admin mới được phép hủy đơn quản trị' },
+      404: { description: 'Không tìm thấy đơn đặt vé' },
+      409: {
+        description:
+          'Xung đột trạng thái (PAYMENT_SESSION_ACTIVE, SHOWTIME_ALREADY_STARTED, BOOKING_NOT_CANCELLABLE)',
+      },
+      422: { description: 'Thiếu hoặc sai định dạng lý do hủy (3–255 ký tự)' },
     },
   });
 }
