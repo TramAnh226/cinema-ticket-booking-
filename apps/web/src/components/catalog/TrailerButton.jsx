@@ -1,27 +1,99 @@
-import { useState } from 'react';
-import { Play } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { LoaderCircle, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { trailerEmbedUrl } from '@/lib/trailer';
 
+const loadDialog = () => import('./TrailerDialog');
+
+function preloadDialog() {
+  // A speculative load must not interrupt keyboard navigation. Report errors on activation only.
+  loadDialog().catch(() => {});
+}
+
 export function TrailerButton({ movie, className, compact = false, variant = 'outline' }) {
-  const [open, setOpen] = useState(false);
   const embed = trailerEmbedUrl(movie.trailerUrl);
   if (!embed) return null;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant={variant} className={className} aria-label={`Xem trailer ${movie.title}`}>
-          <Play aria-hidden="true" className="size-4" />{compact ? 'Trailer' : 'Xem trailer'}
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] gap-3 overflow-y-auto p-4 sm:max-w-4xl sm:p-6">
-        <DialogTitle className="pr-10 text-lg leading-snug">Trailer — {movie.title}</DialogTitle>
-        <DialogDescription className="sr-only">Trình phát trailer phim trong trang.</DialogDescription>
-        <div className="aspect-video overflow-hidden rounded-lg bg-black">
-          {open && <iframe src={embed} title={`Trailer ${movie.title}`} className="h-full w-full border-0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <TrailerTrigger
+      key={embed}
+      embed={embed}
+      title={movie.title}
+      variant={variant}
+      className={className}
+      compact={compact}
+    />
+  );
+}
+
+function TrailerTrigger({ embed, title, variant, className, compact }) {
+  const trigger = useRef(null);
+  const [dialog, setDialog] = useState(null);
+  const [status, setStatus] = useState('idle');
+  const loading = status === 'loading';
+  const open = status === 'open';
+
+  useEffect(() => {
+    if (!loading) return;
+    // Cancel before the parent admin dialog handles Escape at document capture.
+    function cancelPending(event) {
+      if (event.key !== 'Escape' || event.target !== trigger.current || event.isComposing) return;
+      event.preventDefault();
+      setStatus('idle');
+    }
+    window.addEventListener('keydown', cancelPending, true);
+    return () => window.removeEventListener('keydown', cancelPending, true);
+  }, [loading]);
+
+  async function showTrailer() {
+    if (loading || open) return;
+    if (dialog) return setStatus('open');
+    trigger.current.focus({ preventScroll: true });
+    setStatus('loading');
+    try {
+      setDialog(await loadDialog());
+      // Do not steal focus if the user moved on while the chunk was loading.
+      setStatus((current) => current === 'loading' ? 'open' : current);
+    } catch {
+      setStatus((current) => current === 'loading' ? 'error' : current);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        ref={trigger}
+        variant={variant}
+        className={className}
+        aria-label={`Xem trailer ${title}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-busy={loading}
+        aria-disabled={loading}
+        onMouseEnter={preloadDialog}
+        onFocus={preloadDialog}
+        onClick={showTrailer}
+        onBlur={() => { if (loading) setStatus('idle'); }}
+      >
+        {loading
+          ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+          : <Play aria-hidden="true" className="size-4" />}
+        {compact ? 'Trailer' : 'Xem trailer'}
+      </Button>
+      <span role="status" className="sr-only">{loading ? 'Đang tải trình phát trailer…' : ''}</span>
+      {status === 'error' && (
+        <p role="alert" className="w-full text-sm">
+          Không tải được trình phát trailer. Vui lòng kiểm tra kết nối và tải lại trang.
+        </p>
+      )}
+      {dialog && (
+        <dialog.TrailerDialog
+          open={open}
+          onClose={() => setStatus('idle')}
+          trigger={trigger}
+          title={title}
+          embed={embed}
+        />
+      )}
+    </>
   );
 }

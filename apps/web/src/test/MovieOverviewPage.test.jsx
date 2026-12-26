@@ -74,7 +74,7 @@ describe('MovieOverviewPage', () => {
     renderOverview({ trailerUrl });
     expect(screen.queryByTitle(`Trailer ${movie.title}`)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: `Xem trailer ${movie.title}` }));
-    expect(screen.getByTitle(`Trailer ${movie.title}`)).toHaveAttribute('src', trailerEmbedUrl(trailerUrl));
+    expect(await screen.findByTitle(`Trailer ${movie.title}`)).toHaveAttribute('src', trailerEmbedUrl(trailerUrl));
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByTitle(`Trailer ${movie.title}`)).not.toBeInTheDocument());
   });
