@@ -45,6 +45,19 @@ WHERE s.screen_id = '00000000-0000-4000-8000-000000000001'
 ORDER BY s.row_label, s.col_number;
 ```
 
-The issue targets are under 200 ms for list queries and under 100 ms for seat
-status. Query latency depends on data volume, cache state, and database size; do
-not treat the target as verified until the output is attached to the PR.
+## Measured SQL execution times
+
+[PR #76](https://github.com/TramAnh226/cinema-ticket-booking-/pull/76)
+measured the actual model SQL on local PostgreSQL 17 using
+`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`, not just the examples above.
+Each median covers ten runs after one warm-up, excluding HTTP processing.
+
+| Query | Before indexes | After indexes | Target |
+| --- | ---: | ---: | ---: |
+| Movie list (10 films, movie query only) | 0.188 ms | 0.212 ms | < 200 ms |
+| Showtimes by day | 0.291 ms | 0.276 ms | < 200 ms |
+| Seat status (55 seats) | 0.738 ms | 0.831 ms | < 100 ms |
+
+All three met the targets on this seed (four showtimes, one booking).
+Only the showtime query got faster. Repeat on representative data before
+drawing conclusions about index benefits at scale.

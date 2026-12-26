@@ -14,6 +14,8 @@ function shiftDate(day, days) {
   return date.toISOString().slice(0, 10);
 }
 
+const revenueTick = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumSignificantDigits: 4 }).format;
+
 function money(value) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value || 0);
 }
@@ -72,16 +74,16 @@ function AnalyticsDashboard({ user }) {
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
             <ChartPanel title="Doanh thu theo ngày">
-              <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis tickFormatter={(value) => `${Math.round(value / 1000000)}tr`} /><Tooltip formatter={(value) => money(value)} /><Line type="monotone" dataKey="revenue" name="Doanh thu" stroke="hsl(var(--primary))" strokeWidth={2} /></LineChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis tickFormatter={revenueTick} /><Tooltip formatter={(value) => money(value)} /><Line type="monotone" dataKey="revenue" name="Doanh thu" stroke="hsl(var(--primary))" strokeWidth={2} /></LineChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Tỉ lệ lấp đầy theo ngày">
               <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Line type="monotone" dataKey="occupancyRate" name="Lấp đầy" stroke="#16a34a" strokeWidth={2} /></LineChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Doanh thu theo phim">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" tickFormatter={(value) => `${Math.round(value / 1000000)}tr`} /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => money(value)} /><Legend /><Bar dataKey="revenue" name="Doanh thu" fill="hsl(var(--primary))" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" tickFormatter={revenueTick} /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => money(value)} /><Legend /><Bar dataKey="revenue" name="Doanh thu" fill="hsl(var(--primary))" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Doanh thu theo cụm rạp">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis tickFormatter={(value) => `${Math.round(value / 1000000)}tr`} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="revenue" name="Doanh thu" fill="#7c3aed" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis tickFormatter={revenueTick} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="revenue" name="Doanh thu" fill="#7c3aed" /></BarChart></ResponsiveContainer>
             </ChartPanel>
           </div>
         </>
