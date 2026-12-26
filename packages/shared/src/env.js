@@ -8,7 +8,13 @@ function extractUrlPassword(rawUrl) {
     return null;
   }
   try {
-    return new URL(rawUrl).password || null;
+    const rawPassword = new URL(rawUrl).password;
+    if (!rawPassword) return null;
+    try {
+      return decodeURIComponent(rawPassword);
+    } catch {
+      return rawPassword;
+    }
   } catch {
     return null;
   }

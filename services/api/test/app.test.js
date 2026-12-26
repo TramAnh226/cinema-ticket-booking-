@@ -232,6 +232,12 @@ describe('@cinema/api base app', () => {
       expect(() =>
         loadEnv({
           ...baseProdEnv,
+          CORE_DATABASE_URL: 'postgresql://prod_user:%63ore_dev_pass@db.prod.internal:5432/cinema_core',
+        }),
+      ).toThrow(/Insecure production environment/);
+      expect(() =>
+        loadEnv({
+          ...baseProdEnv,
           SERVICE_TOKEN_PRIVATE_KEY_PEM: '',
         }),
       ).toThrow(/Environment validation failed/);
