@@ -28,6 +28,8 @@
     "openapi:export": "npm run openapi:export --workspace=@cinema/api",
     "openapi:lint": "redocly lint services/api/openapi/openapi.json",
     "benchmark:csr-ssr": "node scripts/benchmark-csr-vs-ssr.mjs",
+    "loadtest:autocannon": "node scripts/loadtest-autocannon.mjs",
+    "figures:tronghieu": "node scripts/generate-tronghieu-figures.mjs",
     "keys:ed25519": "node scripts/generate-ed25519-keys.mjs",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down"
