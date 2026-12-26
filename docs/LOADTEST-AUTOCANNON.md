@@ -1,51 +1,40 @@
-# Hướng dẫn Load Test `autocannon` & Chạy lại Playwright E2E (Issue #22)
+# Báo cáo Load Test `autocannon` — API Lịch chiếu & Trạng thái ghế
 
-Tài liệu này mô tả quy trình chạy **Load Test `autocannon`** (tính năng mở rộng +10%) cho 2 API trọng tâm của Core API và chạy lại bộ **Playwright E2E** trên bản release cuối bằng Docker Compose local.
+- **Thời điểm đo:** 2026-12-26T12:55:33.345Z
+- **Môi trường:** win32 (x64) · Node.js v24.21.0 · CPU 12 luồng
+- **API Origin:** `http://127.0.0.1:4000`
+- **Dữ liệu đo:** ngày `2026-12-28`, suất chiếu `51cd1ccd-61a7-4e1d-8c90-f92dd47ca40b` (55 ghế)
+- **Cấu hình:** warm-up 3s, đo 15s/mức với các mức đồng thời `10, 25, 50` connections.
 
-## 1. Mục tiêu hiệu năng
-
-| API | Endpoint | Ngưỡng mục tiêu (mục 3.3) |
-| :--- | :--- | :---: |
-| Lịch chiếu theo ngày | `GET /api/v1/showtimes?date=YYYY-MM-DD&pageSize=50` | `< 200 ms` |
-| Trạng thái ghế suất chiếu | `GET /api/v1/showtimes/:showtimeId/seats` | `< 100 ms` |
-
-## 2. Chạy Load Test `autocannon` trên Docker Compose local
-
-Do Core API mặc định bật rate limit (`GLOBAL_RATE_LIMIT_MAX=120`, `SEAT_POLLING_RATE_LIMIT_MAX=240` mỗi phút/IP), khi chạy load test cần nâng tạm ngưỡng bằng biến môi trường của `docker-compose.yml` (không sửa code production):
+## Lệnh tái lập trên Docker Compose local
 
 ```powershell
-# 1. Khởi động stack với ngưỡng rate limit dành riêng cho load test
 $env:GLOBAL_RATE_LIMIT_MAX = "100000"
 $env:SEAT_POLLING_RATE_LIMIT_MAX = "100000"
-docker compose up -d --build
-
-# 2. Chạy kịch bản load test (tự phát hiện suất chiếu on_sale, đo 10 / 25 / 50 connections x 15s)
+docker compose up -d
 npm run loadtest:autocannon
 ```
 
-### Đầu ra tự động sinh
-Sau khi chạy xong `npm run loadtest:autocannon`, script tự động cập nhật:
-- `docs/loadtest-autocannon-results.json` — số liệu JSON đầy đủ (`req/s`, `avg`, `p50`, `p97.5`, `p99`, `errors`, `non2xx`).
-- `docs/LOADTEST-AUTOCANNON.md` — bảng kết quả Markdown kèm thông số môi trường.
-- `report/figures/tronghieu/autocannon-results.png` — biểu đồ cột độ trễ & throughput độ phân giải 2x sẵn sàng chèn vào LaTeX (`08_kiem-thu_tronghieu.tex`).
+## Kết quả đo chi tiết
 
-### Biến môi trường tùy chọn
-- `API_ORIGIN` (mặc định `http://127.0.0.1:4000`)
-- `LOADTEST_CONNECTIONS` (mặc định `10,25,50`)
-- `LOADTEST_DURATION` (mặc định `15` giây/mức)
-- `LOADTEST_WARMUP_SECONDS` (mặc định `3` giây)
-- `LOADTEST_DATE`, `LOADTEST_SHOWTIME_ID` (bỏ trống để tự tìm suất `on_sale` từ seed)
+### API Lịch chiếu (Showtimes List) (`/api/v1/showtimes?date=2026-12-28&pageSize=50` — mục tiêu < 200 ms)
 
-## 3. Chạy lại Playwright E2E xác nhận bản release cuối
+| Connections | Tổng req | Req/s (avg) | Latency avg (ms) | p50 (ms) | p97.5 (ms) | p99 (ms) | Lỗi / 429 | Đạt mục tiêu (p97.5) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| 10 | 10,034 | 668.9 | 14.5 | 14.0 | 24.0 | 28.0 | 0 (0) | Đạt |
+| 25 | 8,257 | 550.5 | 44.9 | 41.0 | 74.0 | 78.0 | 0 (0) | Đạt |
+| 50 | 9,478 | 631.9 | 78.5 | 74.0 | 122.0 | 140.0 | 0 (0) | Đạt |
 
-Sau khi chạy xong load test, khởi động lại stack với cấu hình rate limit chuẩn (hoặc đủ rộng cho 8 ca E2E) và chạy:
+### API Trạng thái ghế (Seat Status) (`/api/v1/showtimes/51cd1ccd-61a7-4e1d-8c90-f92dd47ca40b/seats` — mục tiêu < 100 ms)
 
-```powershell
-Remove-Item Env:GLOBAL_RATE_LIMIT_MAX -ErrorAction SilentlyContinue
-Remove-Item Env:SEAT_POLLING_RATE_LIMIT_MAX -ErrorAction SilentlyContinue
-docker compose up -d --force-recreate api
+| Connections | Tổng req | Req/s (avg) | Latency avg (ms) | p50 (ms) | p97.5 (ms) | p99 (ms) | Lỗi / 429 | Đạt mục tiêu (p97.5) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| 10 | 12,927 | 861.8 | 11.1 | 11.0 | 16.0 | 18.0 | 0 (0) | Đạt |
+| 25 | 13,824 | 921.6 | 26.6 | 26.0 | 36.0 | 39.0 | 0 (0) | Đạt |
+| 50 | 10,709 | 713.9 | 69.5 | 67.0 | 108.0 | 112.0 | 0 (0) | Cần kiểm tra |
 
-npm run test:e2e
-```
+## Biểu đồ xuất cho báo cáo LaTeX
 
-Bộ E2E sẽ chạy đủ **8 test cases / 5 spec files** (`01` đến `05`) phủ toàn bộ 5 luồng nghiệp vụ chính trên bản release cuối.
+- Ảnh biểu đồ: `report/figures/tronghieu/autocannon-results.png`
+- Dữ liệu JSON gốc: `docs/loadtest-autocannon-results.json`
+

@@ -101,7 +101,8 @@ async function resolveTargets() {
 }
 
 function runAutocannon({ url, conn, duration }) {
-  const args = ['--yes', 'autocannon', '-c', String(conn), '-d', String(duration), '-j', url];
+  const safeUrl = process.platform === 'win32' ? `"${url}"` : url;
+  const args = ['--yes', 'autocannon', '-c', String(conn), '-d', String(duration), '-j', safeUrl];
   const proc = spawnSync('npx', args, {
     encoding: 'utf8',
     shell: process.platform === 'win32',
