@@ -45,6 +45,9 @@ docker compose up --build
 - `020_catalog.js`: thể loại và danh mục phim.
 - `030_demo_showtimes_bookings.js`: suất chiếu tương lai (2D/3D/IMAX, ngày thường/cuối tuần) và vé khách `DEMO0001`.
 - `040_demo_users.js`: 5 tài khoản demo và phân công rạp cho manager/staff.
+- `050_demo_booking_history.js`: 6 vé của hai customer ở hai rạp, gồm đã soát/hủy/hết hạn và vé tương lai; có snapshot giá ghế/combo cho lịch sử vé và dashboard. Đây là dữ liệu Core mô phỏng, không tạo giao dịch Payment hoặc gửi email.
+
+Chi tiết dữ liệu, quy tắc chạy lại và cách kiểm chứng giao dịch thật: [Seed demo & smoke test](docs/DEMO-SEED-SMOKE.md).
 
 Seed demo bị chặn khi `NODE_ENV=production`. Helper chỉ cho phép ngoại lệ khi tiến trình seed nhận `ALLOW_DEMO_SEED=true`; Compose mặc định không truyền biến này. Chỉ sử dụng dữ liệu và mật khẩu demo trong môi trường thử nghiệm riêng.
 

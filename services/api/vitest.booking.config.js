@@ -8,6 +8,7 @@ export default defineConfig({
       'test/booking.integration.js',
       'test/staff-seed.integration.js',
       'test/demo-users.integration.js',
+      'test/demo-history.integration.js',
     ],
     testTimeout: 30_000,
     hookTimeout: 60_000,
