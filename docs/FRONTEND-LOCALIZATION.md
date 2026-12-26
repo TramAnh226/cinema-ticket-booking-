@@ -21,7 +21,7 @@ Dùng [formatter dùng chung](../packages/shared/src/formatters.js) cho dữ li�
 | [Điều hướng](../apps/web/src/routes/RouteError.jsx) | Dùng thông báo lỗi mặc định của router | Trang 404 có liên kết về trang chủ. Lỗi ngoài dự kiến có thêm nút tải lại. RTL kiểm tra không hiện nội dung lỗi nội bộ. |
 | Hướng dẫn soát vé | Hiện `confirmed` và `checked_in` | Giải thích điều kiện sử dụng vé bằng tiếng Việt. Mã trạng thái trong API giữ nguyên. |
 
-## Kiểm tra trên trình duyệt
+## Kiểm tra trên trình duyệt tại mốc `1778eea`
 
 Chạy bản production bằng Chromium headless, Playwright Core 1.66.1, ngôn ngữ `en-US`, múi giờ `America/Los_Angeles`. Dùng phản hồi API giả lập để cố định dữ liệu. Các bước dưới đây kiểm tra giao diện độc lập với PostgreSQL và SMTP.
 
@@ -31,7 +31,25 @@ Chạy bản production bằng Chromium headless, Playwright Core 1.66.1, ngôn 
 
 Mỗi lần mở Home trong ngữ cảnh trình duyệt mới tải 20 tệp JS/CSS. Nén riêng từng tệp bằng `gzipSync` rồi cộng lại được **219.706 byte (219,706 KB)** ở cả ba kích thước, dưới giới hạn 250 KB của mục 3.3. Phép đo dùng danh sách phim giả lập rỗng và quy ước 1 KB = 1.000 byte theo [tài liệu hiệu năng](FRONTEND-PERFORMANCE.md).
 
-## Kiểm thử tự động
+## Rà soát bổ sung các lỗi nhập liệu
+
+Ngày 26/12/2026, kiểm tra tiếp trên bản local dựa trên `37f783d`. Giữ nguyên các giới hạn, cách chuẩn hóa chuỗi, trường bắt buộc và trường tùy chọn. Trước đây một số trường đã có thông báo tiếng Việt khi bỏ trống nhưng lại dùng câu mặc định tiếng Anh của Zod khi nhập quá dài.
+
+| Màn hình | Cách thử | Kết quả mong đợi |
+| --- | --- | --- |
+| Cụm rạp | Nhập tên 121, địa chỉ 256, thành phố 81 và điện thoại 21 ký tự rồi lưu | Từng ô báo giới hạn tương ứng 120, 255, 80 và 20 ký tự bằng tiếng Việt. |
+| Phòng chiếu | Nhập tên dài 81 ký tự | “Tên phòng chiếu tối đa 80 ký tự”. |
+| Tạo ghế hàng loạt | Xóa số ghế rồi thử lại với `2.5` | Phân biệt “Vui lòng nhập số ghế hợp lệ” và “Số ghế phải là số nguyên”. Giữ khoảng 1–30. |
+| Tài khoản và đặt vé | Nhập họ tên 101 ký tự hoặc mật khẩu 73 ký tự tại form tương ứng | Thông báo giới hạn 100 ký tự cho họ tên, 72 ký tự cho mật khẩu. |
+| Tra cứu vé | Nhập mã đặt chỗ hợp lệ và thông tin liên hệ dài 256 ký tự | Hiển thị giới hạn 255 ký tự cạnh ô liên hệ. RTL xác nhận chưa gọi API và có thể sửa rồi gửi lại. |
+
+**Phạm vi kiểm tra.** Chromium với API giả lập đã kiểm tra đăng ký, đăng nhập và tra cứu ở 360, 768, 1280 px, cùng ba form quản trị trong bảng ở 768 và 1280 px. Ngoài các màn hình này, đã kiểm tra ở mức schema các giới hạn của mã xác thực và đặt lại mật khẩu, tìm kiếm người dùng, gán cụm rạp, họ tên khách, thông tin liên hệ khi thanh toán hoặc hủy và lý do hủy. Phạm vi tập trung vào lỗi nhập liệu người dùng có thể gặp trên form.
+
+**Kiểm tra hồi quy.** So sánh 164 đầu vào cục bộ trước và sau khi sửa, gồm các giá trị ở biên, quá giới hạn, có khoảng trắng và sai kiểu. Khi bỏ qua nội dung `message`, dữ liệu trả về hoặc chi tiết lỗi đều trùng khớp. Phép so sánh này chạy riêng ngoài bộ test. Trong repo, thêm một ca cho cụm rạp và phòng chiếu, cập nhật ba ca có sẵn cho số ghế, mật khẩu và tra cứu.
+
+Bản bổ sung đạt 964 ca local (Shared 187, Web 482, API 179, Notification 62, Payment 54), bỏ qua 18. Lint, build và OpenAPI lint đạt. Đặc tả sinh trong bộ nhớ khớp tệp OpenAPI đã lưu. Home tải 20 tệp JS/CSS, tổng 219.832 byte gzip ở cả ba kích thước với danh sách phim giả lập rỗng.
+
+## Kiểm thử tự động tại mốc `1778eea`
 
 Chạy tại thư mục gốc trên Windows với Node.js 24.22.0 và npm 11.19.1.
 

@@ -22,11 +22,15 @@ function buildLookupFormSchema(requireContact) {
       .toUpperCase()
       .regex(/^[A-Z0-9]{8,16}$/, 'Mã đặt chỗ gồm 8–16 ký tự chữ và số (không dấu)'),
     contact: requireContact
-      ? z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại dùng khi đặt vé').max(255)
+      ? z
+          .string()
+          .trim()
+          .min(4, 'Vui lòng nhập email hoặc số điện thoại dùng khi đặt vé')
+          .max(255, 'Email hoặc số điện thoại tối đa 255 ký tự')
       : z
           .string()
           .trim()
-          .max(255)
+          .max(255, 'Email hoặc số điện thoại tối đa 255 ký tự')
           .refine((val) => val === '' || val.length >= 4, 'Email hoặc số điện thoại tối thiểu 4 ký tự'),
   });
 }
