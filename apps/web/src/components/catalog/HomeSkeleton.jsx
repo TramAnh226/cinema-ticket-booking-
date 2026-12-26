@@ -1,5 +1,5 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { MovieGridSkeleton } from './MovieGrid';
+import { MovieGridSkeleton } from './MovieGridSkeleton';
 
 export const homeLayout = 'mx-auto grid w-full max-w-5xl gap-8 sm:gap-10 lg:gap-12';
 export const introLayout = 'grid min-w-0 gap-4 sm:gap-5 lg:gap-6';

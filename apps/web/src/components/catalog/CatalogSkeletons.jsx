@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { MOVIE_PAGE_SIZE } from '@/lib/movieFilters';
-import { MovieGridSkeleton } from './MovieGrid';
+import { MOVIE_PAGE_SIZE } from '@/lib/movieConstants';
+import { MovieGridSkeleton } from './MovieGridSkeleton';
 
 export function MovieListSkeleton() {
   return (
