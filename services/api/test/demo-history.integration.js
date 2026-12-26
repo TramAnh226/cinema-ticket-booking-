@@ -143,6 +143,10 @@ it('uses the Vietnamese calendar across year boundaries and the E3 VIP surcharge
 
 it('preserves snapshots and operator changes on rerun, including after the calendar day changes', async () => {
   await seed(trx);
+  await trx('users')
+    .where({ email: 'customer1@demo.cinema.local' })
+    .update({ role: 'staff', is_active: false });
+  await trx('combos').where({ slug: 'combo-solo' }).update({ is_active: false });
   await trx('bookings')
     .where({ booking_code: 'DEMO1003' })
     .update({ status: 'checked_in', checked_in_at: new Date() });

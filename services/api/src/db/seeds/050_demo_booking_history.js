@@ -77,7 +77,21 @@ export async function seed(knex) {
       .whereIn('email', ['customer1@demo.cinema.local', 'customer2@demo.cinema.local'])
       .orderBy('email')
       .forUpdate();
-    for (const name of ['customer1', 'customer2']) {
+    const existingCodes = new Set(
+      (
+        await trx('bookings')
+          .whereIn(
+            'booking_code',
+            CASES.map((item) => item.code),
+          )
+          .select('booking_code')
+      ).map((row) => row.booking_code),
+    );
+    const pending = CASES.map((item, index) => ({ ...item, movieIndex: index })).filter(
+      (item) => !existingCodes.has(item.code),
+    );
+    if (!pending.length) return;
+    for (const name of new Set(pending.map((item) => item.customer))) {
       if (
         !customers.some(
           (u) => u.email === `${name}@demo.cinema.local` && u.role === 'customer' && u.is_active,
@@ -91,8 +105,7 @@ export async function seed(knex) {
     if (!movies.length || !combo)
       throw new Error('Missing demo movies/combo; run 010 and 020 first');
 
-    for (const [index, item] of CASES.entries()) {
-      if (await trx('bookings').where({ booking_code: item.code }).first()) continue;
+    for (const item of pending) {
       const cinema = await trx('cinemas').where({ slug: item.cinema, is_active: true }).first();
       if (!cinema) throw new Error(`Missing active demo cinema ${item.cinema}`);
       const screen = await trx('screens')
@@ -100,7 +113,7 @@ export async function seed(knex) {
         .forUpdate()
         .first();
       if (!screen) throw new Error(`Missing active Screen 1 in ${item.cinema}`);
-      const movie = movies[index % movies.length];
+      const movie = movies[item.movieIndex % movies.length];
       const startsAt = showtimeStart(now, item.days);
       const endsAt = new Date(startsAt.getTime() + Number(movie.duration_minutes) * 60_000);
       const overlap = await trx('showtimes')
