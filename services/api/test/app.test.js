@@ -92,6 +92,7 @@ describe('@cinema/api base app', () => {
       },
     });
     const res = await request(shareApp).get('/share/movies/phim-demo');
+    expect(res.text).toContain('20/12/2026 19:00');
     expect(res.status).toBe(200);
     expect(res.text).not.toContain('<script>alert(1)</script>');
     expect(res.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');

@@ -159,6 +159,9 @@ describe('@cinema/notification Ed25519 service auth, mailer & escaping', () => {
     expect(replay.body.emailLogId).toBe(first.body.emailLogId);
     expect(sentMails).toHaveLength(1);
     expect(sentMails[0].html).toContain('cid:ticket-qr');
+    expect(sentMails[0].text).toContain('20/12/2026 19:00');
+    expect(sentMails[0].html).toContain('20/12/2026 19:00');
+    expect(sentMails[0].html).toMatch(/75\.000\s₫<\/p>/);
     expect(sentMails[0].html).toContain('&lt;script&gt;Khách&lt;/script&gt;');
     expect(sentMails[0].attachments[0]).toMatchObject({
       filename: 'ticket-qr.png',
