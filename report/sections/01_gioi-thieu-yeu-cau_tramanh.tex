@@ -1,16 +1,72 @@
-% Người phụ trách: Trâm Anh (tramanh)
-% Mục đề 4.1: Giới thiệu, phân tích yêu cầu (user story, use case chính)
-% Việc phải viết: Tổng quan bài toán Cinema Ticket Booking System, mục tiêu, danh sách user story theo 5 vai trò và use case chính.
-% Checklist tự kiểm: Không dùng \documentclass hay \usepackage; ảnh lưu tại figures/tramanh/; không bịa số liệu.
-
 \section{Giới thiệu và Phân tích yêu cầu}
 \label{sec:tramanh:gioi-thieu-yeu-cau}
 
 \subsection{Giới thiệu bài toán và mục tiêu}
-% TODO(tramanh): Trình bày bối cảnh, phạm vi hệ thống Cinema Ticket Booking System và mục tiêu đạt được.
+
+Trong bối cảnh ngành chiếu phim thương mại tại Việt Nam mở rộng nhanh về số lượng cụm rạp và lưu lượng đặt vé trực tuyến vào các khung giờ cao điểm (cuối tuần, suất công chiếu), quy trình đặt vé truyền thống hoặc kiến trúc nguyên khối đơn lẻ thường đối mặt với hai thách thức chính: nguy cơ bán trùng ghế (double-booking) khi nhiều người dùng thao tác đồng thời trên cùng sơ đồ phòng chiếu, và sự phụ thuộc chặt chẽ khiến sự cố tại khâu thanh toán hoặc gửi email làm gián đoạn luồng duyệt phim, giữ ghế cốt lõi.
+
+Đề tài xây dựng hệ thống đặt vé xem phim trực tuyến cho chuỗi rạp \textbf{CineVN} theo kiến trúc hướng dịch vụ (\textit{Service-Oriented Architecture} -- SOA), tách bạch thành 1 ứng dụng khách React~19 SPA (\texttt{apps/web}) và 3 dịch vụ Express~5 chạy trên Node.js~22 kèm cơ sở dữ liệu PostgreSQL~17 riêng biệt:
+\begin{itemize}
+  \item \textbf{Core API (\texttt{@cinema/api}):} đảm nhiệm xác thực/phân quyền (Auth/RBAC), quản lý danh mục rạp--phòng--phim--suất chiếu, giữ ghế tạm có thời hạn (TTL) kết hợp khóa giao dịch ở mức CSDL, đặt vé với khóa idempotency, soát vé, thống kê doanh thu, tài liệu OpenAPI~3.1 và trang chia sẻ SSR \texttt{/share/movies/:slug}.
+  \item \textbf{Payment Service (\texttt{@cinema/payment}):} tách biệt giao dịch thanh toán giả lập (thành công, thất bại, hết hạn), quản lý phiên thanh toán và phát webhook bất đồng bộ có chữ ký HMAC-SHA256 về Core API.
+  \item \textbf{Notification Service (\texttt{@cinema/notification}):} tách biệt tác vụ sinh mã QR vé điện tử, kết xuất HTML template email an toàn và gửi email xác thực tài khoản, đặt lại mật khẩu, phát hành/hủy vé qua SMTP/Mailpit.
+\end{itemize}
+
+Các mục tiêu phi chức năng trọng tâm của hệ thống bao gồm: chuẩn hóa ngôn ngữ giao diện tiếng Việt có dấu (định dạng tiền tệ \texttt{VND} và múi giờ \texttt{Asia/Ho\_Chi\_Minh} qua \texttt{Intl}), tách rạch ròi giữa ứng dụng SPA phía client với route SSR chia sẻ liên kết phim, áp dụng phòng thủ chiều sâu cho xác thực/RBAC/giao tiếp liên dịch vụ và kiểm chứng chất lượng qua Unit Test, Integration Test (PostgreSQL thật), Component Test (RTL) và E2E Test (Playwright).
 
 \subsection{User story theo các vai trò}
-% TODO(tramanh): Liệt kê user story cho 5 vai trò (guest, customer, staff, manager, admin).
+
+Hệ thống phục vụ 5 nhóm đối tượng sử dụng với phạm vi quyền hạn tăng dần từ khách chưa đăng nhập tới quản trị viên toàn hệ thống. Bảng~\ref{tab:tramanh:user-stories} tổng hợp các user story đại diện theo từng vai trò.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Tổng hợp User Story theo 5 vai trò trong hệ thống CineVN}
+  \label{tab:tramanh:user-stories}
+  \small
+  \begin{tabular}{@{}p{2.3cm}p{3.0cm}p{9.4cm}@{}}
+    \toprule
+    \textbf{Vai trò} & \textbf{Định danh / Phạm vi} & \textbf{User Story trọng tâm} \\
+    \midrule
+    \textbf{Guest} (Khách vãng lai) & Phiên khách (\texttt{X-Guest-Token}), chưa đăng ký &
+    Tôi muốn tìm kiếm phim, lọc suất chiếu theo rạp/ngày/định dạng, chọn ghế trực quan (có cảnh báo ghế lẻ), giữ ghế tạm, đặt vé với họ tên/email/SĐT và tra cứu/hủy vé theo mã đặt chỗ mà không bắt buộc tạo tài khoản. \\
+    \textbf{Customer} (Khách hàng) & Tài khoản đã xác thực email, JWT + Refresh Cookie &
+    Tôi muốn đăng ký, xác thực email, đăng nhập/đổi mật khẩu, tự động chuyển chủ sở hữu lượt giữ ghế khi đăng nhập giữa chừng, xem lịch sử đặt vé và quản lý vé điện tử chứa mã QR của riêng mình. \\
+    \textbf{Staff} (Nhân viên rạp) & Thuộc một hoặc nhiều cụm rạp (\texttt{cinemaIds}) &
+    Tôi muốn quét hoặc tra cứu mã đặt chỗ để xác nhận soát vé (check-in) và xem danh sách khán giả của các suất chiếu thuộc cụm rạp mình phụ trách, ngăn thao tác nhầm sang rạp khác. \\
+    \textbf{Manager} (Quản lý rạp) & Toàn quyền vận hành cụm rạp được giao &
+    Tôi muốn thực hiện mọi nghiệp vụ của Staff, đồng thời lập lịch/cập nhật trạng thái suất chiếu (\texttt{scheduled} $\rightarrow$ \texttt{on\_sale} $\rightarrow$ \texttt{started} $\rightarrow$ \texttt{completed}), quản lý đặt chỗ và xem báo cáo doanh thu theo cụm rạp của mình. \\
+    \textbf{Admin} (Quản trị viên) & Toàn hệ thống chuỗi rạp &
+    Tôi muốn quản lý toàn bộ cụm rạp, phòng chiếu và sơ đồ ghế (bao gồm lối đi/ghế tắt), thể loại, danh mục phim, quy tắc tính giá, combo bắp nước, người dùng (khóa/mở khóa, phân công cụm rạp) và dashboard phân tích toàn chuỗi. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \subsection{Use case chính}
-% TODO(tramanh): Mô tả các use case chính (đăng ký, đặt vé customer/guest, vận hành suất chiếu, soát vé).
+
+Từ các user story trên, bài toán được mô hình hóa thành hai nhóm use case cốt lõi phản ánh vòng đời dữ liệu từ phía khán giả và phía vận hành rạp:
+
+\begin{enumerate}
+  \item \textbf{UC1 -- Quản lý danh tính và phiên làm việc (Auth \& Session Lifecycle):} Cho phép khách đăng ký tài khoản (băm mật khẩu bằng \texttt{bcrypt}), nhận email kích hoạt bất đồng bộ qua hàng đợi thông báo, xác thực email, đăng nhập nhận cặp Access JWT~15 phút (lưu trong RAM ở frontend) và Refresh Token lưu hash trong PostgreSQL dưới cookie \texttt{HttpOnly}, \texttt{SameSite=Strict}. Cơ chế quay vòng (\textit{rotation}) tự động thu hồi toàn bộ họ phiên (\texttt{family\_id}) khi phát hiện tái sử dụng token cũ; tài khoản bị khóa (\texttt{is\_active = false}) bị chặn ngay với mã lỗi \texttt{403 ACCOUNT\_LOCKED}.
+  \item \textbf{UC2 -- Duyệt lịch chiếu, giữ ghế và đặt vé trực tuyến:} Khán giả (Guest hoặc Customer) tìm phim, mở chi tiết phim/suất chiếu, chọn tối đa 8 ghế trên sơ đồ (kiểm tra quy tắc không để trống 1 ghế lẻ sát mép/lối đi hoặc giữa hai ghế đã đặt/chọn). Khi xác nhận chọn ghế, Core API tạo bản ghi \texttt{seat\_holds} có TTL và phát sinh giao dịch thanh toán với Payment Service qua API Key kèm \texttt{Idempotency-Key} riêng biệt cho bước \texttt{POST /bookings}.
+  \item \textbf{UC3 -- Thanh toán bất đồng bộ, phát hành và tra cứu/hủy vé:} Khách hoàn tất giao dịch trên cổng giả lập Payment Service; Payment phát webhook ký HMAC-SHA256 về \texttt{/api/v1/webhooks/payment}. Core API xác thực chữ ký, khử trùng lặp qua \texttt{processed\_webhook\_events}, cập nhật trạng thái đơn vé và gọi Notification Service (bằng Service Token Ed25519) phát hành email vé có mã QR. Khách có thể tra cứu vé (dữ liệu PII được che một phần đối với Guest) hoặc hủy vé theo chính sách trước giờ chiếu.
+  \item \textbf{UC4 -- Vận hành cụm rạp, soát vé và thống kê (RBAC + Scope):} Admin quản trị dữ liệu gốc toàn hệ thống; Manager mở bán suất chiếu, quản lý đặt chỗ và xem biểu đồ doanh thu/tỷ lệ lấp đầy của cụm rạp được phân công; Staff soát vé tại rạp theo trạng thái hợp lệ. Mọi truy cập vượt phạm vi vai trò trả về \texttt{403 FORBIDDEN}, còn truy cập tài nguyên thuộc cụm rạp khác trả về \texttt{404 NOT\_FOUND} để chống dò IDOR.
+\end{enumerate}
+
+Bảng~\ref{tab:tramanh:usecase-matrix} tóm tắt điểm vào API, ràng buộc nghiệp vụ chính và mã trạng thái bảo vệ của các use case cốt lõi.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Ma trận đặc tả các Use Case cốt lõi trong hệ thống}
+  \label{tab:tramanh:usecase-matrix}
+  \small
+  \begin{tabular}{@{}p{2.4cm}p{4.3cm}p{5.5cm}p{2.5cm}@{}}
+    \toprule
+    \textbf{Use Case} & \textbf{Tác nhân \& Điểm vào chính} & \textbf{Ràng buộc nghiệp vụ then chốt} & \textbf{Dịch vụ tham gia} \\
+    \midrule
+    UC1: Auth \& Phiên & Customer; \texttt{/api/v1/auth/*} & Rate limit nhạy cảm, kiểm tra \texttt{Origin} trên refresh/logout, rotation + reuse detection & Core API, Notification \\
+    UC2: Giữ ghế \& Tạo đơn & Guest, Customer; \texttt{/seat-holds}, \texttt{/bookings} & Quy tắc ghế lẻ, giới hạn 8 ghế, TTL giữ ghế, khóa idempotency độc lập giữa Hold và Booking & Core API, Shared, Payment \\
+    UC3: Thanh toán \& Phát hành vé & Payment System, Guest, Customer; \texttt{/webhooks/payment}, \texttt{/bookings/lookup} & Chống replay webhook 5 phút, chuyển đổi \texttt{seat\_holds} $\rightarrow$ \texttt{booking\_seats}, che PII khi tra cứu & Payment, Core API, Notification \\
+    UC4: Quản trị \& Soát vé & Staff, Manager, Admin; \texttt{/staff/*}, \texttt{/admin/*} & \texttt{authorize(roles)} + \texttt{scopeToCinema}, ràng buộc trạng thái suất chiếu và vé trước check-in & Core API \\
+    \bottomrule
+  \end{tabular}
+\end{table}
