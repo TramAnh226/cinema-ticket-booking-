@@ -25,10 +25,23 @@ const envSchema = z.object({
   PAYMENT_WEBHOOK_SECRET: z.string().min(16),
 });
 
-export const loadEnv = createEnvLoader({
+const parseEnv = createEnvLoader({
   serviceName: '@cinema/payment',
   schema: envSchema,
   devDefaults: DEV_DEFAULTS,
 });
+
+function isValidPort(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return false;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535;
+}
+
+export function loadEnv(rawEnv = process.env) {
+  const hydratedEnv = isValidPort(rawEnv.PORT)
+    ? { ...rawEnv, PAYMENT_PORT: rawEnv.PORT }
+    : rawEnv;
+  return parseEnv(hydratedEnv);
+}
 
 export const env = loadEnv();

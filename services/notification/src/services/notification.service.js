@@ -130,6 +130,15 @@ export function renderEmailTemplate(template, data = {}) {
   throw err;
 }
 
+const DEFAULT_SMTP_CONNECTION_TIMEOUT_MS = 10_000;
+const DEFAULT_SMTP_GREETING_TIMEOUT_MS = 10_000;
+const DEFAULT_SMTP_SOCKET_TIMEOUT_MS = 15_000;
+
+function parsePositiveTimeoutMs(value, fallback) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export function buildTransportOptions(config = env) {
   const options = {
     host: config.SMTP_HOST,
@@ -146,7 +155,21 @@ export function buildTransportOptions(config = env) {
 }
 
 export function createDefaultMailer(config = env) {
-  return nodemailer.createTransport(buildTransportOptions(config));
+  return nodemailer.createTransport({
+    ...buildTransportOptions(config),
+    connectionTimeout: parsePositiveTimeoutMs(
+      config.SMTP_CONNECTION_TIMEOUT_MS ?? process.env.SMTP_CONNECTION_TIMEOUT_MS,
+      DEFAULT_SMTP_CONNECTION_TIMEOUT_MS,
+    ),
+    greetingTimeout: parsePositiveTimeoutMs(
+      config.SMTP_GREETING_TIMEOUT_MS ?? process.env.SMTP_GREETING_TIMEOUT_MS,
+      DEFAULT_SMTP_GREETING_TIMEOUT_MS,
+    ),
+    socketTimeout: parsePositiveTimeoutMs(
+      config.SMTP_SOCKET_TIMEOUT_MS ?? process.env.SMTP_SOCKET_TIMEOUT_MS,
+      DEFAULT_SMTP_SOCKET_TIMEOUT_MS,
+    ),
+  });
 }
 
 function hashPayload(value) {

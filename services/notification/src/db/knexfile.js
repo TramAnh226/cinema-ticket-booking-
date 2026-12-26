@@ -1,8 +1,39 @@
 import { env } from '../config/env.js';
 
+function buildPgConnection(connectionString, rawEnv = process.env) {
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(connectionString);
+  } catch {
+    return connectionString;
+  }
+
+  const sslMode = parsedUrl.searchParams.get('sslmode')?.toLowerCase() || '';
+  if (sslMode === 'disable') {
+    return connectionString;
+  }
+
+  const forceSsl = rawEnv.DB_SSL === 'true';
+  const requiresSsl = ['require', 'verify-ca', 'verify-full'].includes(sslMode);
+  if (!forceSsl && !requiresSsl) {
+    return connectionString;
+  }
+
+  const rejectUnauthorized =
+    rawEnv.DB_SSL_REJECT_UNAUTHORIZED !== undefined
+      ? rawEnv.DB_SSL_REJECT_UNAUTHORIZED !== 'false'
+      : sslMode === 'verify-ca' || sslMode === 'verify-full';
+
+  parsedUrl.searchParams.delete('sslmode');
+  return {
+    connectionString: parsedUrl.toString(),
+    ssl: { rejectUnauthorized },
+  };
+}
+
 export default {
   client: 'pg',
-  connection: env.NOTIFICATION_DATABASE_URL,
+  connection: buildPgConnection(env.NOTIFICATION_DATABASE_URL),
   pool: {
     min: 1,
     max: 5,

@@ -125,8 +125,17 @@ const parseEnv = createEnvLoader({
   devDefaults: DEV_DEFAULTS,
 });
 
+function isValidPort(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return false;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535;
+}
+
 export function loadEnv(rawEnv = process.env) {
-  const data = parseEnv(rawEnv);
+  const hydratedEnv = isValidPort(rawEnv.PORT)
+    ? { ...rawEnv, API_PORT: rawEnv.PORT }
+    : rawEnv;
+  const data = parseEnv(hydratedEnv);
   return {
     ...data,
     allowedOrigins: data.CLIENT_ORIGIN.split(',')
