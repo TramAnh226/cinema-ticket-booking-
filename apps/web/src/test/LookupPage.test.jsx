@@ -152,6 +152,14 @@ describe('LookupPage (/lookup)', () => {
     ).toBeInTheDocument();
     expect(apiFetch).not.toHaveBeenCalled();
 
+    const contactInput = screen.getByLabelText(/Email hoặc Số điện thoại/);
+    await user.click(contactInput);
+    await user.paste('a'.repeat(256));
+    await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));
+    expect(await screen.findByText('Email hoặc số điện thoại tối đa 255 ký tự')).toBeInTheDocument();
+    expect(apiFetch).not.toHaveBeenCalled();
+    await user.clear(contactInput);
+
     // Fill contact & submit
     await user.type(screen.getByLabelText(/Email hoặc Số điện thoại/), 'guest@example.com');
     await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));

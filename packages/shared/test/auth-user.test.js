@@ -36,7 +36,10 @@ describe('Auth & User Zod schemas unit tests', () => {
     expect(passwordSchema.parse('ValidPass1')).toBe('ValidPass1');
     expect(passwordSchema.parse(`A1${'a'.repeat(70)}`)).toHaveLength(72);
 
-    for (const bad of ['Short1A', 'lowercase1', 'NO_DIGITS_HERE', `A1${'a'.repeat(71)}`]) {
+    const overLimit = passwordSchema.safeParse(`A1${'a'.repeat(71)}`);
+    expect(overLimit.error.issues[0].message).toBe('Mật khẩu tối đa 72 ký tự');
+
+    for (const bad of ['Short1A', 'lowercase1', 'NO_DIGITS_HERE']) {
       expect(passwordSchema.safeParse(bad).success).toBe(false);
     }
   });

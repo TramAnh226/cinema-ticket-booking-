@@ -24,6 +24,7 @@
     "format:check": "prettier --check .",
     "test": "npm run test --workspaces --if-present",
     "test:coverage": "npm run test:coverage --workspace=@cinema/api",
+    "test:e2e": "playwright test",
     "openapi:export": "npm run openapi:export --workspace=@cinema/api",
     "openapi:lint": "redocly lint services/api/openapi/openapi.json",
     "benchmark:csr-ssr": "node scripts/benchmark-csr-vs-ssr.mjs",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@redocly/cli": "^2.87.0",
     "eslint": "^10.13.0",
     "eslint-plugin-react-hooks": "^7.1.1",

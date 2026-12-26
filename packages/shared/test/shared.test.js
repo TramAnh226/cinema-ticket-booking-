@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createEnvLoader } from '../src/env.js';
 import {
   calculateBookingTotal,
+  formatDateTimeVN,
   formatDateVN,
   formatTimeVN,
   formatVND,
@@ -16,6 +17,11 @@ import {
 } from '../src/index.js';
 
 describe('formatters (Intl + Asia/Ho_Chi_Minh)', () => {
+  it('formats the Vietnam calendar day across midnight for tickets and daily charts', () => {
+    expect(formatDateTimeVN('2026-12-31T17:05:00Z')).toBe('01/01/2027 00:05');
+    expect(formatDateVN('2026-12-24')).toBe('24/12/2026');
+  });
+
   it('formats VND currency cleanly', () => {
     expect(formatVND(95000)).toMatch(/95\.000\s*₫/);
     expect(formatVND(0)).toMatch(/0\s*₫/);
