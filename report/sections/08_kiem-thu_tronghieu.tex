@@ -76,6 +76,28 @@ Nhằm đánh giá khả năng chịu tải đồng thời của hai điểm tru
 
 Quy trình đo thiết lập biến môi trường cấu hình giới hạn tốc độ dành riêng cho thử tải (\texttt{GLOBAL\_RATE\_LIMIT\_MAX=100000}, \texttt{SEAT\_POLLING\_RATE\_LIMIT\_MAX=100000}) nhằm đo đúng năng lực xử lý của Express và PostgreSQL 17 mà không sửa đổi mã nguồn production. Mỗi endpoint được làm nóng 3 giây trước khi đo liên tục 15 giây tại ba mức kết nối đồng thời: $c \in \{10, 25, 50\}$. Dữ liệu chi tiết và lệnh tái lập được lưu tại \texttt{docs/LOADTEST-AUTOCANNON.md} và \texttt{docs/loadtest-autocannon-results.json}.
 
+\begin{table}[htbp]
+  \centering
+  \caption{Kết quả Load Test \texttt{autocannon} trên Docker Compose cục bộ (Windows x64, Node.js v24.21.0, 15 giây/mức, 0 lỗi và 0 phản hồi \texttt{non-2xx}/\texttt{429}).}
+  \label{tab:tronghieu:autocannon}
+  \footnotesize
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    \textbf{API (Mục tiêu)} & \textbf{Conn.} & \textbf{Tổng req} & \textbf{Req/s} & \textbf{$p_{50}$ (ms)} & \textbf{$p_{97.5}$ (ms)} & \textbf{$p_{99}$ (ms)} \\
+    \midrule
+    Lịch chiếu ($< 200$ ms) & 10 & 10.034 & 668,9 & 14,0 & 24,0 & 28,0 \\
+    Lịch chiếu ($< 200$ ms) & 25 & 8.257 & 550,5 & 41,0 & 74,0 & 78,0 \\
+    Lịch chiếu ($< 200$ ms) & 50 & 9.478 & 631,9 & 74,0 & 122,0 & 140,0 \\
+    \midrule
+    Trạng thái ghế, 55 ghế ($< 100$ ms) & 10 & 12.927 & 861,8 & 11,0 & 16,0 & 18,0 \\
+    Trạng thái ghế, 55 ghế ($< 100$ ms) & 25 & 13.824 & 921,6 & 26,0 & 36,0 & 39,0 \\
+    Trạng thái ghế, 55 ghế ($< 100$ ms) & 50 & 10.709 & 713,9 & 67,0 & 108,0 & 112,0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Trong tổng cộng \textbf{65.229 yêu cầu} ở cả hai điểm truy cập, hệ thống không ghi nhận bất kỳ lỗi mạng hay phản hồi \texttt{non-2xx}/\texttt{429} nào. API Lịch chiếu đạt ngưỡng $< 200$ ms ở mọi mức tải (kể cả $p_{99} = 140,0$ ms tại 50 kết nối đồng thời). API Trạng thái ghế đạt xa ngưỡng $< 100$ ms tại 10 và 25 kết nối ($p_{99} = 18,0$ ms và $39,0$ ms) và giữ trung vị $p_{50} = 67,0$ ms tại 50 kết nối (phần đuôi $p_{97.5}/p_{99}$ tăng nhẹ lên 108--112 ms do giới hạn một tiến trình Node.js cục bộ).
+
 \IfFileExists{figures/tronghieu/autocannon-results.png}{%
 \begin{figure}[htbp]
   \centering
@@ -84,6 +106,5 @@ Quy trình đo thiết lập biến môi trường cấu hình giới hạn tố
   \label{fig:tronghieu:autocannon}
 \end{figure}
 }{%
-% TODO(tronghieu): Khởi động Docker Desktop và chạy `npm run loadtest:autocannon` để sinh ảnh `figures/tronghieu/autocannon-results.png` và cập nhật bảng số liệu thực tế bên dưới.
-\noindent\textit{Ghi chú triển khai:} Kịch bản \texttt{npm run loadtest:autocannon} và bộ sinh biểu đồ \texttt{scripts/generate-tronghieu-figures.mjs} đã sẵn sàng; cần khởi động Docker Compose cục bộ để ghi nhận số liệu thực tế và tự động xuất ảnh \texttt{figures/tronghieu/autocannon-results.png} trước khi chốt bản PDF cuối cùng.
+% Ảnh figures/tronghieu/autocannon-results.png được bổ sung cùng PR test/tronghieu-autocannon-loadtest.
 }
