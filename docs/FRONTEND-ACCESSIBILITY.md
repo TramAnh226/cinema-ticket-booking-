@@ -1,5 +1,9 @@
 # Giao diện và khả năng sử dụng của CineVN
 
+**Kết quả chính.** Ở chiều rộng 360 px, trung vị CLS của danh sách phim giảm từ 0,23141 xuống 0,00007. Trên tablet 768 × 512, người dùng có thể cuộn đến các nút thao tác khi biểu mẫu hiển thị lỗi. Sau khi sửa bộ lọc, cả 34 lượt mở Select đều không ghi nhận vi phạm trong phạm vi quét của axe.
+
+[Đối chiếu CLS](#cls-trước-và-sau-khi-điều-chỉnh-khung-chờ) · [Hộp thoại](#hộp-thoại-và-thao-tác-bàn-phím) · [Trạng thái tương tác](#quét-lại-các-trạng-thái-tương-tác) · [Cách kiểm tra lại](#cách-kiểm-tra-lại)
+
 ## Hiện trạng trước khi sửa (Before)
 
 Ngày 25/12/2026, nhóm đánh giá bố cục, khả năng sử dụng bàn phím và khả năng truy cập của CineVN theo mục 3.3 và 3.4 của đề bài. Phiên bản kiểm tra là [commit 942386c](https://github.com/TramAnh226/cinema-ticket-booking-/commit/942386c15a88cb646e47e42dd2fd48da619dfe38) thuộc [PR #100](https://github.com/TramAnh226/cinema-ticket-booking-/pull/100), trước khi tích hợp thay đổi về `loader` và `action` của [PR #105](https://github.com/TramAnh226/cinema-ticket-booking-/pull/105). Kết quả đánh giá được tổng hợp cho [issue #16](https://github.com/TramAnh226/cinema-ticket-booking-/issues/16).
@@ -187,6 +191,52 @@ Mỗi ô dưới đây ghi **từng sự kiện dịch chuyển** trong một l�
 Ở 360 px, chân trang dịch xuống khi nội dung tải thay cho dòng “Đang tải…”. Trang chọn ghế còn ghi nhận dịch chuyển ở vùng trạng thái và thao tác. Khi mở lại ba lần, hiện tượng ở danh sách phim xuất hiện 2/3 lượt, ở chi tiết phim 1/3 lượt và ở chọn ghế 3/3 lượt. Chưa có bằng chứng quy nguyên nhân cho việc tải poster.
 
 Các giá trị trên dùng để định vị phần tử bị dịch chuyển. Tệp gốc không lưu thời điểm của từng sự kiện nên không thể xác định chính xác cửa sổ tính CLS bằng cách cộng các giá trị. Kết quả Lighthouse Desktop của trang chủ được trình bày riêng trong [báo cáo hiệu năng](FRONTEND-PERFORMANCE.md#lighthouse-desktop).
+
+### CLS trước và sau khi điều chỉnh khung chờ
+
+Ngày 26/12/2026, nhóm đo lại bằng `PerformanceObserver` để có thời điểm của từng sự kiện. Bản trước dùng mã web tại `dccc89c`. Bản sau gồm thay đổi về khung chờ và chỉ báo cuộn ghế trong [LazyPages.jsx](../apps/web/src/routes/LazyPages.jsx), [CatalogSkeletons.jsx](../apps/web/src/components/catalog/CatalogSkeletons.jsx), [SeatSkeleton.jsx](../apps/web/src/components/booking/SeatSkeleton.jsx) và [SeatMap.jsx](../apps/web/src/components/booking/SeatMap.jsx). Trang chủ được giữ làm đối chứng.
+
+Mỗi bản có **72 lượt tải mới** trên Chrome 159, giao diện tối, chưa đăng nhập. Nhóm kiểm tra bốn trang ở ba kích thước, với hai điều kiện phản hồi và ba lần lặp cho mỗi tổ hợp. Core API sử dụng PostgreSQL 17 với dữ liệu mẫu. Trang chi tiết dùng phim *Dune: Phần Hai*. Sơ đồ ghế dùng phòng 1 có 55 ghế.
+
+Để đo lại, đăng ký bộ quan sát `layout-shift` trước khi điều hướng và ghi đến 2,6 giây sau sự kiện `load`. Loại các sự kiện có `hadRecentInput`. Bắt đầu một nhóm mới khi khoảng cách giữa hai sự kiện liên tiếp từ 1 giây hoặc thời gian tính từ sự kiện đầu nhóm đạt 5 giây. CLS của lượt đo là tổng lớn nhất trong các nhóm, bằng 0 nếu không có sự kiện. Với điều kiện API chậm, Playwright trì hoãn từng yêu cầu tới `/api/v1/` thêm 600 ms trước khi chuyển tiếp.
+
+Mỗi ô ghi **trung vị trước → sau**. CLS càng thấp thì bố cục càng ổn định.
+
+| Trang | Độ trễ bổ sung | 360 × 800 | 768 × 1024 | 1280 × 800 |
+|---|---:|---:|---:|---:|
+| Trang chủ | 0 và 600 ms | 0,03623 → 0,03623 | 0,02984 → 0,02984 | 0,01712 → 0,01712 |
+| Danh sách phim | 0 và 600 ms | 0,23141 → 0,00007 | 0,11436 → 0,00002 | 0,14097 → 0,00027 |
+| Chi tiết phim | 0 ms | 0,14720 → 0,00007 | 0,03584 → 0,00958 | 0,01760 → 0,00027 |
+| Chi tiết phim | 600 ms | 0,14122 → 0,00007 | 0,03584 → 0,00958 | 0,01386 → 0,00027 |
+| Chọn ghế | 0 ms | 0,10223 → 0,00007 | 0,00066 → 0,00087 | 0,02283 → 0,00027 |
+| Chọn ghế | 600 ms | 0,10223 → 0,00007 | 0,00056 → 0,00066 | 0,02251 → 0,00027 |
+
+Hai điều kiện được ghi chung khi có cùng trung vị ở cả ba kích thước. Ở 360 px, thay đổi rõ nhất nằm ở danh sách phim. Khung chờ dành sẵn chỗ cho bộ lọc và lưới phim trước khi tải xong mã trang. Ở 768 px, chân trang chi tiết phim vẫn dịch chuyển nhẹ và CLS trang chọn ghế tăng dưới 0,0003 trong cả hai điều kiện. Số liệu chỉ phản ánh giai đoạn tải trực tiếp với dữ liệu đã nêu.
+
+### Hộp thoại và thao tác bàn phím
+
+| Tình huống | Cách kiểm tra | Kết quả |
+|---|---|---|
+| Biểu mẫu quản trị ở 768 × 512 | Mở form thêm cụm rạp, tạo người dùng và thêm suất chiếu. Gửi form trống để hiện lỗi. | Trước khi sửa, ba form cao lần lượt 606, 568 và 548 px. Sau khi giới hạn chiều cao ở 90% khung nhìn, mỗi form cao khoảng 461 px. Có thể cuộn và dùng Tab đến nút gửi. |
+| Đóng [Dialog](../apps/web/src/components/ui/dialog.jsx) | Mở bằng Enter, thử Tab, Shift+Tab và Escape trên 14 hộp thoại ở 768 × 512 sáng, tối và 1280 × 800 sáng. | Cả 42 lượt đều trả tiêu điểm về nút mở. Kiểm tra riêng nút Hủy, nút đóng, hai dòng khác nhau và trường hợp nút mở biến mất hoặc bị vô hiệu hóa. |
+| [Xác nhận hủy vé](../apps/web/src/components/booking/CancelBookingDialog.jsx) | Dùng tên phim 255 ký tự, tên rạp 120 ký tự, 8 ghế và mô phỏng HTTP 409 `CANCEL_WINDOW_CLOSED`. Thử trên trang tra cứu, chi tiết vé và bên trong lịch sử đặt vé. | Với mẫu tên viết hoa, chiều cao sau lỗi giảm từ 826 xuống 576 px ở 360 × 640 và từ 566 xuống khoảng 461 px ở 768 × 512, trên cả hai giao diện. Phần giữa cuộn riêng. Hai nút vẫn hiện, tiêu điểm chuyển đến lỗi và lý do đã nhập được giữ lại. |
+
+Hộp thoại hủy vé được kiểm tra trong 27 trường hợp với dữ liệu thường, dữ liệu dài và chuỗi không có khoảng trắng, cùng hai lượt bổ sung bỏ trống lý do. Phản hồi hủy vé được mô phỏng trong trình duyệt. Với trailer, nhóm kiểm tra việc mở, đóng và trả tiêu điểm.
+
+### Quét lại các trạng thái tương tác
+
+Trước khi sửa [Select](../apps/web/src/components/ui/select.jsx), nhóm thực hiện 70 lượt kiểm tra bổ sung trên bản web đã có các điều chỉnh về CLS và hộp thoại. Trong đó có 24 lượt trên bốn trang khách hàng, 12 lượt liên quan đến poster, 12 lượt về vé và hủy vé, 22 lượt về các thành phần giao diện. Các trạng thái gồm bảng đang tải, lỗi, thử lại, danh sách rỗng, có dữ liệu, thông báo thành công và lỗi cạnh trường nhập. Một số phản hồi được mô phỏng để tái hiện các trạng thái này.
+
+Cả 70 lượt không có tràn ngang toàn trang. Trong 64 lượt, axe không ghi nhận vi phạm. Sáu lượt còn lại báo `aria-hidden-focus` khi mở bộ lọc ở danh sách phim và trang quản lý phim. Radix ẩn vùng nền khỏi cây trợ năng nhưng các vùng này vẫn chứa liên kết và nút có thể nhận tiêu điểm. Phiên bản `99f2684` bổ sung `inert` cho các vùng nền do Radix đánh dấu, giữ nguyên trạng thái `inert` đã có và khôi phục các vùng vừa thay đổi khi đóng.
+
+| Phạm vi kiểm tra sau sửa | Khung nhìn | Số lượt sáng và tối |
+|---|---|---:|
+| Phim — thể loại, phân loại tuổi, sắp xếp | 360 × 640, 768 × 512, 1280 × 800 | 18 |
+| Quản lý phim — trạng thái, thể loại, phân loại tuổi, sắp xếp | 768 × 512, 1280 × 800 | 16 |
+
+Trong **34 lượt mở bộ lọc**, axe không ghi nhận vi phạm theo bốn nhóm quy tắc nêu trên. Trang không tràn ngang và Escape trả tiêu điểm về đúng bộ lọc. Nhóm kiểm tra thêm 21 tình huống với dữ liệu mô phỏng, gồm mở bằng Enter rồi thoát bằng Escape, mở bằng Space rồi chọn bằng Enter và bấm chuột ra ngoài. Khi kiểm tra lại, dùng phím mũi tên, Home, End, Tab và Shift+Tab trong danh sách. Sau khi đóng, kiểm tra có thể tương tác với nội dung nền, kể cả khi quay lại trang trước lúc danh sách đang mở.
+
+Các lượt bổ sung tập trung vào trạng thái vừa sửa. Nhóm chưa kiểm tra trực tiếp bằng NVDA và chưa đánh giá toàn bộ tiêu chí WCAG AA.
 
 ## Cách kiểm tra lại
 
