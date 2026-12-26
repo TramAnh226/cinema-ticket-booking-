@@ -19,6 +19,8 @@ npm run test --workspace=@cinema/web
 npm run build --workspace=@cinema/web
 ```
 
+Để kiểm tra ngưỡng 250 KB gzip của trang chủ, xem [hướng dẫn đo bản production và kiểm tra `NODE_ENV`](../../docs/FRONTEND-PERFORMANCE.md#cách-đo-lại). Tính cả các tệp JS/CSS tải thêm khi mở Home.
+
 ## Quy ước giao diện dùng chung
 - `src/index.css` là nguồn design token duy nhất. Giữ tên và giá trị token hiện có; dùng `bg-background`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `text-primary-foreground`, `text-brand` và `border-control-border` (alias của `input` cho viền điều khiển). Dùng `brand` cho chữ thương hiệu, không mặc định dùng `primary` làm màu chữ trên mọi nền.
 - Giữ thang khoảng cách Tailwind (đơn vị cơ sở 4px), các kích thước `Button`, `Input`, `Badge` và `Label` chung. Không thêm variant chỉ dùng cho phim vào Shared UI. Button outline dùng `border-input`, Badge link dùng `text-brand` để tăng độ tương phản.

@@ -1,6 +1,8 @@
 import { parseCatalog, readCatalog, toMovieRow } from '../fixtures/catalog.js';
+import { assertDemoSeedAllowed } from '../fixtures/demo-seed-guard.js';
 
 export async function seedCatalog(knex, input) {
+  assertDemoSeedAllowed();
   // Validate the entire fixture before any writes, including all genre references.
   const catalog = parseCatalog(input);
   return knex.transaction(async (trx) => {
@@ -32,5 +34,6 @@ export async function seedCatalog(knex, input) {
 }
 
 export async function seed(knex) {
+  assertDemoSeedAllowed();
   await seedCatalog(knex, await readCatalog());
 }

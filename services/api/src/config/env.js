@@ -136,6 +136,7 @@ const envSchema = z.object({
   BOOKING_CREATE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   BOOKING_PAYMENT_SESSION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   BOOKING_CANCEL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  STAFF_CHECK_IN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
 }).superRefine(validateProductionServiceKey);
 
 const parseEnv = createEnvLoader({
