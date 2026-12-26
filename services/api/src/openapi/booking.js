@@ -109,6 +109,7 @@ export function registerBookingPaths(registry) {
       404: { description: 'Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác' },
       409: { description: 'Đơn chưa confirmed hoặc đã được xử lý' },
       422: { description: 'Mã đặt chỗ không hợp lệ' },
+      429: { description: 'Vượt giới hạn tần suất soát vé (kèm header Retry-After)' },
     },
   });
 
@@ -214,6 +215,7 @@ export function registerBookingPaths(registry) {
       404: { description: 'Không tìm thấy đơn hoặc sai thông tin chủ đơn' },
       409: { description: 'Đơn đã hết hạn (BOOKING_EXPIRED) hoặc không còn chờ thanh toán' },
       422: { description: 'Body không hợp lệ' },
+      429: { description: 'Vượt giới hạn yêu cầu tạo phiên thanh toán (kèm header Retry-After)' },
       502: { description: 'Không kết nối được Payment Service' },
     },
   });
@@ -240,6 +242,8 @@ export function registerBookingPaths(registry) {
           'application/json': { schema: z.object({ data: BookingDetailData }) },
         },
       },
+      401: { description: 'Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)' },
+      403: { description: 'Vai trò không được phép (chỉ Customer hoặc Guest)' },
       404: { description: 'Không tìm thấy đơn hoặc sai thông tin xác thực' },
       422: { description: 'Mã đặt chỗ hoặc thông tin liên hệ không hợp lệ' },
       429: { description: 'Vượt giới hạn tra cứu' },
@@ -318,12 +322,15 @@ export function registerBookingPaths(registry) {
         },
       },
       400: { description: 'ID đơn đặt vé không hợp lệ' },
+      401: { description: 'Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)' },
+      403: { description: 'Vai trò không được phép (chỉ Customer hoặc Guest)' },
       404: { description: 'Không tìm thấy đơn hoặc sai thông tin chủ đơn' },
       409: {
         description:
           'Không thể hủy (BOOKING_ALREADY_CANCELLED, BOOKING_NOT_CANCELLABLE, CANCEL_WINDOW_CLOSED)',
       },
       422: { description: 'Thiếu hoặc sai định dạng dữ liệu đầu vào' },
+      429: { description: 'Vượt giới hạn yêu cầu hủy vé (kèm header Retry-After)' },
     },
   });
 }

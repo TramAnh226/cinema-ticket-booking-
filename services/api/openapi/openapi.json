@@ -6426,6 +6426,9 @@
           },
           "422": {
             "description": "Mã đặt chỗ không hợp lệ"
+          },
+          "429": {
+            "description": "Vượt giới hạn tần suất soát vé (kèm header Retry-After)"
           }
         }
       }
@@ -6825,6 +6828,9 @@
           "422": {
             "description": "Body không hợp lệ"
           },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu tạo phiên thanh toán (kèm header Retry-After)"
+          },
           "502": {
             "description": "Không kết nối được Payment Service"
           }
@@ -6882,6 +6888,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)"
+          },
+          "403": {
+            "description": "Vai trò không được phép (chỉ Customer hoặc Guest)"
           },
           "404": {
             "description": "Không tìm thấy đơn hoặc sai thông tin xác thực"
@@ -7103,6 +7115,12 @@
           "400": {
             "description": "ID đơn đặt vé không hợp lệ"
           },
+          "401": {
+            "description": "Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)"
+          },
+          "403": {
+            "description": "Vai trò không được phép (chỉ Customer hoặc Guest)"
+          },
           "404": {
             "description": "Không tìm thấy đơn hoặc sai thông tin chủ đơn"
           },
@@ -7111,6 +7129,9 @@
           },
           "422": {
             "description": "Thiếu hoặc sai định dạng dữ liệu đầu vào"
+          },
+          "429": {
+            "description": "Vượt giới hạn yêu cầu hủy vé (kèm header Retry-After)"
           }
         }
       }
@@ -8015,6 +8036,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Tham số truy vấn from/to không hợp lệ hoặc thiếu"
           },
           "401": {
             "description": "Chưa xác thực"

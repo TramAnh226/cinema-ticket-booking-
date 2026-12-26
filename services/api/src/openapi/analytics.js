@@ -30,6 +30,7 @@ export function registerAnalyticsPaths(registry) {
           },
         },
       },
+      400: { description: 'Tham số truy vấn from/to không hợp lệ hoặc thiếu' },
       401: { description: 'Chưa xác thực' },
       403: { description: 'Không có quyền xem dashboard' },
       422: { description: 'Khoảng thời gian không hợp lệ' },
