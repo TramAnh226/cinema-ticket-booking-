@@ -134,9 +134,11 @@ describe('RequireAdmin and AdminLayout', () => {
 
     const cinemasLink = screen.getByRole('link', { name: 'Cụm rạp' });
     const screensLink = screen.getByRole('link', { name: 'Phòng chiếu' });
+    const bookingsLink = screen.getByRole('link', { name: 'Đặt chỗ' });
     const usersLink = screen.getByRole('link', { name: 'Người dùng' });
     expect(cinemasLink).toHaveAttribute('href', '/admin/cinemas');
     expect(screensLink).toHaveAttribute('href', '/admin/screens');
+    expect(bookingsLink).toHaveAttribute('href', '/admin/bookings');
     expect(usersLink).toHaveAttribute('href', '/admin/users');
     expect(screen.getByText('Trang cụm rạp')).toBeInTheDocument();
     unmount();
@@ -155,6 +157,11 @@ describe('RequireAdmin and AdminLayout', () => {
       );
       await screen.findByRole('navigation', { name: 'Điều hướng quản trị' });
       expect(screen.queryByRole('link', { name: 'Người dùng' })).not.toBeInTheDocument();
+      if (role === ROLES.MANAGER) {
+        expect(screen.getByRole('link', { name: 'Đặt chỗ' })).toHaveAttribute('href', '/admin/bookings');
+      } else {
+        expect(screen.queryByRole('link', { name: 'Đặt chỗ' })).not.toBeInTheDocument();
+      }
       view.unmount();
     }
   });
@@ -214,6 +221,32 @@ describe('RequireAdmin and AdminLayout', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Bạn không có quyền truy cập khu vực quản trị');
+  });
+
+  it('blocks STAFF on /admin/bookings and allows MANAGER with RequireAdmin allowedRoles', async () => {
+    const bookingsRoute = adminRoute?.children?.find((r) => r.path === 'bookings');
+    expect(bookingsRoute).toBeDefined();
+    expect(bookingsRoute.element?.type?.name).toBe('RequireAdmin');
+
+    const staffView = renderWithAuth(<AdminRoutes />, {
+      user: { id: 'u-stf', email: 'staff@cinevn.local', role: ROLES.STAFF },
+      initialEntries: ['/admin/bookings'],
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bạn không có quyền truy cập');
+    staffView.unmount();
+
+    apiFetch.mockClear().mockImplementation(async (url) => {
+      if (url.startsWith('/cinemas')) return { data: [] };
+      if (url.startsWith('/admin/bookings?')) {
+        return { data: [], pagination: { page: 1, pageSize: 10, total: 0, totalPages: 1 } };
+      }
+      return { data: [] };
+    });
+    renderWithAuth(<AdminRoutes />, {
+      user: { id: 'u-mgr', email: 'mgr@cinevn.local', role: ROLES.MANAGER, cinemaIds: [] },
+      initialEntries: ['/admin/bookings'],
+    });
+    expect(await screen.findByRole('heading', { name: 'Quản lý đặt chỗ' })).toBeInTheDocument();
   });
 
   it('configures /admin index route in router.jsx to render dashboard instead of redirecting to cinemas', () => {

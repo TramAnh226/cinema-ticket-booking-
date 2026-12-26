@@ -27,6 +27,7 @@ const LazyAdminGenresPage = lazy(() => import('../pages/admin/AdminGenresPage'))
 const LazyAdminMoviesPage = lazy(() => import('../pages/admin/AdminMoviesPage'));
 const LazyAdminMovieFormPage = lazy(() => import('../pages/admin/AdminMovieFormPage'));
 const LazyAdminUsersPage = lazy(() => import('../pages/AdminUsersPage'));
+const LazyAdminBookingsPage = lazy(() => import('../pages/admin/AdminBookingsPage'));
 
 function PageSuspense({ children }) {
   return (
@@ -246,6 +247,14 @@ export function AdminUsersRoute() {
   return (
     <PageSuspense>
       <LazyAdminUsersPage />
+    </PageSuspense>
+  );
+}
+
+export function AdminBookingsRoute() {
+  return (
+    <PageSuspense>
+      <LazyAdminBookingsPage />
     </PageSuspense>
   );
 }

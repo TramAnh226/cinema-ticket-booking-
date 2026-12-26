@@ -5,6 +5,7 @@ import RequireCustomer from './components/auth/RequireCustomer';
 import AdminLayout from './layouts/AdminLayout';
 import { RootLayout } from './layouts/RootLayout';
 import {
+  AdminBookingsRoute,
   AdminCinemasRoute,
   AdminCombosRoute,
   AdminDashboardRoute,
@@ -105,6 +106,14 @@ export const router = createBrowserRouter([
             element: (
               <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER]}>
                 <AdminShowtimesRoute />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'bookings',
+            element: (
+              <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER]}>
+                <AdminBookingsRoute />
               </RequireAdmin>
             ),
           },
