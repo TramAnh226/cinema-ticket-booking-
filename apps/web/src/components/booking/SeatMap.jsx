@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Armchair, CircleAlert, ArrowLeft, ArrowRight, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { SeatGridSkeleton } from './SeatSkeleton';
 import { SeatLegend } from './SeatLegend';
 
 // The caller supplies the seat layout. Reserve space for the pinned label on focus.
@@ -26,7 +26,7 @@ export function SeatRow({ label, children }) {
 function ScrollableRows({ children }) {
   const viewport = useRef(null);
   const [range, setRange] = useState(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
     const element = viewport.current;
     function updateRange() {
@@ -51,6 +51,8 @@ function ScrollableRows({ children }) {
         width: (right - left) / bounds.width,
       });
     }
+    // Show the scroll indicator before the first paint so the summary stays in place.
+    updateRange();
     const observer = new ResizeObserver(updateRange);
     observer.observe(element);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
@@ -95,10 +97,7 @@ export function SeatMap({ children, loading = false, error = false, onRetry, sum
       className="overflow-hidden rounded-2xl border border-border/60 bg-card text-card-foreground shadow-sm"
     >
       {loading ? (
-        <div role="status" className="mx-auto max-w-lg space-y-4 px-6 py-16 text-center">
-          <p>Đang tải sơ đồ ghế…</p>
-          <Skeleton className="h-36" />
-        </div>
+        <SeatGridSkeleton />
       ) : error ? (
         <div role="alert" className="grid justify-items-center gap-4 px-4 py-16">
           <CircleAlert aria-hidden="true" className="text-brand" />

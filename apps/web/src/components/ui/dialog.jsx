@@ -1,3 +1,4 @@
+import { useRef } from "react"
 import { cn } from "@/lib/utils"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
@@ -48,15 +49,37 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }) {
+  const opener = useRef(null)
+
+  function rememberOpener(event) {
+    const active = document.activeElement
+    // Radix restores its own DialogTrigger. Only remember external buttons.
+    opener.current = active instanceof HTMLButtonElement &&
+      active.getAttribute("aria-controls") !== event.currentTarget.id ? active : null
+    onOpenAutoFocus?.(event)
+  }
+
+  function restoreOpener(event) {
+    const button = opener.current
+    if (event.defaultPrevented || document.activeElement !== document.body) return
+    if (!button?.isConnected || button.disabled) return
+    button.focus()
+    if (document.activeElement === button) event.preventDefault()
+  }
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        onOpenAutoFocus={rememberOpener}
+        onCloseAutoFocus={onCloseAutoFocus ?? restoreOpener}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[90dvh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 overflow-y-auto rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}

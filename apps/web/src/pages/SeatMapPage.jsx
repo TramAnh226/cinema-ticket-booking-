@@ -6,6 +6,7 @@ import { formatDateVN, formatTimeVN, seatStatusParamsSchema } from '@cinema/shar
 import { apiFetch } from '@/lib/apiClient';
 import { MoviePoster } from '@/components/MoviePoster';
 import { SeatMap, SeatRow } from '@/components/booking/SeatMap';
+import { ShowtimeSkeleton } from '@/components/booking/SeatSkeleton';
 import { BookingSeat, SeatSelectionSummary } from '@/components/booking/SeatSelection';
 import { Button } from '@/components/ui/button';
 import { useBooking } from '@/contexts/BookingContext';
@@ -261,7 +262,7 @@ export default function SeatMapPage() {
   if (!valid || [400, 404].includes(detail.error?.status)) {
     content = <p role="alert">Không tìm thấy suất chiếu. Vui lòng chọn suất khác.</p>;
   } else if (detail.isPending) {
-    content = <p role="status">Đang tải thông tin suất chiếu…</p>;
+    content = <ShowtimeSkeleton />;
   } else if (detail.isError || !detail.data?.data) {
     content = (
       <div role="alert" className="space-y-3">
