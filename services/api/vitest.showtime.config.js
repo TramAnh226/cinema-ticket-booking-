@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 // Opt-in config: normal npm test remains independent of PostgreSQL.
 export default defineConfig({
   test: {
-    include: ['test/**/*.test.js', 'test/showtime.integration.js'],
+    include: ['test/showtime.integration.js'],
     testTimeout: 30_000,
     hookTimeout: 60_000,
     sequence: { concurrent: false },
