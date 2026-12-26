@@ -1,0 +1,102 @@
+# Đo hiệu năng cho báo cáo Thảo Nguyên (#23)
+
+Snapshot đo ngày **26/12/2026**, mã ứng dụng **`c4f3e14`**. Đây là đo local, không phải Cloud hoặc SLA production. PR này bổ sung công cụ/minh chứng và phần 09 LaTeX; không chỉnh thuật toán hoặc index ứng dụng để làm đẹp số đo.
+
+## Môi trường và phạm vi
+
+- Windows 10.0.26300; Ryzen 5 6600HS, 12 logical CPUs; hệ điều hành báo ~14 GiB RAM.
+- Docker Compose riêng, PostgreSQL 17, Node 22 Alpine cho services, Vite production build phục vụ bằng Nginx. Node phía máy đo: 24.15.0.
+- Seed từ `main`: 15 phim, 2 rạp, 6 phòng, 320 ghế, 4 suất, 1 booking. Không dùng seed PR #110/#112 chưa merge. Stack đang sử dụng của người dùng không bị thay dữ liệu.
+- Lighthouse 13.9.1, Chrome Launcher 1.2.3, Headless Chromium 161.0.8219.4; Desktop 1350×940, simulated throttling: RTT 40 ms, 10,240 Kbps, CPU slowdown 1. Ba tiến trình Chrome mới/trang, chưa đăng nhập. LHR có cả user-agent host và user-agent giả lập của preset; không nhầm hai giá trị này.
+- Cổng đo riêng: web 15173, API 14000, PostgreSQL 55434. Riêng phép đo HTTP nâng `GLOBAL_RATE_LIMIT_MAX=10000` trong environment của container benchmark; cấu hình repo không đổi. Lighthouse đo với giới hạn mặc định.
+
+## Kết quả
+
+### SQL thực tế từ model
+
+Một warm-up + 10 mẫu/câu lệnh, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. Trung vị là trung bình hai mẫu giữa; p95 theo nearest rank. Bảng là **Execution Time của câu lấy dữ liệu chính**; JSON còn lưu count/genre queries, Planning Time, từng mẫu, plan và buffers. Không coi tổng thời gian SQL là thời gian HTTP.
+
+| Dataset | Câu chính | Trước 3 index (ms) | Sau 3 index (ms) |
+| --- | --- | ---: | ---: |
+| Demo | Movie list | 0.084 | 0.072 |
+| Demo | Showtime list | 0.144 | 0.171 |
+| Demo | Seat status (55 ghế) | 0.431 | 0.398 |
+| Thêm 5.000 booking lịch sử | Movie list | 0.085 | 0.078 |
+| Thêm 5.000 booking lịch sử | Showtime list | 0.134 | 0.140 |
+| Thêm 5.000 booking lịch sử | Seat status (55 ghế) | 0.391 | 0.455 |
+
+Chỉ bỏ/tạo lại ba index trong migration `202612240001_add_dashboard_query_indexes.js`. Giữ PK/unique và index khác. Thực hiện trong transaction trên schema test ngẫu nhiên; rollback và dọn schema kể cả khi lỗi. Không chạy `DROP INDEX` trên DB ứng dụng.
+
+Bộ tổng hợp có 5.004 suất, 5.001 booking/booking-seat; số phim/phòng/ghế vật lý không tăng. Dữ liệu thêm là lịch sử tổng hợp, không mô phỏng phân bố production. Câu danh sách suất vẫn chọn một ngày tương lai; câu ghế chọn một suất 55 ghế. Pha trước chạy trước pha sau, cache ấm; không ngẫu nhiên hóa thứ tự pha, không đo cold-cache. Kết quả **không chứng minh cả ba index luôn tăng tốc**. Movie list là đối chứng không bị ba index này tác động trực tiếp; chênh lệch nhỏ phản ánh dao động đo. Truy vấn ghế ở bộ tổng hợp còn chậm hơn sau index.
+
+### HTTP một client tuần tự
+
+Ba warm-up + 20 mẫu thành công; đọc hết response body. p95 là mẫu thứ 19/20 khi sắp tăng. Nếu HTTP không 2xx, script dừng thay vì tính phản hồi lỗi vào kết quả.
+
+| Đường đi | Median (ms) | p95 (ms) |
+| --- | ---: | ---: |
+| Movie list API | 8.35 | 10.33 |
+| Showtime list API | 6.27 | 7.45 |
+| Seat-status API | 9.40 | 12.22 |
+| CSR: HTML rồi detail API | 7.97 | 9.77 |
+| SSR: share HTML | 8.45 | 11.51 |
+
+Ngưỡng đề: API list <200 ms, seat status <100 ms. Đạt trên seed/local/một client này; chưa phải kiểm thử tải đồng thời. Không chạy autocannon trong đợt này.
+
+CSR HTTP chỉ gồm HTML + movie detail API, không gồm tải JS/CSS, render hoặc các request suất chiếu. SSR HTML có cả lịch chiếu; hai đường đi không có payload/chức năng tương đương. Không kết luận CSR render nhanh hơn từ 7.97 ms so với 8.45 ms. Body bytes trong JSON là byte đã giải nén bởi fetch, không phải wire bytes.
+
+### Lighthouse và bundle
+
+| Trang | Điểm median (min–max) | FCP median ms | LCP median ms | TBT median ms | CLS median | JS gzip byte | CSS ngoài gzip byte |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Home CSR | 100 (87–100) | 249 | 610 | 4 | 0.025 | 201709 | 17730 |
+| Movie CSR | 92 (92–92) | 258 | 578 | 8 | 0.174 | 201348 | 17730 |
+| Movie SSR | 100 (100–100) | 190 | 222 | 0 | 0 | 0 | 0 |
+
+Metric lấy trung vị riêng từng cột. Screenshot là lượt có **điểm** trung vị (lượt 2), nên LCP trong ảnh có thể khác median LCP. Giữ đủ ba lượt, kể cả Home lượt 1 có TBT 296 ms/87 điểm. Movie CSR đạt >=80 nhưng CLS 0.174 vẫn là hạn chế. SSR có ít UI/chức năng hơn SPA, không có React hydration; so sánh này chỉ áp dụng hai trang hiện hữu.
+
+Bundle đo các script/stylesheet thực tải đến `networkidle` trong browser context mới, không tương tác; gzip mức 9 từng tài nguyên rồi cộng. Gồm entry, vendor và lazy chunk của route đang mở. Không cộng toàn bộ `dist/assets/*.js`. Không gồm HTML/header/ảnh/font. 1 kB = 1000 byte; hai route được đo dưới 250 kB kể cả cộng CSS ngoài. SSR có CSS inline trong HTML, nên CSS ngoài = 0. Không mở rộng kết luận sang mọi route admin/checkout.
+
+## Tái lập
+
+1. Checkout commit ứng dụng đã ghi, `npm ci`, dựng stack demo riêng với khóa service hợp lệ; build SPA production. Nếu chạy song song stack khác, đổi cả Compose project, container names, ports, frontend build args, `CLIENT_ORIGIN` và `PUBLIC_API_URL`. Không dùng volume của stack thật. Lưu cấu hình khác mặc định cùng số đo.
+2. Cài công cụ đo bên ngoài dependency ứng dụng:
+
+```powershell
+npm.cmd install --prefix ../perf-tools --no-audit --no-fund lighthouse@13.9.1 chrome-launcher@1.2.3
+npx.cmd playwright install chromium
+$env:PERF_TOOLS_DIR = '../perf-tools'
+$env:CHROME_PATH = '<đường dẫn chrome hoặc chrome-headless-shell executable>'
+$env:PERF_COMMIT = 'c4f3e14' # Đổi thành đúng commit ứng dụng nếu đo lại.
+$env:PERF_OUTPUT_DIR = 'tmp/performance' # Tránh ghi đè snapshot đã review.
+$env:MOVIE_SLUG = 'bat-ca-ba-tay-2026'
+$env:WEB_ORIGIN = 'http://localhost:15173'
+$env:API_ORIGIN = 'http://localhost:14000'
+node scripts/benchmark-browser.mjs
+```
+
+3. Chạy SQL trên DB riêng đã tạo, có tên kết thúc `_test`. Tài khoản test phải tạo được schema/extension cần cho migration. Script tự migrate/seed schema ngẫu nhiên, thêm dữ liệu tổng hợp và dọn schema. Không dùng URL DB dev/production:
+
+```powershell
+$env:PERF_TEST_DATABASE_URL = 'postgresql://postgres:<test-password>@127.0.0.1:55434/cinema_performance_test'
+node scripts/benchmark-database.mjs
+```
+
+4. Đo HTTP riêng sau khi các benchmark khác dừng. Trên stack benchmark, tăng quota toàn cục lên 10.000/phút hoặc điều chỉnh số request/môi trường tương ứng và ghi lại; không sửa quota deployment:
+
+```powershell
+node scripts/benchmark-http.mjs
+```
+
+Giữ Lighthouse, SQL và HTTP chạy lần lượt; không build/chạy test CPU nặng cùng lúc. Seed/current date, phiên bản trình duyệt, tải nền, cache và Docker đều có thể làm kết quả thay đổi. Pin đúng browser version nếu cần so sánh sát snapshot.
+
+## Minh chứng lưu trong PR
+
+- [database.json](../report/figures/thaonguyen/performance/database.json): SQL/bindings, mọi mẫu, plan/buffers, số dòng hai dataset và phiên bản PostgreSQL.
+- [http.json](../report/figures/thaonguyen/performance/http.json): URL, mọi mẫu, tổng thời gian/TTFB từng request và decoded bytes.
+- [browser.json](../report/figures/thaonguyen/performance/browser.json): môi trường, cấu hình, mọi điểm/metric, danh sách asset và gzip bytes.
+- `*.lhr.json.gz`: 9 báo cáo Lighthouse nguyên bản nén gzip; giải nén để kiểm tra đầy đủ audit. Không sửa các giá trị report.
+- `*-lighthouse.png`: ảnh báo cáo đại diện; `home.png`, `movie-csr.png`, `movie-ssr.png`: trang đã đo.
+- Script cũng tạo HTML báo cáo; các tệp HTML lớn được bỏ qua Git vì đã giữ LHR gốc và screenshot.
+
+Nguồn phương pháp: [PostgreSQL 17 EXPLAIN](https://www.postgresql.org/docs/17/using-explain.html), [Lighthouse performance scoring](https://developer.chrome.com/docs/lighthouse/performance/performance-scoring), [React lazy](https://react.dev/reference/react/lazy).
