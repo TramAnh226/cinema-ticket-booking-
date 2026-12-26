@@ -4,7 +4,7 @@ import { MAX_PAGE_SIZE } from '../constants.js';
 export const slugField = (max) =>
   z
     .string()
-    .max(max)
+    .max(max, 'Slug tối đa ' + max + ' ký tự')
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug không hợp lệ');
 
 export const booleanQueryField = z.preprocess((val) => {

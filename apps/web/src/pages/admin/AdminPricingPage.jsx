@@ -372,12 +372,16 @@ export default function AdminPricingPage() {
                 <Label htmlFor={basePriceId}>Giá gốc (VNĐ)</Label>
                 <Input
                   id={basePriceId}
+                  aria-invalid={Boolean(errors.basePrice)}
+                  aria-describedby={errors.basePrice ? basePriceId + '-error' : undefined}
                   type="text"
                   inputMode="numeric"
                   {...register('basePrice', { setValueAs: parseNumberInput })}
                 />
                 {errors.basePrice && (
-                  <p className="text-xs text-destructive">{errors.basePrice.message}</p>
+                  <p id={basePriceId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.basePrice.message}
+                  </p>
                 )}
               </div>
 
@@ -385,12 +389,16 @@ export default function AdminPricingPage() {
                 <Label htmlFor={formatSurchargeId}>Phụ thu định dạng (VNĐ)</Label>
                 <Input
                   id={formatSurchargeId}
+                  aria-invalid={Boolean(errors.formatSurcharge)}
+                  aria-describedby={errors.formatSurcharge ? formatSurchargeId + '-error' : undefined}
                   type="text"
                   inputMode="numeric"
                   {...register('formatSurcharge', { setValueAs: parseNumberInput })}
                 />
                 {errors.formatSurcharge && (
-                  <p className="text-xs text-destructive">{errors.formatSurcharge.message}</p>
+                  <p id={formatSurchargeId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.formatSurcharge.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -400,12 +408,16 @@ export default function AdminPricingPage() {
                 <Label htmlFor={vipMultiplierId}>Hệ số VIP</Label>
                 <Input
                   id={vipMultiplierId}
+                  aria-invalid={Boolean(errors.vipMultiplier)}
+                  aria-describedby={errors.vipMultiplier ? vipMultiplierId + '-error' : undefined}
                   type="text"
                   inputMode="decimal"
                   {...register('vipMultiplier', { setValueAs: parseNumberInput })}
                 />
                 {errors.vipMultiplier && (
-                  <p className="text-xs text-destructive">{errors.vipMultiplier.message}</p>
+                  <p id={vipMultiplierId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.vipMultiplier.message}
+                  </p>
                 )}
               </div>
 
@@ -413,12 +425,16 @@ export default function AdminPricingPage() {
                 <Label htmlFor={coupleMultiplierId}>Hệ số ghế đôi</Label>
                 <Input
                   id={coupleMultiplierId}
+                  aria-invalid={Boolean(errors.coupleMultiplier)}
+                  aria-describedby={errors.coupleMultiplier ? coupleMultiplierId + '-error' : undefined}
                   type="text"
                   inputMode="decimal"
                   {...register('coupleMultiplier', { setValueAs: parseNumberInput })}
                 />
                 {errors.coupleMultiplier && (
-                  <p className="text-xs text-destructive">{errors.coupleMultiplier.message}</p>
+                  <p id={coupleMultiplierId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.coupleMultiplier.message}
+                  </p>
                 )}
               </div>
             </div>
