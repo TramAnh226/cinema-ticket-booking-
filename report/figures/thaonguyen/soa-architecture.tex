@@ -1,0 +1,29 @@
+\begin{tikzpicture}[
+  service/.style={draw, rounded corners, fill=blue!5, minimum width=3.3cm, minimum height=1cm, align=center, font=\small},
+  store/.style={draw, fill=gray!8, minimum width=3.3cm, minimum height=0.8cm, align=center, font=\footnotesize},
+  edge/.style={->, thick},
+  note/.style={font=\scriptsize, align=center, fill=white, inner sep=2pt}
+]
+\node[service] (browser) at (-4.8,3.3) {Trình duyệt};
+\node[service] (spa) at (0,3.3) {React SPA\\Nginx / Vite build};
+\node[service] (mailpit) at (4.8,3.3) {Mailpit\\SMTP thử nghiệm};
+\node[service] (payment) at (-4.8,0) {Payment Service\\Express};
+\node[service] (core) at (0,0) {Core API\\Express + SSR};
+\node[service] (notification) at (4.8,0) {Notification Service\\Express};
+\node[store] (paymentdb) at (-4.8,-2.1) {\texttt{cinema\_payment}};
+\node[store] (coredb) at (0,-2.1) {\texttt{cinema\_core}};
+\node[store] (notificationdb) at (4.8,-2.1) {\texttt{cinema\_notification}};
+\draw[edge] (browser) -- node[note,above] {HTML/JS} (spa);
+\draw[edge] (spa) -- node[note,right] {REST/JSON\\JWT hoặc guest} (core);
+\draw[edge,dashed] (browser) -- node[note,left] {\texttt{/pay}\\HTML sandbox} (payment);
+\draw[edge,dashed] (browser.south east) -- node[note,sloped,above] {\texttt{/share}: HTML SSR} (core.north west);
+\draw[edge] (core.west) to[bend right=30] node[note,above] {REST\\API key} (payment.east);
+\draw[edge] (payment.east) to[bend right=30] node[note,below] {Webhook\\HMAC} (core.west);
+\draw[edge] (core) -- node[note,above] {REST\\Ed25519} (notification);
+\draw[edge] (notification) -- node[note,right] {SMTP} (mailpit);
+\draw[edge] (payment) -- (paymentdb);
+\draw[edge] (core) -- (coredb);
+\draw[edge] (notification) -- (notificationdb);
+\draw[dotted] (-6.6,-2.7) rectangle (6.6,-1.5);
+\node[font=\scriptsize,align=center] at (0,-3.05) {Ba database logic trong một PostgreSQL container ở môi trường Compose};
+\end{tikzpicture}
