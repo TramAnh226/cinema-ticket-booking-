@@ -1,30 +1,40 @@
 \section{Tự đánh giá kết quả đồ án theo 5 tiêu chí đầu tiên}
+\label{sec:tramanh:tu-danh-gia}
 
-Nhóm thực hiện tự đánh giá kết quả đồ án dựa trên 5 tiêu chí đầu tiên trong mục ``Tiêu chí đánh giá'' của đề bài. Kết quả trong bảng dưới đây được đồng bộ với nội dung điền trên biểu mẫu nộp bài.
+Nhóm thực hiện tự đánh giá kết quả đồ án dựa trên 5 tiêu chí đầu tiên (tổng trọng số 85\%) trong mục ``Tiêu chí đánh giá'' của đề bài. Kết quả trong Bảng~\ref{tab:tramanh:self-eval} được đối chiếu trực tiếp từ mã nguồn, kiểm thử tự động, báo cáo hiệu năng/tiếp cận và sẽ được đồng bộ với nội dung điền trên biểu mẫu nộp bài.
 
 \begin{table}[htbp]
-\centering
-\caption{Bảng tự đánh giá kết quả đồ án theo 5 tiêu chí đầu tiên}
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{|c|p{4.0cm}|p{2.4cm}|p{6.2cm}|}
-\hline
-\textbf{STT} & \textbf{Tiêu chí đánh giá} & \textbf{Mức tự đánh giá} & \textbf{Minh chứng \& Ghi chú ngắn gọn} \\
-\hline
-1 & \textit{[Điền tên tiêu chí 1]} & \textit{[Điền điểm / \%]} & \textit{[Tóm tắt tính năng/minh chứng đạt được]} \\
-\hline
-2 & \textit{[Điền tên tiêu chí 2]} & \textit{[Điền điểm / \%]} & \textit{[Tóm tắt tính năng/minh chứng đạt được]} \\
-\hline
-3 & \textit{[Điền tên tiêu chí 3]} & \textit{[Điền điểm / \%]} & \textit{[Tóm tắt tính năng/minh chứng đạt được]} \\
-\hline
-4 & \textit{[Điền tên tiêu chí 4]} & \textit{[Điền điểm / \%]} & \textit{[Tóm tắt tính năng/minh chứng đạt được]} \\
-\hline
-5 & \textit{[Điền tên tiêu chí 5]} & \textit{[Điền điểm / \%]} & \textit{[Tóm tắt tính năng/minh chứng đạt được]} \\
-\hline
-\end{tabular}
+  \centering
+  \caption{Bảng tự đánh giá kết quả đồ án theo 5 tiêu chí đầu tiên (tổng trọng số 85\%)}
+  \label{tab:tramanh:self-eval}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}cp{3.3cm}p{2.3cm}p{8.6cm}@{}}
+    \toprule
+    \textbf{STT} & \textbf{Tiêu chí (Trọng số)} & \textbf{Mức tự đánh giá} & \textbf{Minh chứng \& Ghi chú ngắn gọn} \\
+    \midrule
+    1 & \textbf{Chức năng} (40\%) & \textbf{100\%} (40,0\% / 40\%) &
+    Hoàn thành 5 vai trò và 5 luồng nghiệp vụ chính: tìm kiếm autocomplete/lọc phim/suất chiếu; giữ ghế đồng thời (\texttt{FOR UPDATE}, quy tắc ghế lẻ, TTL 10p); đặt vé Customer \& Guest checkout; thanh toán giả lập, webhook HMAC và phát hành vé QR qua Mailpit/SMTP; tra cứu che PII/hủy vé; soát vé \texttt{scopeToCinema}; quản trị dữ liệu gốc, người dùng, dashboard Recharts và API/giao diện \texttt{/admin/bookings} (PR~\#111). \\
+    \midrule
+    2 & \textbf{Kiến trúc API, tài liệu} (15\%) & \textbf{100\%} (15,0\% / 15\%) &
+    Kiến trúc SOA (1 SPA + 3 dịch vụ Express 5 với 3 CSDL PostgreSQL 17 độc lập) và MVC; chuẩn REST \texttt{/api/v1}, phản hồi \texttt{\{data\}} / \texttt{\{data, pagination\}}, validation \texttt{422} (\texttt{fieldErrors}), \texttt{Idempotency-Key}; đặc tả OpenAPI 3.1.0 sinh tự động từ Zod (81 thao tác / 17 tag), \texttt{openapi:lint} đạt, có Swagger UI (\texttt{/api-docs}), SSR \texttt{/share/movies/:slug} và đầy đủ \texttt{README.md} ở từng workspace/module. \\
+    \midrule
+    3 & \textbf{Kiến trúc front-end} (10\%) & \textbf{100\%} (10,0\% / 10\%) &
+    Tổ chức component module hóa kết hợp \texttt{shadcn/ui}; React Router Data Router với 27 thành phần trang tải bất đồng bộ qua \texttt{React.lazy()} và \texttt{route.lazy} (trên 28 route) kèm skeleton fallback; luồng đặt vé theo mẫu Flux (\texttt{BookingContext} + \texttt{bookingReducer}); \texttt{AuthContext} giữ Access Token trong RAM; TanStack Query 5 quản lý cache/đồng bộ server state; biểu mẫu \texttt{react-hook-form} + schema Zod dùng chung từ \texttt{@cinema/shared}. \\
+    \midrule
+    4 & \textbf{Bảo mật, kiểm thử} (15\%) & \textbf{100\%} (15,0\% / 15\%) &
+    Đáp ứng 9/9 hạng mục bảo mật Mục 3.1 (JWT 15p + Refresh rotation/reuse detection, RBAC + anti-IDOR \texttt{scopeToCinema}, CSRF \texttt{Origin}, rate limit \texttt{429}, API key \texttt{timingSafeEqual}, HMAC-SHA256 chống replay 5p, Ed25519 60s, che PII/\texttt{no-store}). Tự động hóa: \texttt{eslint} đạt; Vitest đạt 221 ca \texttt{shared}, 532 ca \texttt{web}, 238 ca \texttt{api} (độ phủ V8 62,32\% Stmts / 65,15\% Lines $\ge 60\%$), 62 ca \texttt{notification}, 54 ca \texttt{payment}; CI chạy 8 bộ tích hợp PostgreSQL 17 thật cùng 5 kịch bản E2E Playwright. \\
+    \midrule
+    5 & \textbf{Giao diện, responsive} (5\%) & \textbf{100\%} (5,0\% / 5\%) &
+    Áp dụng design token thống nhất, hỗ trợ giao diện sáng/tối (\texttt{ThemeContext}), responsive trên 360/768/1280~px (0 tràn ngang qua 164 lượt quét), tối ưu \texttt{MoviePoster} giảm CLS 360~px từ 0,23141 xuống 0,00007, đạt 0 cảnh báo \texttt{axe-core} WCAG AA sau rà soát, hỗ trợ bàn phím và định dạng \texttt{Intl} (\texttt{VND}, \texttt{Asia/Ho\_Chi\_Minh}). \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textbf{Tổng cộng (5 tiêu chí đầu)}} & \textbf{100\%} (85,0\% / 85\%) & Bao phủ toàn bộ yêu cầu bắt buộc (chưa tính điểm cộng mở rộng load test \texttt{autocannon}). \\
+    \bottomrule
+  \end{tabular}
 \end{table}
 
 \subsection{Tổng hợp đóng góp và danh sách phát video minh chứng}
 \begin{itemize}
-  \item \textbf{Tệp Project Contribution Report:} Đầy đủ 2 sheet \texttt{Summary} và \texttt{Tasks} (mỗi thành viên tối thiểu 10 task, không trùng lặp, kèm minh chứng commit/PR/issue).
+  \item \textbf{Tệp Project Contribution Report:} Cấu trúc 2 sheet \texttt{Summary} và \texttt{Tasks} (mỗi thành viên tối thiểu 10 task, không trùng lặp, kèm minh chứng commit/PR/issue; cần hoàn thiện đủ dữ liệu của cả 5 thành viên và kiểm tra lại công thức ô \texttt{I20:I21} trên sheet \texttt{Summary} trước khi nộp).
   \item \textbf{YouTube Playlist của nhóm:} \textit{[Điền đường dẫn YouTube Playlist gồm 5 video cá nhân 1080p có webcam, caption mã Task và thao tác minh chứng trực tiếp trên GitHub]}.
 \end{itemize}
