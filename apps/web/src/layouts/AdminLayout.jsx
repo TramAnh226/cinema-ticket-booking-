@@ -41,8 +41,21 @@ export default function AdminLayout() {
               <NavLink to="/admin/movies" className={navLinkClass}>
                 Phim
               </NavLink>
-              <NavLink to="/admin/genres" className={navLinkClass}>
-                Thể loại
+              <NavLink to="/admin/genres" className={navLinkClass} aria-label="Thể loại">
+                {({ isPending, isActive }) => (
+                  <span className="relative block sm:max-lg:pr-6">
+                    Thể loại
+                    {isPending && !isActive && (
+                      <span
+                        role="status"
+                        className="absolute top-1/2 right-0 -translate-y-1/2 transition-opacity delay-150 starting:opacity-0"
+                      >
+                        <span className="sr-only">Đang tải thể loại…</span>
+                        <span className="block size-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" />
+                      </span>
+                    )}
+                  </span>
+                )}
               </NavLink>
               <NavLink to="/admin/combos" className={navLinkClass}>
                 Combo
