@@ -29,6 +29,41 @@ function hasBlockingPaymentSession(booking) {
   return sessionStatus !== 'failed' && sessionStatus !== 'expired';
 }
 
+function hasBlockingPaymentSessionForAdmin(booking, now = new Date()) {
+  if (!booking || booking.status !== BOOKING_STATUSES.PENDING_PAYMENT) {
+    return false;
+  }
+  const sessionId = booking.payment_session_id ?? booking.paymentSessionId ?? null;
+  const sessionStatus = booking.payment_session_status ?? booking.paymentSessionStatus ?? null;
+  if (sessionStatus === 'failed' || sessionStatus === 'expired') {
+    return false;
+  }
+  if (sessionId) {
+    return true;
+  }
+  const attemptCount = Number(booking.payment_attempt_count ?? booking.paymentAttemptCount ?? 0);
+  const expiresAt = booking.expires_at ?? booking.expiresAt ?? null;
+  if (attemptCount > 0 && (!expiresAt || new Date(expiresAt).getTime() > now.getTime())) {
+    return true;
+  }
+  return false;
+}
+
+function escapeLikePattern(value) {
+  return String(value ?? '')
+    .replaceAll('\\', '\\\\')
+    .replaceAll('%', '\\%')
+    .replaceAll('_', '\\_');
+}
+
+function parseVietnamDayStart(dateStr) {
+  return new Date(`${dateStr}T00:00:00+07:00`);
+}
+
+function parseVietnamNextDayStart(dateStr) {
+  return new Date(Date.parse(`${dateStr}T00:00:00+07:00`) + 24 * 60 * 60 * 1000);
+}
+
 function hasReusablePaymentSession(booking, nowMs = Date.now()) {
   if (!booking || booking.status !== BOOKING_STATUSES.PENDING_PAYMENT) {
     return false;
@@ -432,8 +467,165 @@ export function createBookingModel(
     return { canCancel: true, code: null, reason: null };
   }
 
+  function evaluateAdminCancelEligibility(booking, showtimeStartsAt, now = new Date()) {
+    if (
+      booking.status !== BOOKING_STATUSES.PENDING_PAYMENT &&
+      booking.status !== BOOKING_STATUSES.CONFIRMED
+    ) {
+      return {
+        canAdminCancel: false,
+        code: 'BOOKING_NOT_CANCELLABLE',
+        reason: 'Trạng thái đơn đặt vé hiện tại không cho phép hủy',
+      };
+    }
+    const startsAtMs = new Date(showtimeStartsAt).getTime();
+    if (startsAtMs <= now.getTime()) {
+      return {
+        canAdminCancel: false,
+        code: 'SHOWTIME_ALREADY_STARTED',
+        reason: 'Suất chiếu đã bắt đầu, không thể hủy đơn đặt vé',
+      };
+    }
+    if (hasBlockingPaymentSessionForAdmin(booking, now)) {
+      return {
+        canAdminCancel: false,
+        code: 'PAYMENT_SESSION_ACTIVE',
+        reason:
+          'Đơn đang có phiên thanh toán hoạt động hoặc đang khởi tạo, không thể hủy để tránh xung đột thanh toán',
+      };
+    }
+    return { canAdminCancel: true, code: null, reason: null };
+  }
+
   function toIsoOrNull(val) {
     return val ? new Date(val).toISOString() : null;
+  }
+
+  async function loadAdminBookingDetailById(trxOrDb, bookingId, { adminCancelReason } = {}) {
+    const row = await trxOrDb('bookings as b')
+      .join('showtimes as st', 'st.id', 'b.showtime_id')
+      .join('movies as m', 'm.id', 'st.movie_id')
+      .join('screens as sc', 'sc.id', 'st.screen_id')
+      .join('cinemas as c', 'c.id', 'sc.cinema_id')
+      .leftJoin('users as u', 'u.id', 'b.user_id')
+      .select(
+        'b.id as bookingId',
+        'b.booking_code as bookingCode',
+        'b.user_id as userId',
+        'b.status',
+        'b.seat_subtotal as seatSubtotal',
+        'b.combo_subtotal as comboSubtotal',
+        'b.total_amount as totalAmount',
+        'b.payment_attempt_count as paymentAttemptCount',
+        'b.payment_session_id as paymentSessionId',
+        'b.payment_session_status as paymentSessionStatus',
+        'b.expires_at as expiresAt',
+        'b.cancelled_at as cancelledAt',
+        'b.checked_in_at as checkedInAt',
+        'b.created_at as createdAt',
+        'b.guest_name as guestName',
+        'b.guest_email as guestEmail',
+        'b.guest_phone as guestPhone',
+        'u.full_name as userFullName',
+        'u.email as userEmail',
+        'u.phone as userPhone',
+        'st.id as showtimeId',
+        'st.starts_at as startsAt',
+        'st.format',
+        'm.id as movieId',
+        'm.title as movieTitle',
+        'c.id as cinemaId',
+        'c.name as cinemaName',
+        'sc.id as screenId',
+        'sc.name as screenName',
+      )
+      .where('b.id', bookingId)
+      .first();
+
+    if (!row) return null;
+
+    const [seats, combos] = await Promise.all([
+      trxOrDb('booking_seats as bs')
+        .join('seats as s', 's.id', 'bs.seat_id')
+        .select(
+          's.id',
+          's.row_label as rowLabel',
+          's.col_number as colNumber',
+          's.seat_type as seatType',
+          'bs.seat_price as seatPrice',
+        )
+        .where('bs.booking_id', bookingId)
+        .orderBy('s.row_label', 'asc')
+        .orderBy('s.col_number', 'asc'),
+      trxOrDb('booking_combos as bc')
+        .join('combos as cb', 'cb.id', 'bc.combo_id')
+        .select(
+          'bc.combo_id as comboId',
+          'cb.name',
+          'bc.quantity',
+          'bc.unit_price as unitPrice',
+        )
+        .where('bc.booking_id', bookingId)
+        .orderBy('cb.name', 'asc'),
+    ]);
+
+    const seatLabels = seats.map((s) => `${s.rowLabel}${s.colNumber}`);
+    const cancelInfo = evaluateAdminCancelEligibility(row, row.startsAt);
+    const rawFullName = row.userId ? row.userFullName : row.guestName;
+    const rawEmail = row.userId ? row.userEmail : row.guestEmail;
+    const rawPhone = row.userId ? row.userPhone : row.guestPhone;
+
+    const detail = {
+      bookingId: row.bookingId,
+      bookingCode: row.bookingCode,
+      status: row.status,
+      paymentSessionStatus: row.paymentSessionStatus ?? null,
+      seatSubtotal: Number(row.seatSubtotal),
+      comboSubtotal: Number(row.comboSubtotal),
+      totalAmount: Number(row.totalAmount),
+      createdAt: toIsoOrNull(row.createdAt),
+      expiresAt: toIsoOrNull(row.expiresAt),
+      cancelledAt: toIsoOrNull(row.cancelledAt),
+      checkedInAt: toIsoOrNull(row.checkedInAt),
+      canAdminCancel: cancelInfo.canAdminCancel,
+      seatCount: seatLabels.length,
+      seatLabels,
+      customer: {
+        fullName: rawFullName ?? '',
+        email: rawEmail ?? '',
+        phone: rawPhone ?? '',
+      },
+      showtime: {
+        id: row.showtimeId,
+        movieId: row.movieId,
+        movieTitle: row.movieTitle,
+        cinemaId: row.cinemaId,
+        cinemaName: row.cinemaName,
+        screenId: row.screenId,
+        screenName: row.screenName,
+        startsAt: toIsoOrNull(row.startsAt),
+        format: row.format,
+      },
+      seats: seats.map((s) => ({
+        id: s.id,
+        rowLabel: s.rowLabel,
+        colNumber: Number(s.colNumber),
+        seatType: s.seatType,
+        seatPrice: Number(s.seatPrice),
+      })),
+      combos: combos.map((c) => ({
+        comboId: c.comboId,
+        name: c.name,
+        quantity: Number(c.quantity),
+        unitPrice: Number(c.unitPrice),
+      })),
+    };
+
+    if (adminCancelReason !== undefined) {
+      detail.adminCancelReason = adminCancelReason;
+    }
+
+    return detail;
   }
 
   async function loadBookingDetailById(trxOrDb, bookingId, { maskPii = false } = {}) {
@@ -1678,6 +1870,303 @@ export function createBookingModel(
       }
 
       return loadBookingDetailById(connection, bookingId, { maskPii: false });
+    },
+
+    async findCinemaIdForBooking(bookingId) {
+      const row = await connection('bookings as b')
+        .join('showtimes as st', 'st.id', 'b.showtime_id')
+        .join('screens as sc', 'sc.id', 'st.screen_id')
+        .select('sc.cinema_id as cinemaId')
+        .where('b.id', bookingId)
+        .first();
+      return row?.cinemaId ?? null;
+    },
+
+    async listAdminBookings({
+      page = 1,
+      pageSize = 10,
+      status,
+      cinemaId,
+      showtimeId,
+      q,
+      from,
+      to,
+      scopeCinemaIds = null,
+    } = {}) {
+      if (scopeCinemaIds !== null) {
+        if (!Array.isArray(scopeCinemaIds) || scopeCinemaIds.length === 0) {
+          return {
+            data: [],
+            pagination: { page, pageSize, total: 0, totalPages: 0 },
+          };
+        }
+        if (cinemaId && !scopeCinemaIds.includes(cinemaId)) {
+          return {
+            data: [],
+            pagination: { page, pageSize, total: 0, totalPages: 0 },
+          };
+        }
+      }
+
+      const trimmedQ = typeof q === 'string' ? q.trim() : '';
+      const escapedPattern = trimmedQ ? `%${escapeLikePattern(trimmedQ)}%` : null;
+
+      const applyFilters = (query) => {
+        if (scopeCinemaIds !== null) {
+          query.whereIn('c.id', scopeCinemaIds);
+        }
+        if (cinemaId) {
+          query.where('c.id', cinemaId);
+        }
+        if (status) {
+          query.where('b.status', status);
+        }
+        if (showtimeId) {
+          query.where('b.showtime_id', showtimeId);
+        }
+        if (from) {
+          query.where('b.created_at', '>=', parseVietnamDayStart(from));
+        }
+        if (to) {
+          query.where('b.created_at', '<', parseVietnamNextDayStart(to));
+        }
+        if (escapedPattern) {
+          query.where((builder) => {
+            builder
+              .whereRaw("b.booking_code ILIKE ? ESCAPE '\\'", [escapedPattern])
+              .orWhereRaw("COALESCE(u.email, '') ILIKE ? ESCAPE '\\'", [escapedPattern])
+              .orWhereRaw("COALESCE(u.phone, '') ILIKE ? ESCAPE '\\'", [escapedPattern])
+              .orWhereRaw("COALESCE(b.guest_email, '') ILIKE ? ESCAPE '\\'", [escapedPattern])
+              .orWhereRaw("COALESCE(b.guest_phone, '') ILIKE ? ESCAPE '\\'", [escapedPattern]);
+          });
+        }
+      };
+
+      const baseJoin = () =>
+        connection('bookings as b')
+          .join('showtimes as st', 'st.id', 'b.showtime_id')
+          .join('movies as m', 'm.id', 'st.movie_id')
+          .join('screens as sc', 'sc.id', 'st.screen_id')
+          .join('cinemas as c', 'c.id', 'sc.cinema_id')
+          .leftJoin('users as u', 'u.id', 'b.user_id');
+
+      const [rows, countRow] = await Promise.all([
+        baseJoin()
+          .select(
+            'b.id as bookingId',
+            'b.booking_code as bookingCode',
+            'b.user_id as userId',
+            'b.status',
+            'b.total_amount as totalAmount',
+            'b.payment_attempt_count as paymentAttemptCount',
+            'b.payment_session_id as paymentSessionId',
+            'b.payment_session_status as paymentSessionStatus',
+            'b.created_at as createdAt',
+            'b.expires_at as expiresAt',
+            'b.cancelled_at as cancelledAt',
+            'b.checked_in_at as checkedInAt',
+            'b.guest_name as guestName',
+            'b.guest_email as guestEmail',
+            'b.guest_phone as guestPhone',
+            'u.full_name as userFullName',
+            'u.email as userEmail',
+            'u.phone as userPhone',
+            'st.id as showtimeId',
+            'st.starts_at as startsAt',
+            'st.format',
+            'm.id as movieId',
+            'm.title as movieTitle',
+            'c.id as cinemaId',
+            'c.name as cinemaName',
+            'sc.id as screenId',
+            'sc.name as screenName',
+          )
+          .modify(applyFilters)
+          .orderBy('b.created_at', 'desc')
+          .orderBy('b.id', 'desc')
+          .limit(pageSize)
+          .offset((page - 1) * pageSize),
+        baseJoin().modify(applyFilters).count('* as total').first(),
+      ]);
+
+      const bookingIds = rows.map((r) => r.bookingId);
+      const seatRows =
+        bookingIds.length > 0
+          ? await connection('booking_seats as bs')
+              .join('seats as s', 's.id', 'bs.seat_id')
+              .select('bs.booking_id as bookingId', 's.row_label as rowLabel', 's.col_number as colNumber')
+              .whereIn('bs.booking_id', bookingIds)
+              .orderBy('s.row_label', 'asc')
+              .orderBy('s.col_number', 'asc')
+          : [];
+
+      const seatMap = new Map();
+      for (const s of seatRows) {
+        if (!seatMap.has(s.bookingId)) seatMap.set(s.bookingId, []);
+        seatMap.get(s.bookingId).push(`${s.rowLabel}${s.colNumber}`);
+      }
+
+      const now = new Date();
+      const data = rows.map((row) => {
+        const labels = seatMap.get(row.bookingId) ?? [];
+        const cancelInfo = evaluateAdminCancelEligibility(row, row.startsAt, now);
+        const rawFullName = row.userId ? row.userFullName : row.guestName;
+        const rawEmail = row.userId ? row.userEmail : row.guestEmail;
+        const rawPhone = row.userId ? row.userPhone : row.guestPhone;
+
+        return {
+          bookingId: row.bookingId,
+          bookingCode: row.bookingCode,
+          status: row.status,
+          paymentSessionStatus: row.paymentSessionStatus ?? null,
+          totalAmount: Number(row.totalAmount),
+          createdAt: toIsoOrNull(row.createdAt),
+          expiresAt: toIsoOrNull(row.expiresAt),
+          cancelledAt: toIsoOrNull(row.cancelledAt),
+          checkedInAt: toIsoOrNull(row.checkedInAt),
+          canAdminCancel: cancelInfo.canAdminCancel,
+          seatCount: labels.length,
+          seatLabels: labels,
+          customer: {
+            fullName: rawFullName ?? '',
+            email: rawEmail ?? '',
+            phone: rawPhone ?? '',
+          },
+          showtime: {
+            id: row.showtimeId,
+            movieId: row.movieId,
+            movieTitle: row.movieTitle,
+            cinemaId: row.cinemaId,
+            cinemaName: row.cinemaName,
+            screenId: row.screenId,
+            screenName: row.screenName,
+            startsAt: toIsoOrNull(row.startsAt),
+            format: row.format,
+          },
+        };
+      });
+
+      const total = Number(countRow?.total ?? 0);
+      return {
+        data,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.ceil(total / pageSize),
+        },
+      };
+    },
+
+    async getAdminBookingById({ bookingId }) {
+      const detail = await loadAdminBookingDetailById(connection, bookingId);
+      if (!detail) {
+        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
+      }
+      return detail;
+    },
+
+    async adminCancelBooking({ bookingId, adminUserId, reason, notificationClient, requestId }) {
+      const normalizedReason = String(reason ?? '').trim();
+
+      const summary = await connection('bookings')
+        .select('id', 'showtime_id')
+        .where({ id: bookingId })
+        .first();
+
+      if (!summary) {
+        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
+      }
+
+      const txResult = await withBookingPaymentLock(bookingId, () =>
+        connection.transaction(async (trx) => {
+          const showtime = await trx('showtimes')
+            .where({ id: summary.showtime_id })
+            .forUpdate()
+            .first();
+
+          const booking = await trx('bookings').where({ id: bookingId }).forUpdate().first();
+          if (!booking || !showtime) {
+            throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
+          }
+
+          const now = await getTransactionNow(trx);
+          const eligibility = evaluateAdminCancelEligibility(booking, showtime.starts_at, now);
+          if (!eligibility.canAdminCancel) {
+            throw new AppError(409, eligibility.code, eligibility.reason);
+          }
+
+          const previousStatus = booking.status;
+          const transitioned = await applyBookingTransition(trx, {
+            bookingId: booking.id,
+            to: BOOKING_STATUSES.CANCELLED,
+            actor: `admin:${adminUserId}`,
+            now,
+          });
+
+          if (!transitioned) {
+            throw new AppError(
+              409,
+              'BOOKING_NOT_CANCELLABLE',
+              'Trạng thái đơn đặt vé đã thay đổi, không thể hủy.',
+            );
+          }
+
+          const detail = await loadAdminBookingDetailById(trx, booking.id, {
+            adminCancelReason: normalizedReason,
+          });
+
+          let emailRecipient = null;
+          if (previousStatus === BOOKING_STATUSES.CONFIRMED) {
+            if (booking.user_id) {
+              const owner = await trx('users')
+                .select('email', 'full_name')
+                .where({ id: booking.user_id })
+                .first();
+              if (owner?.email) {
+                emailRecipient = { to: owner.email, fullName: owner.full_name };
+              }
+            } else if (booking.guest_email) {
+              emailRecipient = { to: booking.guest_email, fullName: booking.guest_name };
+            }
+          }
+
+          return { detail, previousStatus, emailRecipient };
+        }),
+      );
+
+      logger.info(
+        {
+          event: 'admin.booking.cancelled',
+          requestId,
+          actorUserId: adminUserId,
+          bookingId: txResult.detail.bookingId,
+          bookingCode: txResult.detail.bookingCode,
+          previousStatus: txResult.previousStatus,
+          reason: normalizedReason,
+          cancelledAt: txResult.detail.cancelledAt,
+          refunded: false,
+        },
+        'Admin đã hủy đơn đặt vé (không tự động hoàn tiền)',
+      );
+
+      if (txResult.emailRecipient) {
+        dispatchBookingCancelledNotification(notificationClient, {
+          bookingId: txResult.detail.bookingId,
+          to: txResult.emailRecipient.to,
+          data: {
+            fullName: txResult.emailRecipient.fullName,
+            bookingCode: txResult.detail.bookingCode,
+            movieTitle: txResult.detail.showtime.movieTitle,
+            startsAt: txResult.detail.showtime.startsAt,
+            seats: txResult.detail.seats.map((seat) => `${seat.rowLabel}${seat.colNumber}`),
+            cancelledAt: txResult.detail.cancelledAt,
+          },
+          requestId,
+        });
+      }
+
+      return txResult.detail;
     },
   };
 }
