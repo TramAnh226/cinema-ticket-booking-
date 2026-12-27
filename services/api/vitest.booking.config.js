@@ -4,7 +4,6 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: [
-      'test/**/*.test.js',
       'test/booking.integration.js',
       'test/staff-seed.integration.js',
       'test/demo-users.integration.js',

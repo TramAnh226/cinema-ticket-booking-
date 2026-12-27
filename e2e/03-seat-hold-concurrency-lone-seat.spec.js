@@ -4,6 +4,7 @@ import {
   API_URL,
   assertStackHealthy,
   findPlayableShowtime,
+  postWithRateLimitRetry,
   seatButtonLocator,
 } from './helpers/e2eHelpers.js';
 
@@ -21,6 +22,7 @@ test.describe('Flow 3: Quy tắc ghế lẻ (E2) & chống tranh chấp giữ gh
 
     const contextA = await browser.newContext();
     const contextB = await browser.newContext();
+    let heldByPageA = null;
 
     try {
       const pageA = await contextA.newPage();
@@ -45,7 +47,23 @@ test.describe('Flow 3: Quy tắc ghế lẻ (E2) & chống tranh chấp giữ gh
 
       const continueBtn = pageA.getByRole('button', { name: /Tiếp tục chọn bắp nước/i });
       await expect(continueBtn).toBeEnabled();
-      await continueBtn.click();
+      const [holdResponse] = await Promise.all([
+        pageA.waitForResponse(
+          (res) =>
+            res.url().includes('/api/v1/seat-holds') &&
+            res.request().method() === 'POST' &&
+            res.status() === 201,
+        ),
+        continueBtn.click(),
+      ]);
+      const holdHeaders = holdResponse.request().headers();
+      const holdPayload = await holdResponse.json().catch(() => null);
+      if (holdPayload?.data?.holdId && holdHeaders['x-guest-token']) {
+        heldByPageA = {
+          holdId: holdPayload.data.holdId,
+          guestToken: holdHeaders['x-guest-token'],
+        };
+      }
       await pageA.waitForURL(new RegExp(`/showtimes/${showtime.id}/checkout`));
 
       // 2. Người dùng B mở sơ đồ ghế -> các ghế User A đang giữ phải bị disable (đang giữ)
@@ -55,11 +73,11 @@ test.describe('Flow 3: Quy tắc ghế lẻ (E2) & chống tranh chấp giữ gh
       }
 
       // 3. Kiểm chứng thêm ở tầng API: Guest B gọi POST /seat-holds cùng ghế bị trả 409
-      const guestSessionRes = await request.post(`${API_URL}/guest-sessions`);
+      const guestSessionRes = await postWithRateLimitRetry(request, `${API_URL}/guest-sessions`);
       expect(guestSessionRes.status()).toBe(201);
       const { guestToken } = (await guestSessionRes.json()).data;
 
-      const conflictRes = await request.post(`${API_URL}/seat-holds`, {
+      const conflictRes = await postWithRateLimitRetry(request, `${API_URL}/seat-holds`, {
         headers: {
           'X-Guest-Token': guestToken,
           'Idempotency-Key': crypto.randomUUID(),
@@ -73,6 +91,13 @@ test.describe('Flow 3: Quy tắc ghế lẻ (E2) & chống tranh chấp giữ gh
       const conflictBody = await conflictRes.json();
       expect(conflictBody.error?.code).toBe('SEAT_TAKEN');
     } finally {
+      if (heldByPageA) {
+        await request
+          .delete(`${API_URL}/seat-holds/${heldByPageA.holdId}`, {
+            headers: { 'X-Guest-Token': heldByPageA.guestToken },
+          })
+          .catch(() => null);
+      }
       await contextA.close();
       await contextB.close();
     }
@@ -91,8 +116,8 @@ test.describe('Flow 3: Quy tắc ghế lẻ (E2) & chống tranh chấp giữ gh
     const contestedSeatId = chosenSeats[0].id;
 
     const [sessionResA, sessionResB] = await Promise.all([
-      request.post(`${API_URL}/guest-sessions`),
-      request.post(`${API_URL}/guest-sessions`),
+      postWithRateLimitRetry(request, `${API_URL}/guest-sessions`),
+      postWithRateLimitRetry(request, `${API_URL}/guest-sessions`),
     ]);
     expect(sessionResA.status()).toBe(201);
     expect(sessionResB.status()).toBe(201);
@@ -105,7 +130,7 @@ test.describe('Flow 3: Quy tắc ghế lẻ (E2) & chống tranh chấp giữ gh
 
     try {
       const [resA, resB] = await Promise.all([
-        request.post(`${API_URL}/seat-holds`, {
+        postWithRateLimitRetry(request, `${API_URL}/seat-holds`, {
           headers: {
             'X-Guest-Token': tokenA,
             'Idempotency-Key': crypto.randomUUID(),
@@ -115,7 +140,7 @@ test.describe('Flow 3: Quy tắc ghế lẻ (E2) & chống tranh chấp giữ gh
             seatIds: [contestedSeatId],
           },
         }),
-        request.post(`${API_URL}/seat-holds`, {
+        postWithRateLimitRetry(request, `${API_URL}/seat-holds`, {
           headers: {
             'X-Guest-Token': tokenB,
             'Idempotency-Key': crypto.randomUUID(),

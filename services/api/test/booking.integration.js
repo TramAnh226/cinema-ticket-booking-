@@ -58,32 +58,6 @@ const db = createKnex({
   },
 });
 
-const requiredMigrations = [
-  '202612070001_create_users.js',
-  '202612070002_create_refresh_tokens.js',
-  '202612070003_create_cinema_staff_assignments.js',
-  '202612080001_create_movie_catalog.js',
-  '202612080002_add_movie_search_indexes.js',
-  '202612090001_create_cinemas.js',
-  '202612090002_create_screens.js',
-  '202612090003_create_seats.js',
-  '202612090004_create_pricing_rules.js',
-  '202612090005_create_combos.js',
-  '202612090006_add_cinema_staff_assignments_fk.js',
-  '202612090007_create_showtimes.js',
-  '202612090008_create_seat_holds.js',
-  '202612090009_create_bookings.js',
-  '202612090010_create_booking_seats.js',
-  '202612090011_create_booking_combos.js',
-  '202612090012_create_processed_webhook_events.js',
-  '202612100001_alter_money_columns_to_bigint.js',
-  '202612150001_create_guest_sessions.js',
-  '202612150002_create_idempotency_keys.js',
-  '202612160001_align_hold_booking_schema_v22.js',
-  '202612160002_align_bookings_v22.js',
-  '202612160003_add_booking_payment_and_lifecycle_columns.js',
-];
-
 const bookingModel = createBookingModel(db);
 const guestSessionModel = createKnexGuestSessionModel(db);
 const idempotencyModel = createKnexIdempotencyModel(db);
@@ -126,9 +100,7 @@ let combo;
 
 beforeAll(async () => {
   await admin.raw('CREATE SCHEMA ??', [schema]);
-  for (const name of requiredMigrations) {
-    await db.migrate.up({ name });
-  }
+  await db.migrate.latest();
 });
 
 afterAll(async () => {

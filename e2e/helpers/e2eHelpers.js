@@ -22,24 +22,44 @@ export function getVietnamDateOffset(daysAhead = 0) {
   return `${map.year}-${map.month}-${map.day}`;
 }
 
-export async function assertStackHealthy(request) {
+export async function assertStackHealthy(
+  request,
+  { timeoutMs = 15_000, intervalMs = 500 } = {},
+) {
   const checks = [
-    ['Core API', `${API_ORIGIN}/health`],
-    ['Payment Service', `${PAYMENT_URL}/health`],
-    ['Notification Service', `${NOTIFICATION_URL}/health`],
+    ['Core API', `${API_ORIGIN}/health?db=true`],
+    ['Payment Service', `${PAYMENT_URL}/health?db=true`],
+    ['Notification Service', `${NOTIFICATION_URL}/health?db=true`],
   ];
 
+  const deadline = Date.now() + timeoutMs;
   for (const [name, url] of checks) {
-    const res = await request.get(url);
-    if (!res.ok()) {
-      throw new Error(`${name} is not healthy at ${url} (HTTP ${res.status()})`);
+    let lastError = 'no response';
+    let healthy = false;
+
+    while (Date.now() <= deadline) {
+      try {
+        const res = await request.get(url);
+        if (res.ok()) {
+          healthy = true;
+          break;
+        }
+        lastError = `HTTP ${res.status()}`;
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+      }
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    }
+
+    if (!healthy) {
+      throw new Error(`${name} is not healthy at ${url} (${lastError})`);
     }
   }
 }
 
 /**
- * Tìm một suất chiếu `on_sale` còn đủ ghế trống liên tiếp ở đầu dãy (tránh lỗi ghế lẻ E2)
- * và cách hiện tại tối thiểu `minHoursAhead` giờ (đảm bảo kiểm thử được hủy vé >= 2h).
+ * Tìm một suất chiếu `on_sale` có bảng giá (`pricing !== null`), còn đủ ghế trống liên tiếp ở đầu dãy
+ * (tránh lỗi ghế lẻ E2) và cách hiện tại tối thiểu `minHoursAhead` giờ (đảm bảo kiểm thử được hủy vé >= 2h).
  */
 export async function findPlayableShowtime(
   request,
@@ -60,6 +80,11 @@ export async function findPlayableShowtime(
     );
 
     for (const showtime of candidates) {
+      const detailRes = await request.get(`${API_URL}/showtimes/${showtime.id}`);
+      if (!detailRes.ok()) continue;
+      const detail = (await detailRes.json()).data;
+      if (!detail || detail.status !== 'on_sale' || detail.pricing == null) continue;
+
       const seatRes = await request.get(`${API_URL}/showtimes/${showtime.id}/seats`);
       if (!seatRes.ok()) continue;
       const seatBody = await seatRes.json();
@@ -92,7 +117,7 @@ export async function findPlayableShowtime(
           const chosenSeats = run.slice(0, minConsecutiveSeats);
           const loneSeatPick = run[1]; // chừa run[0] ở mép tạo đúng 1 ghế lẻ
           return {
-            showtime,
+            showtime: { ...showtime, pricing: detail.pricing },
             seats,
             chosenSeats,
             chosenLabels: chosenSeats.map((s) => `${s.rowLabel}${s.colNumber}`),
@@ -105,7 +130,7 @@ export async function findPlayableShowtime(
   }
 
   throw new Error(
-    'Không tìm thấy suất chiếu on_sale phù hợp trong 10 ngày tới. Hãy đảm bảo đã chạy seed dữ liệu mẫu.',
+    'Không tìm thấy suất chiếu on_sale phù hợp (có bảng giá và đủ ghế trống) trong 10 ngày tới. Hãy đảm bảo đã chạy seed dữ liệu mẫu.',
   );
 }
 
@@ -388,13 +413,13 @@ export async function createConfirmedBookingForStaff(request, { email, password 
     );
   }
 
-  const guestSessionRes = await request.post(`${API_URL}/guest-sessions`);
+  const guestSessionRes = await postWithRateLimitRetry(request, `${API_URL}/guest-sessions`);
   if (guestSessionRes.status() !== 201) {
     throw new Error(`Tạo guest session thất bại: HTTP ${guestSessionRes.status()}`);
   }
   const { guestToken } = (await guestSessionRes.json()).data;
 
-  const holdRes = await request.post(`${API_URL}/seat-holds`, {
+  const holdRes = await postWithRateLimitRetry(request, `${API_URL}/seat-holds`, {
     headers: {
       'X-Guest-Token': guestToken,
       'Idempotency-Key': crypto.randomUUID(),
