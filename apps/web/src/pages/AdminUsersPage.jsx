@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useOptionalAuth } from '@/contexts/AuthContext';
+import { applyServerFieldErrors } from '@/lib/formFieldErrors';
 import {
   assignAdminUserCinemas,
   createAdminUser,
@@ -62,6 +63,8 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
 
   const [cinemas, setCinemas] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [updatingUserId, setUpdatingUserId] = useState(null);
   const [assignTarget, setAssignTarget] = useState(null);
   const [selectedCinemaIds, setSelectedCinemaIds] = useState([]);
   const [manualCinemaId, setManualCinemaId] = useState('');
@@ -75,6 +78,7 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
   const createPhoneId = useId();
   const createPasswordId = useId();
   const createRoleId = useId();
+  const manualCinemaInputId = useId();
 
   const createForm = useForm({
     resolver: zodResolver(adminCreateUserSchema),
@@ -177,16 +181,22 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
   };
 
   const handleRoleChange = async (targetUser, nextRole) => {
+    if (updatingUserId === targetUser.id) return;
+    setUpdatingUserId(targetUser.id);
     try {
       const res = await updateUserFn(targetUser.id, { role: nextRole });
       setUsers((prev) => prev.map((u) => (u.id === targetUser.id ? res.data : u)));
       toast.success(`Đã cập nhật vai trò cho ${targetUser.fullName}`);
     } catch (err) {
       toast.error(err.message || 'Không thể cập nhật vai trò');
+    } finally {
+      setUpdatingUserId((current) => (current === targetUser.id ? null : current));
     }
   };
 
   const handleToggleActive = async (targetUser) => {
+    if (updatingUserId === targetUser.id) return;
+    setUpdatingUserId(targetUser.id);
     try {
       const res = await updateUserFn(targetUser.id, { isActive: !targetUser.isActive });
       setUsers((prev) => prev.map((u) => (u.id === targetUser.id ? res.data : u)));
@@ -197,6 +207,8 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
       );
     } catch (err) {
       toast.error(err.message || 'Không thể thay đổi trạng thái tài khoản');
+    } finally {
+      setUpdatingUserId((current) => (current === targetUser.id ? null : current));
     }
   };
 
@@ -240,6 +252,7 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
   };
 
   const handleCreateUser = async (values) => {
+    setCreateError('');
     try {
       await createUserFn({
         ...values,
@@ -248,10 +261,20 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
       toast.success('Đã tạo tài khoản người dùng mới');
       createForm.reset();
       setCreateOpen(false);
-      setPage(1);
-      await loadUsers();
+      if (page !== 1) {
+        setPage(1);
+      } else {
+        await loadUsers();
+      }
     } catch (err) {
-      toast.error(err.message || 'Không thể tạo tài khoản');
+      applyServerFieldErrors(err, createForm.setError, [
+        'fullName',
+        'email',
+        'phone',
+        'password',
+        'role',
+      ]);
+      setCreateError(err.message || 'Không thể tạo tài khoản');
     }
   };
 
@@ -264,7 +287,14 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
             Tạo tài khoản nhân sự, cập nhật vai trò, khóa/mở khóa và gán cụm rạp cho Staff/Manager.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>Tạo người dùng</Button>
+        <Button
+          onClick={() => {
+            setCreateError('');
+            setCreateOpen(true);
+          }}
+        >
+          Tạo người dùng
+        </Button>
       </div>
 
       <Card>
@@ -366,6 +396,7 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
                 <tbody className="divide-y divide-border">
                   {users.map((u) => {
                     const isSelf = u.id === activeUser.id;
+                    const isRowUpdating = updatingUserId === u.id;
                     const canAssignCinema = u.role === ROLES.STAFF || u.role === ROLES.MANAGER;
                     return (
                       <tr key={u.id}>
@@ -379,7 +410,7 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
                             aria-label={`Vai trò của ${u.fullName}`}
                             className={SELECT_CLASS}
                             value={u.role}
-                            disabled={isSelf}
+                            disabled={isSelf || isRowUpdating}
                             onChange={(e) => handleRoleChange(u, e.target.value)}
                           >
                             {ROLE_OPTIONS.map((opt) => (
@@ -406,6 +437,7 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
                                 type="button"
                                 size="sm"
                                 variant="outline"
+                                disabled={isRowUpdating}
                                 onClick={() => openAssignDialog(u)}
                               >
                                 Gán rạp
@@ -415,7 +447,7 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
                               type="button"
                               size="sm"
                               variant={u.isActive ? 'destructive' : 'outline'}
-                              disabled={isSelf}
+                              disabled={isSelf || isRowUpdating}
                               onClick={() => handleToggleActive(u)}
                             >
                               {u.isActive ? 'Khóa' : 'Mở khóa'}
@@ -431,7 +463,7 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
           )}
 
           {pagination.totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-sm">
               <span className="text-muted-foreground">
                 Trang {pagination.page} / {pagination.totalPages} ({pagination.total} tài khoản)
               </span>
@@ -460,7 +492,13 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
         </CardContent>
       </Card>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) setCreateError('');
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Tạo tài khoản người dùng</DialogTitle>
@@ -474,11 +512,27 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
             onSubmit={createForm.handleSubmit(handleCreateUser)}
             noValidate
           >
+            {createError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-card-foreground dark:text-destructive"
+              >
+                {createError}
+              </div>
+            )}
+
             <div className="grid gap-1">
               <Label htmlFor={createNameId}>Họ và tên</Label>
-              <Input id={createNameId} {...createForm.register('fullName')} />
+              <Input
+                id={createNameId}
+                aria-invalid={Boolean(createForm.formState.errors.fullName)}
+                aria-describedby={
+                  createForm.formState.errors.fullName ? `${createNameId}-error` : undefined
+                }
+                {...createForm.register('fullName')}
+              />
               {createForm.formState.errors.fullName && (
-                <p className="text-xs text-destructive">
+                <p id={`${createNameId}-error`} className="text-xs text-destructive">
                   {createForm.formState.errors.fullName.message}
                 </p>
               )}
@@ -486,9 +540,17 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
 
             <div className="grid gap-1">
               <Label htmlFor={createEmailId}>Email</Label>
-              <Input id={createEmailId} type="email" {...createForm.register('email')} />
+              <Input
+                id={createEmailId}
+                type="email"
+                aria-invalid={Boolean(createForm.formState.errors.email)}
+                aria-describedby={
+                  createForm.formState.errors.email ? `${createEmailId}-error` : undefined
+                }
+                {...createForm.register('email')}
+              />
               {createForm.formState.errors.email && (
-                <p className="text-xs text-destructive">
+                <p id={`${createEmailId}-error`} className="text-xs text-destructive">
                   {createForm.formState.errors.email.message}
                 </p>
               )}
@@ -499,13 +561,17 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
               <Input
                 id={createPhoneId}
                 type="tel"
+                aria-invalid={Boolean(createForm.formState.errors.phone)}
+                aria-describedby={
+                  createForm.formState.errors.phone ? `${createPhoneId}-error` : undefined
+                }
                 {...createForm.register('phone', {
                   setValueAs: (value) =>
                     typeof value === 'string' && value.trim() === '' ? null : value,
                 })}
               />
               {createForm.formState.errors.phone && (
-                <p className="text-xs text-destructive">
+                <p id={`${createPhoneId}-error`} className="text-xs text-destructive">
                   {createForm.formState.errors.phone.message}
                 </p>
               )}
@@ -513,9 +579,17 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
 
             <div className="grid gap-1">
               <Label htmlFor={createPasswordId}>Mật khẩu</Label>
-              <Input id={createPasswordId} type="password" {...createForm.register('password')} />
+              <Input
+                id={createPasswordId}
+                type="password"
+                aria-invalid={Boolean(createForm.formState.errors.password)}
+                aria-describedby={
+                  createForm.formState.errors.password ? `${createPasswordId}-error` : undefined
+                }
+                {...createForm.register('password')}
+              />
               {createForm.formState.errors.password && (
-                <p className="text-xs text-destructive">
+                <p id={`${createPasswordId}-error`} className="text-xs text-destructive">
                   {createForm.formState.errors.password.message}
                 </p>
               )}
@@ -523,13 +597,26 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
 
             <div className="grid gap-1">
               <Label htmlFor={createRoleId}>Vai trò</Label>
-              <select id={createRoleId} className={SELECT_CLASS} {...createForm.register('role')}>
+              <select
+                id={createRoleId}
+                className={SELECT_CLASS}
+                aria-invalid={Boolean(createForm.formState.errors.role)}
+                aria-describedby={
+                  createForm.formState.errors.role ? `${createRoleId}-error` : undefined
+                }
+                {...createForm.register('role')}
+              >
                 {ROLE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
                 ))}
               </select>
+              {createForm.formState.errors.role && (
+                <p id={`${createRoleId}-error`} className="text-xs text-destructive">
+                  {createForm.formState.errors.role.message}
+                </p>
+              )}
             </div>
 
             <DialogFooter>
@@ -549,7 +636,8 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
           <DialogHeader>
             <DialogTitle>Gán cụm rạp cho {assignTarget?.fullName}</DialogTitle>
             <DialogDescription>
-              Phạm vi rạp có hiệu lực ngay sau khi người dùng làm mới access token (tối đa 15 phút).
+              Phạm vi rạp có hiệu lực ngay cho các yêu cầu tiếp theo của người dùng (hệ thống kiểm
+              tra trực tiếp phân công cụm rạp).
             </DialogDescription>
           </DialogHeader>
 
@@ -572,12 +660,16 @@ export default function AdminUsersPage({ currentUserOverride, apiOverride }) {
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">
+                <Label
+                  htmlFor={manualCinemaInputId}
+                  className="block text-xs font-normal text-muted-foreground"
+                >
                   Nhập UUID cụm rạp cần phân công (danh sách cụm rạp tự động hiển thị khi API Rạp được
                   tích hợp):
-                </p>
+                </Label>
                 <div className="flex gap-2">
                   <Input
+                    id={manualCinemaInputId}
                     placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                     value={manualCinemaId}
                     onChange={(e) => setManualCinemaId(e.target.value)}

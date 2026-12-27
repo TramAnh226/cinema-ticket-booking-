@@ -227,4 +227,179 @@ describe('Account, Password Reset/Change & Admin Users FE Pages', () => {
       ),
     );
   });
+
+  it('maps server 422 fieldErrors on Profile, ForgotPassword, ResetPassword, and AdminUsers create modal', async () => {
+    const user = userEvent.setup();
+    const forgotErr = Object.assign(new Error('Dữ liệu đầu vào không hợp lệ'), {
+      status: 422,
+      details: { fieldErrors: { email: ['Email không tồn tại trong hệ thống'] } },
+    });
+
+    const { unmount: unmountForgot } = render(
+      <MemoryRouter>
+        <ForgotPasswordPage onSubmitForgot={vi.fn().mockRejectedValue(forgotErr)} />
+      </MemoryRouter>,
+    );
+    await user.type(screen.getByLabelText('Email'), 'bad@example.com');
+    await user.click(screen.getByRole('button', { name: 'Gửi hướng dẫn đặt lại mật khẩu' }));
+    expect(await screen.findByText('Email không tồn tại trong hệ thống')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+    unmountForgot();
+
+    const resetErr = Object.assign(new Error('Dữ liệu đầu vào không hợp lệ'), {
+      status: 422,
+      details: { fieldErrors: { newPassword: ['Mật khẩu quá yếu'] } },
+    });
+    const { unmount: unmountReset } = render(
+      <MemoryRouter initialEntries={['/reset-password?token=token1234567890abcdef']}>
+        <Routes>
+          <Route
+            path="/reset-password"
+            element={<ResetPasswordHarness onSubmitReset={vi.fn().mockRejectedValue(resetErr)} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.type(screen.getByLabelText('Mật khẩu mới'), 'ValidPass1');
+    await user.type(screen.getByLabelText('Xác nhận mật khẩu mới'), 'ValidPass1');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt lại mật khẩu' }));
+    expect(await screen.findByText('Mật khẩu quá yếu')).toBeInTheDocument();
+    expect(screen.getByLabelText('Mật khẩu mới')).toHaveAttribute('aria-invalid', 'true');
+    unmountReset();
+
+    const profileErr = Object.assign(new Error('Dữ liệu đầu vào không hợp lệ'), {
+      status: 422,
+      details: { fieldErrors: { phone: ['Số điện thoại không đúng định dạng Việt Nam'] } },
+    });
+    const { unmount: unmountProfile } = render(
+      <MemoryRouter>
+        <ProfilePage
+          initialUser={{
+            id: 'u1',
+            fullName: 'Nguyễn An',
+            email: 'an@example.com',
+            phone: '0901234567',
+            role: ROLES.CUSTOMER,
+            emailVerifiedAt: null,
+            cinemaIds: [],
+          }}
+          onUpdateProfile={vi.fn().mockRejectedValue(profileErr)}
+          onChangePassword={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(
+      await screen.findByText('Số điện thoại không đúng định dạng Việt Nam'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Số điện thoại')).toHaveAttribute('aria-invalid', 'true');
+    unmountProfile();
+
+    const createErr = Object.assign(new Error('Không thể tạo tài khoản mới'), {
+      status: 422,
+      details: { fieldErrors: { email: ['Email đã được đăng ký'] } },
+    });
+    const createMock = vi.fn().mockRejectedValueOnce(createErr).mockResolvedValueOnce({ data: {} });
+    const fetchUsersMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'u-p1',
+            fullName: 'Trang Một',
+            email: 'p1@cinema.vn',
+            phone: null,
+            role: ROLES.STAFF,
+            isActive: true,
+            cinemaIds: [],
+          },
+        ],
+        pagination: { page: 1, pageSize: 10, total: 11, totalPages: 2 },
+      })
+      .mockResolvedValue({
+        data: [
+          {
+            id: 'u-p2',
+            fullName: 'Trang Hai',
+            email: 'p2@cinema.vn',
+            phone: null,
+            role: ROLES.STAFF,
+            isActive: true,
+            cinemaIds: [],
+          },
+        ],
+        pagination: { page: 2, pageSize: 10, total: 11, totalPages: 2 },
+      });
+
+    let resolvePatch;
+    const updateMock = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePatch = resolve;
+        }),
+    );
+
+    render(
+      <MemoryRouter>
+        <AdminUsersPage
+          currentUserOverride={{ id: 'u-admin', role: ROLES.ADMIN }}
+          apiOverride={{
+            fetchAdminUsers: fetchUsersMock,
+            fetchAvailableCinemas: vi.fn().mockResolvedValue([]),
+            assignAdminUserCinemas: vi.fn(),
+            updateAdminUser: updateMock,
+            createAdminUser: createMock,
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Trang Một')).toBeInTheDocument();
+
+    // Verify manual UUID input has accessible label when cinemas list is empty
+    await user.click(screen.getByRole('button', { name: 'Gán rạp' }));
+    expect(await screen.findByLabelText(/Nhập UUID cụm rạp cần phân công/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hủy' }));
+
+    // Go to page 2 and verify row lock during PATCH
+    await user.click(screen.getByRole('button', { name: 'Sau' }));
+    expect(await screen.findByText('Trang Hai')).toBeInTheDocument();
+    expect(fetchUsersMock).toHaveBeenCalledTimes(2);
+
+    const roleSelect = screen.getByLabelText('Vai trò của Trang Hai');
+    const lockBtn = screen.getByRole('button', { name: 'Khóa' });
+    await user.click(lockBtn);
+    expect(lockBtn).toBeDisabled();
+    expect(roleSelect).toBeDisabled();
+    resolvePatch({
+      data: {
+        id: 'u-p2',
+        fullName: 'Trang Hai',
+        email: 'p2@cinema.vn',
+        phone: null,
+        role: ROLES.STAFF,
+        isActive: false,
+        cinemaIds: [],
+      },
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Mở khóa' })).not.toBeDisabled(),
+    );
+
+    // Create modal: 422 maps fieldErrors + inline alert; succeeding on page 2 reloads page 1 once
+    await user.click(screen.getByRole('button', { name: 'Tạo người dùng' }));
+    await user.type(screen.getByLabelText('Họ và tên'), 'Lê Mới');
+    await user.type(screen.getByLabelText('Email'), 'dup@cinema.vn');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'Secret123');
+    await user.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không thể tạo tài khoản mới');
+    expect(await screen.findByText('Email đã được đăng ký')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchUsersMock).toHaveBeenCalledTimes(3));
+    expect(fetchUsersMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+  });
 });

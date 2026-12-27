@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useOptionalAuth } from '@/contexts/AuthContext';
+import { applyServerFieldErrors } from '@/lib/formFieldErrors';
 
 const ROLE_LABELS = {
   customer: 'Khách hàng',
@@ -108,6 +109,7 @@ function ProfilePageInner({ initialUser, onUpdateProfile, onChangePassword, navi
       }
       toast.success('Đã cập nhật thông tin hồ sơ');
     } catch (err) {
+      applyServerFieldErrors(err, profileForm.setError, ['fullName', 'phone']);
       setProfileError(err.message || 'Cập nhật hồ sơ thất bại');
     }
   };
@@ -131,6 +133,7 @@ function ProfilePageInner({ initialUser, onUpdateProfile, onChangePassword, navi
       toast.success('Đổi mật khẩu thành công. Vui lòng đăng nhập lại.');
       navigate?.('/login', { replace: true });
     } catch (err) {
+      applyServerFieldErrors(err, passwordForm.setError, ['currentPassword', 'newPassword']);
       setPasswordError(err.message || 'Đổi mật khẩu thất bại');
     }
   };
