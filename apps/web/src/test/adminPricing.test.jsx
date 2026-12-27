@@ -334,16 +334,20 @@ describe('AdminPricingPage', () => {
   it('wires /admin/pricing with admin-only guard matching masterdata.routes.js and links it in AdminLayout', async () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin/pricing']}>
-        <Routes>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route path="pricing" element={<div>Trang Bảng giá</div>} />
-          </Route>
-        </Routes>
+        <AuthProvider skipInitialRefresh>
+          <SessionGate user={{ id: 'u-admin', role: ROLES.ADMIN, email: 'admin@cinevn.local' }}>
+            <Routes>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route path="pricing" element={<div>Trang Bảng giá</div>} />
+              </Route>
+            </Routes>
+          </SessionGate>
+        </AuthProvider>
       </MemoryRouter>,
     );
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng quản trị' });
-    expect(within(nav).getByRole('link', { name: 'Bảng giá' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Bảng giá' })).toHaveAttribute(
       'href',
       '/admin/pricing',
     );
