@@ -1,3 +1,4 @@
+import { formatDateTimeVN } from '@cinema/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -5,12 +6,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch } from '@/lib/apiClient';
-
-function formatShowtime(value) {
-  return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short',
-  }).format(new Date(value));
-}
 
 export default function StaffCheckinPage() {
   const { user, isInitializing } = useAuth();
@@ -122,7 +117,7 @@ export default function StaffCheckinPage() {
               <div role="status" className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
                 <p className="font-semibold">Vé hợp lệ — đã check-in</p>
                 <p className="mt-1">{checkinResult.bookingCode} · {checkinResult.showtime.movieTitle}</p>
-                <p>{checkinResult.showtime.cinemaName} · {checkinResult.showtime.screenName} · {formatShowtime(checkinResult.showtime.startsAt)}</p>
+                <p>{checkinResult.showtime.cinemaName} · {checkinResult.showtime.screenName} · {formatDateTimeVN(checkinResult.showtime.startsAt)}</p>
                 <p>Ghế: {checkinResult.seats.join(', ')}</p>
               </div>
             )}
@@ -145,7 +140,7 @@ export default function StaffCheckinPage() {
               <option value="">Chọn suất chiếu</option>
               {showtimes.map((showtime) => (
                 <option key={showtime.id} value={showtime.id}>
-                  {formatShowtime(showtime.startsAt)} · {showtime.movieTitle} · {showtime.format} · {showtime.screenName}
+                  {formatDateTimeVN(showtime.startsAt)} · {showtime.movieTitle} · {showtime.format} · {showtime.screenName}
                 </option>
               ))}
             </select>
@@ -177,7 +172,7 @@ export default function StaffCheckinPage() {
         <ol className="mt-3 list-inside list-decimal space-y-2">
           <li>Chọn suất chiếu để xem danh sách khán giả.</li>
           <li>Dùng máy quét QR ở chế độ bàn phím hoặc nhập mã đặt chỗ.</li>
-          <li>Chỉ vé trạng thái confirmed mới được đổi sang checked_in.</li>
+          <li>Chỉ vé đã xác nhận và chưa soát mới được sử dụng.</li>
         </ol>
       </aside>
     </div>

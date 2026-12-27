@@ -21,6 +21,32 @@ const validCombo = {
   price: 65000,
 };
 
+describe('Vietnamese form messages', () => {
+  it.each([
+    ['basePrice', NaN, 'Vui lòng nhập số tiền hợp lệ'],
+    ['formatSurcharge', NaN, 'Vui lòng nhập số tiền hợp lệ'],
+    ['vipMultiplier', NaN, 'Vui lòng nhập hệ số hợp lệ'],
+    ['coupleMultiplier', NaN, 'Vui lòng nhập hệ số hợp lệ'],
+    ['format', undefined, 'Vui lòng chọn định dạng phim'],
+    ['dayType', '', 'Vui lòng chọn loại ngày'],
+  ])('reports invalid %s beside its field', (key, value, message) => {
+    const result = createPricingRuleSchema.safeParse({ ...validPricingRule, [key]: value });
+    expect(result.error.issues[0]).toMatchObject({ path: [key], message });
+  });
+
+  it('localizes an oversized combo slug', () => {
+    const result = createComboSchema.safeParse({ ...validCombo, slug: 'a'.repeat(141) });
+    expect(result.error.issues[0].message).toBe('Slug tối đa 140 ký tự');
+  });
+
+  it.each([createComboSchema, updateComboSchema])('localizes empty combo prices', (schema) => {
+    const result = schema.safeParse({ ...validCombo, price: NaN });
+    expect(result.error.issues[0]).toMatchObject({
+      path: ['price'], message: 'Vui lòng nhập số tiền hợp lệ',
+    });
+  });
+});
+
 describe('Pricing rule schemas', () => {
   it('accepts valid createPricingRuleSchema payload and applies defaults', () => {
     expect(createPricingRuleSchema.parse(validPricingRule)).toEqual({

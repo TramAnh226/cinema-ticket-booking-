@@ -334,16 +334,20 @@ describe('AdminPricingPage', () => {
   it('wires /admin/pricing with admin-only guard matching masterdata.routes.js and links it in AdminLayout', async () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin/pricing']}>
-        <Routes>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route path="pricing" element={<div>Trang Bảng giá</div>} />
-          </Route>
-        </Routes>
+        <AuthProvider skipInitialRefresh>
+          <SessionGate user={{ id: 'u-admin', role: ROLES.ADMIN, email: 'admin@cinevn.local' }}>
+            <Routes>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route path="pricing" element={<div>Trang Bảng giá</div>} />
+              </Route>
+            </Routes>
+          </SessionGate>
+        </AuthProvider>
       </MemoryRouter>,
     );
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng quản trị' });
-    expect(within(nav).getByRole('link', { name: 'Bảng giá' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Bảng giá' })).toHaveAttribute(
       'href',
       '/admin/pricing',
     );
@@ -377,5 +381,48 @@ describe('AdminPricingPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Bạn không có quyền truy cập khu vực quản trị',
     );
+  });
+
+  it('defaults format to 2D when creating a pricing rule without changing the format select', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({
+        data: {
+          id: '00000000-0000-4000-8000-000000000204',
+          format: '2D',
+          dayType: 'weekday',
+          basePrice: 75000,
+          formatSurcharge: 0,
+          vipMultiplier: 1.25,
+          coupleMultiplier: 2.1,
+        },
+      })
+      .mockResolvedValueOnce({ data: [] });
+
+    renderPricingPage();
+    await screen.findByText('Chưa có quy tắc giá nào.');
+
+    await user.click(screen.getByRole('button', { name: 'Thêm quy tắc giá' }));
+    const dialog = await screen.findByRole('dialog');
+
+    const basePriceInput = within(dialog).getByLabelText('Giá gốc (VNĐ)');
+    await user.clear(basePriceInput);
+    await user.type(basePriceInput, '75000');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      const postCall = apiFetch.mock.calls.find(
+        ([url, opts]) => url === '/pricing-rules' && opts?.method === 'POST',
+      );
+      expect(postCall).toBeDefined();
+      expect(JSON.parse(postCall[1].body)).toEqual(
+        expect.objectContaining({
+          format: '2D',
+          dayType: 'weekday',
+          basePrice: 75000,
+        }),
+      );
+    });
   });
 });

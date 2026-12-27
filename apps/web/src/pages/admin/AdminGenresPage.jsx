@@ -1,10 +1,8 @@
 import { useCatalogDialog } from '@/components/admin/catalog/useCatalogDialog';
-import { genreListQuerySchema } from '@cinema/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router';
+import { useLoaderData, useLocation, useNavigation, useSearchParams } from 'react-router';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import GenreFormDialog from '@/components/admin/catalog/GenreFormDialog';
 import CatalogPagination from '@/components/admin/catalog/CatalogPagination';
 import DeleteCatalogDialog from '@/components/admin/catalog/DeleteCatalogDialog';
@@ -85,10 +83,17 @@ function GenreTable({ genres, offset, onAction }) {
 
 export default function AdminGenresPage() {
   const [params, setParams] = useSearchParams();
-  const page = genreListQuerySchema.shape.page.catch(1).parse(params.get('page'));
-  const pageSize = genreListQuerySchema.shape.pageSize.catch(10).parse(params.get('pageSize'));
+  const { page, pageSize, genres } = useLoaderData();
+  const location = useLocation();
+  const navigation = useNavigation();
+  const changingPage =
+    navigation.location?.pathname === location.pathname &&
+    navigation.location.search !== location.search;
   const { dialog, openDialog, addRef, dialogProps } = useCatalogDialog();
-  const { data, isPending, error, refetch } = useQuery(genrePageOptions(page, pageSize));
+  const { data, error, refetch } = useQuery({
+    ...genrePageOptions(page, pageSize),
+    initialData: genres,
+  });
   const offset = (page - 1) * pageSize;
   const { total, totalPages } = data?.pagination ?? {};
   function goTo(nextPage, replace = false) {
@@ -112,15 +117,13 @@ export default function AdminGenresPage() {
           Thêm thể loại
         </Button>
       </header>
-      <div className="overflow-hidden rounded-xl border border-border/60 bg-card text-card-foreground shadow-sm">
-        {isPending ? (
-          <div role="status" className="space-y-4 p-5">
+      <div className="relative overflow-hidden rounded-xl border border-border/60 bg-card text-card-foreground shadow-sm">
+        {changingPage && (
+          <div role="status" className="absolute inset-x-0 top-0 h-1 animate-pulse bg-primary">
             <span className="sr-only">Đang tải thể loại…</span>
-            {[1, 2, 3].map((n) => (
-              <Skeleton key={n} className="h-9 w-full" />
-            ))}
           </div>
-        ) : error ? (
+        )}
+        {error ? (
           <div className="space-y-3 p-6 text-center">
             <p role="alert">{genreError(error)}</p>
             <Button variant="outline" onClick={() => refetch()}>

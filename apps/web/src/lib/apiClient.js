@@ -48,9 +48,26 @@ export function registerAuthHandlers(handlers = {}) {
   };
 }
 
+async function fetchResponse(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    if (error?.name === 'TimeoutError') {
+      throw new DOMException('Yêu cầu quá thời gian chờ. Vui lòng thử lại.', 'TimeoutError');
+    }
+    if (error instanceof TypeError) {
+      throw new TypeError('Không thể kết nối đến máy chủ. Vui lòng thử lại.', { cause: error });
+    }
+    throw error;
+  }
+}
+
 async function parseErrorResponse(response, preParsedData = undefined) {
   const data = preParsedData === undefined ? await response.json().catch(() => null) : preParsedData;
-  const err = new Error(data?.error?.message || 'Yêu cầu thất bại');
+  const message = response.status >= 500
+    ? 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.'
+    : data?.error?.message || 'Yêu cầu thất bại';
+  const err = new Error(message);
   err.status = response.status;
   err.code = data?.error?.code;
   err.details = data?.error?.details;
@@ -72,7 +89,7 @@ async function parseErrorResponse(response, preParsedData = undefined) {
 export async function createGuestSession() {
   if (!guestTokenPromise) {
     guestTokenPromise = (async () => {
-      const response = await fetch(`${API_BASE_URL}/guest-sessions`, {
+      const response = await fetchResponse(`${API_BASE_URL}/guest-sessions`, {
         method: 'POST',
         credentials: 'include',
         signal: AbortSignal.timeout(12000),
@@ -100,7 +117,7 @@ export async function createGuestSession() {
 export async function refreshAccessToken() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      const response = await fetchResponse(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
       });
@@ -145,7 +162,7 @@ export async function apiFetch(path, options = {}) {
     headers.set('X-Guest-Token', inMemoryGuestToken);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetchResponse(`${API_BASE_URL}${path}`, {
     ...fetchOptions,
     headers,
     credentials: 'include',

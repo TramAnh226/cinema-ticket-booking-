@@ -323,6 +323,8 @@ export default function AdminCombosPage() {
               <Label htmlFor={priceId}>Giá (VNĐ)</Label>
               <Input
                 id={priceId}
+                aria-invalid={Boolean(errors.price)}
+                aria-describedby={errors.price ? priceId + '-error' : undefined}
                 type="text"
                 inputMode="numeric"
                 {...register('price', {
@@ -334,7 +336,11 @@ export default function AdminCombosPage() {
                   },
                 })}
               />
-              {errors.price && <p className="text-xs text-destructive">{errors.price.message}</p>}
+              {errors.price && (
+                <p id={priceId + '-error'} role="alert" className="text-xs text-destructive">
+                  {errors.price.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">

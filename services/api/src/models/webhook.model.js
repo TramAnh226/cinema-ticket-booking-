@@ -1,42 +1,18 @@
-import { BOOKING_STATUSES } from '@cinema/shared';
 import { db } from '../db/knex.js';
 import {
   applyBookingTransition as defaultApplyBookingTransition,
+  markBookingPaymentSessionExpired as defaultMarkBookingPaymentSessionExpired,
   markBookingPaymentSessionFailed as defaultMarkBookingPaymentSessionFailed,
+  syncBookingPaymentSessionAfterTransition as defaultSyncBookingPaymentSessionAfterTransition,
 } from './booking.model.js';
-
-async function markPendingPaymentSessionExpired(trx, { bookingId, sessionId = null, now }) {
-  if (!bookingId) return null;
-
-  const query = trx('bookings').where({
-    id: bookingId,
-    status: BOOKING_STATUSES.PENDING_PAYMENT,
-  });
-
-  if (sessionId) {
-    query.where((builder) => {
-      builder.where('payment_session_id', sessionId).orWhereNull('payment_session_id');
-    });
-  }
-
-  const [updated] = await query
-    .update({
-      payment_session_status: 'expired',
-      payment_url: null,
-      payment_expires_at: null,
-      updated_at: now,
-    })
-    .returning('*');
-
-  return updated || null;
-}
 
 export function createKnexWebhookModel(
   knex = db,
   {
     applyBookingTransition = defaultApplyBookingTransition,
     markBookingPaymentSessionFailed = defaultMarkBookingPaymentSessionFailed,
-    markBookingPaymentSessionExpired,
+    markBookingPaymentSessionExpired = defaultMarkBookingPaymentSessionExpired,
+    syncBookingPaymentSessionAfterTransition = defaultSyncBookingPaymentSessionAfterTransition,
   } = {},
 ) {
   return {
@@ -80,30 +56,13 @@ export function createKnexWebhookModel(
       const now = occurredAt ? new Date(occurredAt) : new Date();
       const updated = await applyBookingTransition(trx, { bookingId, to, actor, now });
 
-      if (updated) {
-        const nextSessionStatus =
-          to === BOOKING_STATUSES.CONFIRMED
-            ? 'succeeded'
-            : to === BOOKING_STATUSES.EXPIRED
-              ? 'expired'
-              : null;
-
-        if (nextSessionStatus) {
-          const sessionUpdate = trx('bookings').where({ id: bookingId });
-          if (sessionId) {
-            sessionUpdate.where((builder) => {
-              builder.where('payment_session_id', sessionId).orWhereNull('payment_session_id');
-            });
-          }
-          await sessionUpdate.update({
-            payment_session_status: nextSessionStatus,
-            ...(sessionId && !updated.payment_session_id
-              ? { payment_session_id: sessionId }
-              : {}),
-            updated_at: now,
-          });
-        }
-      }
+      await syncBookingPaymentSessionAfterTransition(trx, {
+        bookingId,
+        updated,
+        to,
+        sessionId,
+        now,
+      });
 
       return updated;
     },
@@ -115,11 +74,7 @@ export function createKnexWebhookModel(
 
     async markPaymentSessionExpired(trx, { bookingId, sessionId = null, occurredAt } = {}) {
       const now = occurredAt ? new Date(occurredAt) : new Date();
-      if (typeof markBookingPaymentSessionExpired === 'function') {
-        return markBookingPaymentSessionExpired(trx, { bookingId, sessionId, now });
-      }
-
-      return markPendingPaymentSessionExpired(trx, {
+      return markBookingPaymentSessionExpired(trx, {
         bookingId,
         sessionId,
         now,

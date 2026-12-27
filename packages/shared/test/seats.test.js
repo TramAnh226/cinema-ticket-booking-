@@ -58,12 +58,16 @@ describe('Seats write schemas', () => {
   });
 
   it('rejects invalid seatCount and seatType values', () => {
-    for (const badCount of [0, 31, 2.5]) {
-      expect(
-        createSeatsSchema.safeParse({
-          rows: [{ rowLabel: 'A', seatCount: badCount, seatType: 'normal' }],
-        }).success,
-      ).toBe(false);
+    for (const [seatCount, message] of [
+      [0, 'Số ghế mỗi hàng tối thiểu 1'],
+      [31, 'Số ghế mỗi hàng tối đa 30'],
+      [NaN, 'Vui lòng nhập số ghế hợp lệ'],
+      [2.5, 'Số ghế phải là số nguyên'],
+    ]) {
+      const result = createSeatsSchema.safeParse({
+        rows: [{ rowLabel: 'A', seatCount, seatType: 'normal' }],
+      });
+      expect(result.error.issues[0]).toMatchObject({ path: ['rows', 0, 'seatCount'], message });
     }
     expect(
       createSeatsSchema.safeParse({
