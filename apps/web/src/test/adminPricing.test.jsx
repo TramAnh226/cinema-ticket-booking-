@@ -382,4 +382,47 @@ describe('AdminPricingPage', () => {
       'Bạn không có quyền truy cập khu vực quản trị',
     );
   });
+
+  it('defaults format to 2D when creating a pricing rule without changing the format select', async () => {
+    const user = userEvent.setup();
+    apiFetch
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({
+        data: {
+          id: '00000000-0000-4000-8000-000000000204',
+          format: '2D',
+          dayType: 'weekday',
+          basePrice: 75000,
+          formatSurcharge: 0,
+          vipMultiplier: 1.25,
+          coupleMultiplier: 2.1,
+        },
+      })
+      .mockResolvedValueOnce({ data: [] });
+
+    renderPricingPage();
+    await screen.findByText('Chưa có quy tắc giá nào.');
+
+    await user.click(screen.getByRole('button', { name: 'Thêm quy tắc giá' }));
+    const dialog = await screen.findByRole('dialog');
+
+    const basePriceInput = within(dialog).getByLabelText('Giá gốc (VNĐ)');
+    await user.clear(basePriceInput);
+    await user.type(basePriceInput, '75000');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      const postCall = apiFetch.mock.calls.find(
+        ([url, opts]) => url === '/pricing-rules' && opts?.method === 'POST',
+      );
+      expect(postCall).toBeDefined();
+      expect(JSON.parse(postCall[1].body)).toEqual(
+        expect.objectContaining({
+          format: '2D',
+          dayType: 'weekday',
+          basePrice: 75000,
+        }),
+      );
+    });
+  });
 });

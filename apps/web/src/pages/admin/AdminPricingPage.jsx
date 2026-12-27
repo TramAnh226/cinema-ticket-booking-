@@ -44,7 +44,7 @@ const DAY_TYPE_LABELS = {
 const FORMAT_OPTIONS = Object.values(SHOWTIME_FORMATS);
 
 const EMPTY_FORM = {
-  format: SHOWTIME_FORMATS['2D'],
+  format: SHOWTIME_FORMATS.TWO_D,
   dayType: 'weekday',
   basePrice: '',
   formatSurcharge: 0,
