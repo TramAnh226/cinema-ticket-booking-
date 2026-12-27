@@ -1,4 +1,5 @@
 import {
+  ROLES,
   SHOWTIME_FORMATS,
   SHOWTIME_STATUSES,
   createShowtimeSchema,
@@ -32,6 +33,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch } from '@/lib/apiClient';
 
 const SELECT_CLASS =
@@ -111,6 +113,7 @@ function getErrorMessage(err, fallback) {
 }
 
 export default function AdminShowtimesPage() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const [filterCinemaId, setFilterCinemaId] = useState('');
@@ -148,7 +151,13 @@ export default function AdminShowtimesPage() {
     queryKey: ['admin-cinemas-for-showtimes'],
     queryFn: () => apiFetch('/cinemas?pageSize=100&isActive=true'),
   });
-  const cinemas = cinemasResp?.data ?? [];
+  const allCinemas = cinemasResp?.data ?? [];
+  const cinemas =
+    user?.role === ROLES.MANAGER
+      ? allCinemas.filter((cinema) =>
+          (Array.isArray(user.cinemaIds) ? user.cinemaIds : []).includes(cinema.id),
+        )
+      : allCinemas;
 
   const { data: moviesResp } = useQuery({
     queryKey: ['admin-movies-for-showtimes'],
@@ -163,6 +172,10 @@ export default function AdminShowtimesPage() {
   });
   const screens = screensResp?.data ?? [];
 
+  const cinemaScopeKey = [...(Array.isArray(user?.cinemaIds) ? user.cinemaIds : [])]
+    .sort()
+    .join(',');
+
   const {
     data: showtimesResp,
     isLoading,
@@ -170,7 +183,16 @@ export default function AdminShowtimesPage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['admin-showtimes', filterCinemaId, filterDate, filterStatus, filterFormat],
+    queryKey: [
+      'admin-showtimes',
+      user?.id ?? null,
+      user?.role ?? null,
+      cinemaScopeKey,
+      filterCinemaId,
+      filterDate,
+      filterStatus,
+      filterFormat,
+    ],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filterCinemaId) params.set('cinemaId', filterCinemaId);
@@ -266,10 +288,10 @@ export default function AdminShowtimesPage() {
       if (formMovieId !== editingShowtime.movieId) changed.movieId = formMovieId;
       if (formScreenId !== editingShowtime.screenId) changed.screenId = formScreenId;
       if (formFormat !== editingShowtime.format) changed.format = formFormat;
-      if (Date.parse(startsAtIso) !== Date.parse(editingShowtime.startsAt)) {
+      if (formStartsAt !== isoToDatetimeLocalVn(editingShowtime.startsAt)) {
         changed.startsAt = startsAtIso;
       }
-      if (Date.parse(endsAtIso) !== Date.parse(editingShowtime.endsAt)) {
+      if (formEndsAt !== isoToDatetimeLocalVn(editingShowtime.endsAt)) {
         changed.endsAt = endsAtIso;
       }
 

@@ -397,16 +397,20 @@ describe('AdminSeatsPage', () => {
   it('wires /admin/seats with admin-only guard matching masterdata.routes.js and links it in AdminLayout', async () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin/seats']}>
-        <Routes>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route path="seats" element={<div>Trang Sơ đồ ghế</div>} />
-          </Route>
-        </Routes>
+        <AuthProvider skipInitialRefresh>
+          <SessionGate user={{ id: 'u-admin', role: ROLES.ADMIN, email: 'admin@cinevn.local' }}>
+            <Routes>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route path="seats" element={<div>Trang Sơ đồ ghế</div>} />
+              </Route>
+            </Routes>
+          </SessionGate>
+        </AuthProvider>
       </MemoryRouter>,
     );
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng quản trị' });
-    expect(within(nav).getByRole('link', { name: 'Sơ đồ ghế' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Sơ đồ ghế' })).toHaveAttribute(
       'href',
       '/admin/seats',
     );

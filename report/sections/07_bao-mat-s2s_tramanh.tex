@@ -1,13 +1,69 @@
-% Người phụ trách: Trâm Anh (tramanh)
-% Mục đề 4.1: Bảo mật (kết quả kiểm thử theo mục 3.1, so sánh các kỹ thuật server-to-server)
-% Việc phải viết: Bảng kết quả kiểm thử đủ 9 hạng mục bảo mật mục 3.1 và so sánh 3 kỹ thuật S2S (API Key, HMAC, Ed25519).
-% Checklist tự kiểm: Không dùng \documentclass hay \usepackage; không ghi giá trị bí mật thật.
-
 \section{Bảo mật và Giao tiếp Liên dịch vụ}
 \label{sec:tramanh:bao-mat-s2s}
 
 \subsection{Kết quả kiểm thử bảo mật theo mục 3.1}
-% TODO(tramanh): Trình bày bảng kết quả kiểm thử đủ 9 vấn đề bảo mật (JWT, Refresh, IDOR, SQLi/XSS, CSRF/CORS, DoS, S2S, DTO/Headers, Secrets/npm audit).
+
+Nhằm đối chiếu toàn diện 9 yêu cầu bảo mật bắt buộc tại Mục 3.1 của đặc tả đồ án với các chuẩn khuyến nghị của OWASP~\cite{owasp_top10,owasp_cheatsheet_auth}, nhóm đã triển khai bộ kiểm thử tích hợp chuyên biệt tại \texttt{services/api/test/security-audit.test.js} kết hợp cùng các suite bảo mật của \texttt{auth.test.js}, \texttt{app.test.js}, \texttt{payment} và \texttt{notification}. Song song quá trình rà soát trên GitHub (Issue~\#14), 4 điểm gia cố bổ sung đã được áp dụng trước khi đóng băng mã nguồn:
+
+\begin{enumerate}
+  \item \textbf{Fail-fast cấu hình Production:} \texttt{services/api/src/config/env.js} bổ sung hàm kiểm tra \texttt{validateProductionServiceKey} buộc \texttt{SERVICE\_TOKEN\_PRIVATE\_KEY\_PEM} ở môi trường \texttt{production} phải là khóa riêng Ed25519 chuẩn PKCS\#8; đồng thời \texttt{packages/shared/src/env.js} kiểm tra mật khẩu trong \texttt{*\_DATABASE\_URL} (kể cả khi đã mã hóa URL) để chặn khởi động nếu còn dùng mật khẩu dev mặc định.
+  \item \textbf{Chuẩn hóa phạm vi model đặt vé:} Gom toàn bộ truy vấn \texttt{UPDATE bookings} từ \texttt{webhook.model.js} về \texttt{booking.model.js} để giữ đúng ranh giới dữ liệu giữa luồng webhook và mô hình đơn vé.
+  \item \textbf{Đẩy gửi email xác thực vào hàng đợi nền:} Bổ sung \texttt{enqueueVerificationEmail} trong \texttt{notification.client.js} giúp các endpoint \texttt{/register} và \texttt{/resend-verification} phản hồi nhanh, không bị treo bởi độ trễ SMTP.
+  \item \textbf{Đồng bộ \texttt{requestId} cho lỗi CSRF:} \texttt{verifyCookieOrigin} chuyển sang đẩy \texttt{AppError(403, 'FORBIDDEN\_ORIGIN')} qua \texttt{errorHandler} để mọi phản hồi \texttt{403} đều mang trường truy vết \texttt{requestId}.
+\end{enumerate}
+
+Bảng~\ref{tab:tramanh:security-matrix} tổng hợp đầy đủ 9 hạng mục kiểm thử bảo mật theo Mục 3.1 và bằng chứng kiểm chứng tương ứng trong kho mã nguồn.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Kết quả kiểm thử 9 hạng mục bảo mật bắt buộc theo Mục 3.1}
+  \label{tab:tramanh:security-matrix}
+  \small
+  \begin{tabular}{@{}p{0.6cm}p{3.4cm}p{6.5cm}p{3.2cm}p{1.0cm}@{}}
+    \toprule
+    \textbf{STT} & \textbf{Hạng mục (Mục 3.1)} & \textbf{Cơ chế phòng vệ \& Nội dung kiểm chứng} & \textbf{Tệp test chính} & \textbf{KQ} \\
+    \midrule
+    1 & JWT tamper, hết hạn, \texttt{alg:none} & HS256 (15p), kiểm tra \texttt{alg}, \texttt{iss}, \texttt{aud}, \texttt{exp}, \texttt{token\_version}, \texttt{is\_active}; khóa tài khoản (\texttt{is\_active = false}) trả \texttt{403 ACCOUNT\_LOCKED}. & \texttt{security-audit.test.js} (Case 1), \texttt{auth.test.js} & Đạt \\
+    2 & Refresh token reuse \& cookie & Cookie \texttt{cinema\_refresh\_token} gắn \texttt{HttpOnly}, \texttt{SameSite=Strict}, \texttt{Path=/api/v1/auth}; tái sử dụng token cũ thu hồi cả \texttt{family\_id} (\texttt{401}). & \texttt{security-audit.test.js} (Case 2), \texttt{auth.test.js} & Đạt \\
+    3 & RBAC \& Anti-IDOR theo cụm rạp & Middleware \texttt{authorize} trả \texttt{403}; \texttt{scopeToCinema} trả \texttt{404 NOT\_FOUND} khi Manager/Staff truy cập rạp ngoài phạm vi. & \texttt{security-audit.test.js} (Case 3), \texttt{analytics.test.js} & Đạt \\
+    4 & SQL Injection \& XSS escaping & Truy vấn Knex tham số hóa; Zod chặn payload SQLi với \texttt{400}/\texttt{422}; SSR \texttt{/share/movies/:slug} và email template thoát ký tự HTML. & \texttt{security-audit.test.js} (Case 4), \texttt{notification.test.js} & Đạt \\
+    5 & CSRF \texttt{Origin}/\texttt{Referer} & \texttt{verifyCookieOrigin} chặn request kèm \texttt{Origin}/\texttt{Referer} lạ tới \texttt{/auth/refresh}, \texttt{/auth/logout} với \texttt{403} và \texttt{requestId}. & \texttt{security-audit.test.js} (Case 5), \texttt{app.test.js} & Đạt \\
+    6 & Rate limit (\texttt{429}) \& Body limit (\texttt{413}) & Giới hạn toàn cục (\texttt{120}/p), route nhạy cảm (\texttt{10}/p) trả \texttt{429} kèm \texttt{Retry-After}; vượt \texttt{100kb}/\texttt{1mb} trả \texttt{413 PAYLOAD\_TOO\_LARGE}. & \texttt{security-audit.test.js} (Case 6), \texttt{app.test.js} & Đạt \\
+    7 & Webhook HMAC \& Service Token & Kiểm tra timestamp $\le 5$ phút, chữ ký \texttt{hmac-sha256} bằng \texttt{timingSafeEqual}; Service Token Ed25519 \texttt{exp} $\le$ 60s, đúng \texttt{scope}. & \texttt{security-audit.test.js} (Case 7), \texttt{webhook-notification.test.js} & Đạt \\
+    8 & Che PII, \texttt{no-store} \& ẩn Stack Trace & \texttt{maskEmail}/\texttt{maskPhone}/\texttt{maskFullName}, \texttt{Cache-Control: no-store}; lỗi \texttt{500} ẩn truy vấn SQL và \texttt{stack}; \texttt{pino} redact header nhạy cảm. & \texttt{security-audit.test.js} (Case 8), \texttt{runtime-security.test.js} & Đạt \\
+    9 & \texttt{npm audit} \& quét secret bản build & \texttt{npm audit --omit=dev --audit-level=high} ghi nhận 0 lỗ hổng; rà soát \texttt{apps/web/dist/} qua 90 tệp đầu ra đạt 0 rò rỉ khóa bí mật. & CI workflow, \texttt{app.test.js} & Đạt \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Cần lưu ý rằng trong \texttt{security-audit.test.js} đã bao quát đầy đủ các kịch bản Case 1--8 (bao gồm SQLi \texttt{"' OR 1=1 --"} ở Case 4, kiểm tra \texttt{Origin} trên \texttt{/api/v1/auth/logout} kèm \texttt{requestId} ở Case 5, và lỗi \texttt{500} ẩn SQL/\texttt{stack} ở Case 8). Riêng kiểm chứng trực tiếp tài khoản bị khóa \texttt{is\_active: false} trả về \texttt{403 ACCOUNT\_LOCKED} được bổ sung tách bạch trong \texttt{services/api/test/auth.test.js} để bảo đảm cả nhánh giới hạn tần suất \texttt{429} lẫn nhánh khóa tài khoản đều có assertion riêng biệt.
 
 \subsection{So sánh các kỹ thuật bảo mật server-to-server}
-% TODO(tramanh): So sánh API Key (timingSafeEqual), Webhook HMAC-SHA256 và Ed25519 Service Token (hạn 60s).
+
+Kiến trúc SOA của hệ thống sử dụng đồng thời 3 luồng giao tiếp liên dịch vụ (\textit{server-to-server} -- S2S) có đặc thù tin cậy và hướng gọi khác nhau~\cite{rfc7519,rfc8032,rfc2104}. Bảng~\ref{tab:tramanh:s2s-compare} đối chiếu trực tiếp 3 cơ chế đã cài đặt trong mã nguồn thực tế.
+
+\begin{table}[htbp]
+  \centering
+  \caption{So sánh 3 kỹ thuật xác thực liên dịch vụ trong hệ thống CineVN}
+  \label{tab:tramanh:s2s-compare}
+  \small
+  \begin{tabular}{@{}p{2.5cm}p{4.0cm}p{4.2cm}p{4.0cm}@{}}
+    \toprule
+    \textbf{Tiêu chí} & \textbf{API Key tĩnh + \texttt{timingSafeEqual}} & \textbf{Webhook HMAC-SHA256} & \textbf{Service Token Ed25519 (\texttt{EdDSA})} \\
+    \midrule
+    \textbf{Chiều giao tiếp} & Core API $\rightarrow$ Payment (\texttt{payment.client.js}) & Payment $\rightarrow$ Core API (\texttt{/webhooks/payment}) & Core API $\rightarrow$ Notification (\texttt{serviceAuth.js}) \\
+    \textbf{Mô hình mật mã} & Bí mật chia sẻ đối xứng qua header \texttt{x-api-key} & Băm khóa đối xứng \texttt{HMAC-SHA256} qua \texttt{X-Signature}~\cite{rfc2104} & Khóa bất đối xứng \texttt{Ed25519} trong JWT Bearer~\cite{rfc7519,rfc8032} \\
+    \textbf{Dữ liệu được bảo vệ} & Chỉ chứng minh nguồn gọi giữ API key hợp lệ & Toàn vẹn dữ liệu thô: \texttt{timestamp.eventId.rawBody} & Toàn vẹn các claim định danh (\texttt{iss}, \texttt{aud}, \texttt{scope}, \texttt{iat}, \texttt{exp}) \\
+    \textbf{Chống Timing Attack} & Bắt buộc so sánh độ dài + \texttt{crypto.timingSafeEqual}~\cite{nodejs_crypto} & Bắt buộc so sánh độ dài + \texttt{crypto.timingSafeEqual}~\cite{nodejs_crypto} & Xác minh chữ ký SPKI qua thư viện \texttt{jose} chuẩn hóa \\
+    \textbf{Chống Replay Attack} & Dựa vào HTTPS/TLS + \texttt{Idempotency-Key} UUID v5 tạo phiên & Cửa sổ thời gian \texttt{5 phút} + khử trùng theo \texttt{eventId} trong DB & Token ngắn hạn \texttt{maxTokenAge: 60s} kèm \texttt{iat}/\texttt{exp} \\
+    \textbf{Tác động khi lộ secret ở bên nhận} & Lộ \texttt{PAYMENT\_API\_KEY} cho phép giả mạo lệnh tạo phiên mới & Lộ \texttt{PAYMENT\_WEBHOOK\_SECRET} cho phép giả mạo webhook & Bên nhận chỉ giữ \textbf{public key} SPKI nên không thể tự ký giả token \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Phân tích lý do lựa chọn kiến trúc đa lớp cho từng luồng:}
+\begin{itemize}
+  \item \textbf{Core API $\rightarrow$ Payment (API Key + \texttt{timingSafeEqual}):} Lưu lượng gọi đồng bộ tạo phiên thanh toán nằm trong hạ tầng nội bộ/Render giữa Core API và Payment Service. Việc dùng \texttt{x-api-key} kết hợp \texttt{crypto.timingSafeEqual} giúp chi phí xử lý cực thấp, đồng thời loại bỏ khả năng rò rỉ độ dài khớp tiền tố qua thời gian phản hồi. Khóa \texttt{Idempotency-Key} phát sinh dạng UUID v5 từ cặp \texttt{bookingId:attemptNumber} giúp thử lại an toàn mà không tạo trùng giao dịch.
+  \item \textbf{Payment $\rightarrow$ Core API (Webhook HMAC-SHA256):} Callback thanh toán thường đi qua mạng công cộng và có thể bị Payment thử lại nhiều lần khi Core API bận. Cơ chế HMAC-SHA256 tính trên chuỗi \texttt{\$\{timestamp\}.\$\{eventId\}.\$\{rawBody\}} bảo đảm kẻ tấn công không thể chỉnh sửa dù chỉ 1 ký tự trong số tiền hoặc trạng thái đơn. Kết hợp hai lớp: kiểm tra sai lệch thời gian tối đa 5 phút (\texttt{MAX\_WEBHOOK\_AGE\_MS}) ở biên và bảng \texttt{processed\_webhook\_events} trong PostgreSQL giúp ngăn triệt để tấn công phát lại (\textit{replay attack}) và xử lý trùng lặp. Route webhook được loại trừ khỏi \texttt{globalRateLimiter} để không làm rơi thông báo hợp lệ khi lưu lượng người dùng tăng cao.
+  \item \textbf{Core API $\rightarrow$ Notification (Ed25519 \texttt{EdDSA} JWT):} Đây là kỹ thuật có mức độ tách biệt tin cậy cao nhất: Core API giữ khóa riêng PKCS\#8 để ký token sống 60 giây với đích danh \texttt{iss: 'cinema-core-api'}, \texttt{aud: 'notification-service'} và quyền hẹp \texttt{scope: 'mail:send'}, trong khi Notification Service chỉ cần lưu khóa công khai SPKI. Ngay cả khi dịch vụ gửi mail bị xâm nhập và lộ biến môi trường cấu hình xác thực, kẻ tấn công vẫn không thể dùng khóa công khai đó để giả mạo chữ ký đi gọi các dịch vụ khác. Trường hợp thiếu khóa hoặc cấu hình khóa giả trong môi trường \texttt{production}, cả hai dịch vụ đều dừng khởi động ngay (\textit{fail-fast}), giữ nguyên trạng thái an toàn mặc định.
+\end{itemize}

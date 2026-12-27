@@ -1,15 +1,17 @@
 import { createBrowserRouter, Outlet } from 'react-router';
+import RouteError from './routes/RouteError';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
 import RequireCustomer from './components/auth/RequireCustomer';
 import AdminLayout from './layouts/AdminLayout';
 import { RootLayout } from './layouts/RootLayout';
+import { queryClient } from './lib/queryClient';
+import { createAdminGenresRoute } from './routes/adminGenresData';
 import {
   AdminBookingsRoute,
   AdminCinemasRoute,
   AdminCombosRoute,
   AdminDashboardRoute,
-  AdminGenresRoute,
   AdminMovieFormRoute,
   AdminMoviesRoute,
   AdminPricingRoute,
@@ -38,6 +40,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <RootLayout />,
+    ErrorBoundary: RouteError,
     children: [
       { index: true, element: <HomeRoute /> },
       { path: 'movies', element: <MovieListRoute /> },
@@ -124,7 +127,7 @@ export const router = createBrowserRouter([
               </RequireAdmin>
             ),
             children: [
-              { path: 'genres', element: <AdminGenresRoute /> },
+              createAdminGenresRoute(queryClient),
               { path: 'movies', element: <AdminMoviesRoute /> },
               { path: 'movies/new', element: <AdminMovieFormRoute /> },
               { path: 'movies/:id/edit', element: <AdminMovieFormRoute /> },

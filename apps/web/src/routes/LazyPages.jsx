@@ -23,7 +23,6 @@ const LazyAdminSeatsPage = lazy(() => import('../pages/admin/AdminSeatsPage'));
 const LazyAdminCombosPage = lazy(() => import('../pages/admin/AdminCombosPage'));
 const LazyAdminPricingPage = lazy(() => import('../pages/admin/AdminPricingPage'));
 const LazyAdminShowtimesPage = lazy(() => import('../pages/admin/AdminShowtimesPage'));
-const LazyAdminGenresPage = lazy(() => import('../pages/admin/AdminGenresPage'));
 const LazyAdminMoviesPage = lazy(() => import('../pages/admin/AdminMoviesPage'));
 const LazyAdminMovieFormPage = lazy(() => import('../pages/admin/AdminMovieFormPage'));
 const LazyAdminUsersPage = lazy(() => import('../pages/AdminUsersPage'));
@@ -215,14 +214,6 @@ export function AdminShowtimesRoute() {
   return (
     <PageSuspense>
       <LazyAdminShowtimesPage />
-    </PageSuspense>
-  );
-}
-
-export function AdminGenresRoute() {
-  return (
-    <PageSuspense>
-      <LazyAdminGenresPage />
     </PageSuspense>
   );
 }

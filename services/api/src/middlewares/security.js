@@ -154,26 +154,20 @@ export function createOwnerRateLimiter({
  * Bảo vệ CSRF cho các endpoint dựa trên cookie (/auth/refresh, /auth/logout):
  * từ chối nếu có Origin/Referer không nằm trong danh sách cho phép.
  */
-export function verifyCookieOrigin(req, res, next) {
+export function verifyCookieOrigin(req, _res, next) {
   const origin = req.headers.origin;
   if (origin && !env.allowedOrigins.includes(origin)) {
-    return res.status(403).json({
-      error: { code: 'FORBIDDEN_ORIGIN', message: 'Origin không hợp lệ' },
-    });
+    return next(new AppError(403, 'FORBIDDEN_ORIGIN', 'Origin không hợp lệ'));
   }
   const referer = req.headers.referer;
   if (!origin && referer) {
     try {
       const refOrigin = new URL(referer).origin;
       if (!env.allowedOrigins.includes(refOrigin)) {
-        return res.status(403).json({
-          error: { code: 'FORBIDDEN_ORIGIN', message: 'Referer origin không hợp lệ' },
-        });
+        return next(new AppError(403, 'FORBIDDEN_ORIGIN', 'Referer origin không hợp lệ'));
       }
     } catch {
-      return res.status(403).json({
-        error: { code: 'FORBIDDEN_ORIGIN', message: 'Referer không hợp lệ' },
-      });
+      return next(new AppError(403, 'FORBIDDEN_ORIGIN', 'Referer không hợp lệ'));
     }
   }
   return next();

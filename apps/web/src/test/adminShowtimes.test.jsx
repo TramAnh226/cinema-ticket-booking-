@@ -439,16 +439,20 @@ describe('AdminShowtimesPage', () => {
   it('wires /admin/showtimes in AdminLayout and router allowing ADMIN & MANAGER while blocking STAFF & CUSTOMER', async () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin/showtimes']}>
-        <Routes>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route path="showtimes" element={<div>Trang Suất chiếu</div>} />
-          </Route>
-        </Routes>
+        <AuthProvider skipInitialRefresh>
+          <SessionGate user={{ id: 'u-admin', role: ROLES.ADMIN, email: 'admin@cinevn.local' }}>
+            <Routes>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route path="showtimes" element={<div>Trang Suất chiếu</div>} />
+              </Route>
+            </Routes>
+          </SessionGate>
+        </AuthProvider>
       </MemoryRouter>,
     );
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng quản trị' });
-    expect(within(nav).getByRole('link', { name: 'Suất chiếu' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Suất chiếu' })).toHaveAttribute(
       'href',
       '/admin/showtimes',
     );
@@ -511,5 +515,177 @@ describe('AdminShowtimesPage', () => {
       );
       view.unmount();
     }
+  });
+
+  it('filters cinema dropdowns to assigned cinemaIds for MANAGER role', async () => {
+    const user = userEvent.setup();
+    const assignedCinema = { id: 'cin-1', name: 'Cinema Quận 1', isActive: true };
+    const otherCinema = { id: 'cin-2', name: 'Cinema Thủ Đức', isActive: true };
+
+    apiFetch.mockImplementation(async (url) => {
+      if (url.startsWith('/cinemas')) return { data: [assignedCinema, otherCinema] };
+      if (url.startsWith('/movies')) return { data: [MOVIE_1] };
+      if (url.startsWith('/admin/showtimes')) return { data: [] };
+      return { data: [] };
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider skipInitialRefresh>
+            <SessionGate
+              user={{
+                id: 'u-manager',
+                role: ROLES.MANAGER,
+                email: 'manager@cinevn.local',
+                cinemaIds: ['cin-1'],
+              }}
+            >
+              <AdminShowtimesPage />
+              <Toaster />
+            </SessionGate>
+          </AuthProvider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    const filterSelect = await screen.findByLabelText('Lọc cụm rạp');
+    await waitFor(() => {
+      expect(within(filterSelect).getByRole('option', { name: assignedCinema.name })).toBeInTheDocument();
+    });
+    expect(within(filterSelect).queryByRole('option', { name: otherCinema.name })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Thêm suất chiếu' }));
+    const dialog = await screen.findByRole('dialog');
+    const modalCinemaSelect = within(dialog).getByLabelText('Cụm rạp');
+    expect(within(modalCinemaSelect).getByRole('option', { name: assignedCinema.name })).toBeInTheDocument();
+    expect(within(modalCinemaSelect).queryByRole('option', { name: otherCinema.name })).not.toBeInTheDocument();
+  });
+
+  it('isolates cached admin showtimes when switching between ADMIN, MANAGER A, and MANAGER B', async () => {
+    const cinemaA = { id: 'cin-1', name: 'Cinema Quận 1', isActive: true };
+    const cinemaB = { id: 'cin-2', name: 'Cinema Thủ Đức', isActive: true };
+    const adminShowtime = {
+      ...SAMPLE_SHOWTIMES[0],
+      id: '00000000-0000-4000-8000-000000000501',
+      movieTitle: 'Suất Admin Toàn Hệ Thống',
+      cinemaId: cinemaA.id,
+      cinemaName: cinemaA.name,
+    };
+    const managerAShowtime = {
+      ...SAMPLE_SHOWTIMES[0],
+      id: '00000000-0000-4000-8000-000000000502',
+      movieTitle: 'Suất Manager A',
+      cinemaId: cinemaA.id,
+      cinemaName: cinemaA.name,
+    };
+    const managerBShowtime = {
+      ...SAMPLE_SHOWTIMES[0],
+      id: '00000000-0000-4000-8000-000000000503',
+      movieTitle: 'Suất Manager B',
+      cinemaId: cinemaB.id,
+      cinemaName: cinemaB.name,
+    };
+
+    const responsesByRoleQueue = [
+      [adminShowtime],
+      [managerAShowtime],
+      [managerBShowtime],
+    ];
+    let showtimeFetchCount = 0;
+
+    apiFetch.mockImplementation(async (url) => {
+      if (url.startsWith('/cinemas')) return { data: [cinemaA, cinemaB] };
+      if (url.startsWith('/movies')) return { data: [MOVIE_1] };
+      if (url.startsWith('/admin/showtimes')) {
+        const rows = responsesByRoleQueue[showtimeFetchCount] ?? [];
+        showtimeFetchCount += 1;
+        return { data: rows };
+      }
+      return { data: [] };
+    });
+
+    const sharedQueryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, staleTime: Infinity },
+        mutations: { retry: false },
+      },
+    });
+
+    const renderWithUser = (sessionUser) => (
+      <MemoryRouter>
+        <QueryClientProvider client={sharedQueryClient}>
+          <AuthProvider skipInitialRefresh>
+            <SessionGate user={sessionUser}>
+              <AdminShowtimesPage />
+              <Toaster />
+            </SessionGate>
+          </AuthProvider>
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    const view1 = render(
+      renderWithUser({ id: 'u-admin', role: ROLES.ADMIN, email: 'admin@cinevn.local', cinemaIds: [] }),
+    );
+    expect(await screen.findByText('Suất Admin Toàn Hệ Thống')).toBeInTheDocument();
+    expect(showtimeFetchCount).toBe(1);
+    view1.unmount();
+
+    const view2 = render(
+      renderWithUser({ id: 'u-mgr-a', role: ROLES.MANAGER, email: 'mgra@cinevn.local', cinemaIds: ['cin-1'] }),
+    );
+    expect(await screen.findByText('Suất Manager A')).toBeInTheDocument();
+    expect(screen.queryByText('Suất Admin Toàn Hệ Thống')).not.toBeInTheDocument();
+    expect(showtimeFetchCount).toBe(2);
+    view2.unmount();
+
+    render(
+      renderWithUser({ id: 'u-mgr-b', role: ROLES.MANAGER, email: 'mgrb@cinevn.local', cinemaIds: ['cin-2'] }),
+    );
+    expect(await screen.findByText('Suất Manager B')).toBeInTheDocument();
+    expect(screen.queryByText('Suất Manager A')).not.toBeInTheDocument();
+    expect(showtimeFetchCount).toBe(3);
+  });
+
+  it('omits startsAt and endsAt from PATCH when editing only format of a showtime with non-zero seconds', async () => {
+    const user = userEvent.setup();
+    const showtimeWithSeconds = {
+      ...SAMPLE_SHOWTIMES[0],
+      id: '00000000-0000-4000-8000-000000000601',
+      startsAt: '2026-12-26T10:00:35+07:00',
+      endsAt: '2026-12-26T12:30:45+07:00',
+      format: SHOWTIME_FORMATS.TWO_D,
+      status: SHOWTIME_STATUSES.SCHEDULED,
+    };
+    const onUpdate = vi.fn().mockResolvedValue({
+      data: { ...showtimeWithSeconds, format: SHOWTIME_FORMATS.THREE_D },
+    });
+    setupApiMock({ showtimes: [showtimeWithSeconds], onUpdate });
+
+    renderShowtimesPage();
+    await screen.findByText(showtimeWithSeconds.movieTitle);
+
+    await user.click(
+      screen.getByRole('button', {
+        name: `Sửa ${showtimeWithSeconds.movieTitle} ${formatTimeVN(showtimeWithSeconds.startsAt)}`,
+      }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('Định dạng'), SHOWTIME_FORMATS.THREE_D);
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      expect(onUpdate).toHaveBeenCalledWith(`/showtimes/${showtimeWithSeconds.id}`, {
+        format: SHOWTIME_FORMATS.THREE_D,
+      });
+    });
+    const sentPayload = onUpdate.mock.calls[0][1];
+    expect(sentPayload).not.toHaveProperty('startsAt');
+    expect(sentPayload).not.toHaveProperty('endsAt');
   });
 });

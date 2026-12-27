@@ -259,4 +259,47 @@ describe('RequireAdmin and AdminLayout', () => {
     expect(usersRoute).toBeDefined();
     expect(usersRoute.element?.type?.name).toBe('RequireAdmin');
   });
+
+  it('hides admin-only navigation links from MANAGER and STAFF while keeping Showtimes for MANAGER', async () => {
+    const adminOnlyLabels = [
+      'Cụm rạp',
+      'Phòng chiếu',
+      'Sơ đồ ghế',
+      'Phim',
+      'Thể loại',
+      'Combo',
+      'Bảng giá',
+      'Người dùng',
+    ];
+
+    const managerView = renderWithAuth(
+      <Routes>
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<div>Dashboard</div>} />
+        </Route>
+      </Routes>,
+      { user: { id: 'u-mgr', email: 'mgr@cinevn.local', role: ROLES.MANAGER } },
+    );
+    await screen.findByRole('navigation', { name: 'Điều hướng quản trị' });
+    expect(screen.getByRole('link', { name: 'Suất chiếu' })).toHaveAttribute('href', '/admin/showtimes');
+    for (const label of adminOnlyLabels) {
+      expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
+    }
+    managerView.unmount();
+
+    const staffView = renderWithAuth(
+      <Routes>
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<div>Dashboard</div>} />
+        </Route>
+      </Routes>,
+      { user: { id: 'u-stf', email: 'stf@cinevn.local', role: ROLES.STAFF } },
+    );
+    await screen.findByRole('navigation', { name: 'Điều hướng quản trị' });
+    expect(screen.queryByRole('link', { name: 'Suất chiếu' })).not.toBeInTheDocument();
+    for (const label of adminOnlyLabels) {
+      expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
+    }
+    staffView.unmount();
+  });
 });

@@ -12,51 +12,54 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Field, FieldLabel, FieldDescription, FieldError } from '@/components/ui/field';
-import { genreError, useCatalogMutation } from '@/lib/adminCatalogApi';
+import { genreError } from '@/lib/adminCatalogApi';
+import { useGenreAction } from './useGenreAction';
 import { Input } from '@/components/ui/input';
 
 export default function GenreFormDialog({ genre, onClose, onCloseAutoFocus }) {
-  const save = useCatalogMutation('genres');
   const {
     register,
     setError,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting: validating },
   } = useForm({
     resolver: zodResolver(genre ? updateGenreSchema : createGenreSchema),
     mode: 'onTouched',
     defaultValues: { name: genre?.name ?? '', slug: genre?.slug ?? '' },
   });
 
-  async function submit(values) {
+  const save = useGenreAction(({ ok, error }) => {
+    if (ok) {
+      toast.success(genre ? 'Đã cập nhật thể loại' : 'Đã thêm thể loại');
+      return onClose();
+    }
+    if (error.code === 'SLUG_EXISTS') {
+      setError(
+        'slug',
+        { message: 'Slug đã tồn tại. Vui lòng chọn slug khác.' },
+        { shouldFocus: true },
+      );
+      return;
+    }
+    const fields = error.details?.fieldErrors;
+    let hasError = false;
+    for (const key of ['name', 'slug']) {
+      const message = Array.isArray(fields?.[key]) ? fields[key][0] : fields?.[key];
+      if (typeof message === 'string' && message) {
+        setError(key, { message }, { shouldFocus: !hasError });
+        hasError = true;
+      }
+    }
+    if (!hasError) setError('root', { message: genreError(error) });
+  });
+  const isSubmitting = validating || save.isPending;
+
+  function submit(values) {
     const changes = genre
       ? Object.fromEntries(Object.entries(values).filter(([key, value]) => genre[key] !== value))
       : values;
     if (!Object.keys(changes).length) return onClose();
-    try {
-      await save.mutateAsync({ method: genre ? 'PATCH' : 'POST', id: genre?.id, values: changes });
-      toast.success(genre ? 'Đã cập nhật thể loại' : 'Đã thêm thể loại');
-      onClose();
-    } catch (error) {
-      if (error.code === 'SLUG_EXISTS') {
-        setError(
-          'slug',
-          { message: 'Slug đã tồn tại. Vui lòng chọn slug khác.' },
-          { shouldFocus: true },
-        );
-        return;
-      }
-      const fields = error.details?.fieldErrors;
-      let hasError = false;
-      for (const key of ['name', 'slug']) {
-        const message = Array.isArray(fields?.[key]) ? fields[key][0] : fields?.[key];
-        if (typeof message === 'string' && message) {
-          setError(key, { message }, { shouldFocus: !hasError });
-          hasError = true;
-        }
-      }
-      if (!hasError) setError('root', { message: genreError(error) });
-    }
+    return save.send(genre ? 'PATCH' : 'POST', { id: genre?.id, values: changes });
   }
 
   return (

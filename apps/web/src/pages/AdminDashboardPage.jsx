@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fetchAdminAnalytics } from '@/lib/adminAnalyticsApi';
 import { Link } from 'react-router';
-import { ROLES, TIMEZONE } from '@cinema/shared';
+import { formatDateVN, formatVND, ROLES, TIMEZONE } from '@cinema/shared';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 
 const vietnamDate = new Intl.DateTimeFormat('sv-SE', { timeZone: TIMEZONE });
@@ -17,7 +17,7 @@ function shiftDate(day, days) {
 const revenueTick = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumSignificantDigits: 4 }).format;
 
 function money(value) {
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value || 0);
+  return formatVND(value);
 }
 
 export default function AdminDashboardPage() {
@@ -47,7 +47,10 @@ function AnalyticsDashboard({ user }) {
     enabled: isRangeValid,
   });
   const data = query.data?.data;
-  const daily = useMemo(() => data?.daily ?? [], [data]);
+  const daily = useMemo(
+    () => (data?.daily ?? []).map((row) => ({ ...row, date: formatDateVN(row.date) })),
+    [data?.daily],
+  );
 
   return (
     <section className="space-y-6 rounded-2xl border border-border bg-card p-6 text-card-foreground">
