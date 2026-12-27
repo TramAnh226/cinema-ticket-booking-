@@ -58,7 +58,7 @@ function LoginPageContent({ onSubmitLogin, inRouter, navigate, from }) {
           <h1>Đăng nhập tài khoản</h1>
         </CardTitle>
         <CardDescription>
-          Access token chỉ lưu trong bộ nhớ phiên để bảo vệ tài khoản.
+          Nhập email và mật khẩu để đăng nhập.
         </CardDescription>
       </CardHeader>
 
