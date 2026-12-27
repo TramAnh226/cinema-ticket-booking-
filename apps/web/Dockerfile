@@ -20,7 +20,10 @@ COPY apps/web ./apps/web
 RUN npm run build --workspace=@cinema/web
 
 FROM nginx:1.27-alpine
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
-EXPOSE 80
+COPY --chown=nginx:nginx apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder --chown=nginx:nginx /app/apps/web/dist /usr/share/nginx/html
+RUN sed -i 's|/var/run/nginx.pid|/tmp/nginx.pid|; s|/run/nginx.pid|/tmp/nginx.pid|; /^user /d' /etc/nginx/nginx.conf \
+  && chown -R nginx:nginx /var/cache/nginx /var/log/nginx /etc/nginx/conf.d
+USER nginx
+EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]
