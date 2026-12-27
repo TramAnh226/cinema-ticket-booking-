@@ -134,9 +134,11 @@ describe('RequireAdmin and AdminLayout', () => {
 
     const cinemasLink = screen.getByRole('link', { name: 'Cụm rạp' });
     const screensLink = screen.getByRole('link', { name: 'Phòng chiếu' });
+    const bookingsLink = screen.getByRole('link', { name: 'Đặt chỗ' });
     const usersLink = screen.getByRole('link', { name: 'Người dùng' });
     expect(cinemasLink).toHaveAttribute('href', '/admin/cinemas');
     expect(screensLink).toHaveAttribute('href', '/admin/screens');
+    expect(bookingsLink).toHaveAttribute('href', '/admin/bookings');
     expect(usersLink).toHaveAttribute('href', '/admin/users');
     expect(screen.getByText('Trang cụm rạp')).toBeInTheDocument();
     unmount();
@@ -155,6 +157,11 @@ describe('RequireAdmin and AdminLayout', () => {
       );
       await screen.findByRole('navigation', { name: 'Điều hướng quản trị' });
       expect(screen.queryByRole('link', { name: 'Người dùng' })).not.toBeInTheDocument();
+      if (role === ROLES.MANAGER) {
+        expect(screen.getByRole('link', { name: 'Đặt chỗ' })).toHaveAttribute('href', '/admin/bookings');
+      } else {
+        expect(screen.queryByRole('link', { name: 'Đặt chỗ' })).not.toBeInTheDocument();
+      }
       view.unmount();
     }
   });
@@ -216,6 +223,32 @@ describe('RequireAdmin and AdminLayout', () => {
     expect(alert).toHaveTextContent('Bạn không có quyền truy cập khu vực quản trị');
   });
 
+  it('blocks STAFF on /admin/bookings and allows MANAGER with RequireAdmin allowedRoles', async () => {
+    const bookingsRoute = adminRoute?.children?.find((r) => r.path === 'bookings');
+    expect(bookingsRoute).toBeDefined();
+    expect(bookingsRoute.element?.type?.name).toBe('RequireAdmin');
+
+    const staffView = renderWithAuth(<AdminRoutes />, {
+      user: { id: 'u-stf', email: 'staff@cinevn.local', role: ROLES.STAFF },
+      initialEntries: ['/admin/bookings'],
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bạn không có quyền truy cập');
+    staffView.unmount();
+
+    apiFetch.mockClear().mockImplementation(async (url) => {
+      if (url.startsWith('/cinemas')) return { data: [] };
+      if (url.startsWith('/admin/bookings?')) {
+        return { data: [], pagination: { page: 1, pageSize: 10, total: 0, totalPages: 1 } };
+      }
+      return { data: [] };
+    });
+    renderWithAuth(<AdminRoutes />, {
+      user: { id: 'u-mgr', email: 'mgr@cinevn.local', role: ROLES.MANAGER, cinemaIds: [] },
+      initialEntries: ['/admin/bookings'],
+    });
+    expect(await screen.findByRole('heading', { name: 'Quản lý đặt chỗ' })).toBeInTheDocument();
+  });
+
   it('configures /admin index route in router.jsx to render dashboard instead of redirecting to cinemas', () => {
     const indexRoute = adminRoute?.children?.find((r) => r.index);
     const usersRoute = adminRoute?.children?.find((r) => r.path === 'users');
@@ -225,5 +258,48 @@ describe('RequireAdmin and AdminLayout', () => {
     expect(indexRoute.element?.type?.name).toBe('AdminDashboardRoute');
     expect(usersRoute).toBeDefined();
     expect(usersRoute.element?.type?.name).toBe('RequireAdmin');
+  });
+
+  it('hides admin-only navigation links from MANAGER and STAFF while keeping Showtimes for MANAGER', async () => {
+    const adminOnlyLabels = [
+      'Cụm rạp',
+      'Phòng chiếu',
+      'Sơ đồ ghế',
+      'Phim',
+      'Thể loại',
+      'Combo',
+      'Bảng giá',
+      'Người dùng',
+    ];
+
+    const managerView = renderWithAuth(
+      <Routes>
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<div>Dashboard</div>} />
+        </Route>
+      </Routes>,
+      { user: { id: 'u-mgr', email: 'mgr@cinevn.local', role: ROLES.MANAGER } },
+    );
+    await screen.findByRole('navigation', { name: 'Điều hướng quản trị' });
+    expect(screen.getByRole('link', { name: 'Suất chiếu' })).toHaveAttribute('href', '/admin/showtimes');
+    for (const label of adminOnlyLabels) {
+      expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
+    }
+    managerView.unmount();
+
+    const staffView = renderWithAuth(
+      <Routes>
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<div>Dashboard</div>} />
+        </Route>
+      </Routes>,
+      { user: { id: 'u-stf', email: 'stf@cinevn.local', role: ROLES.STAFF } },
+    );
+    await screen.findByRole('navigation', { name: 'Điều hướng quản trị' });
+    expect(screen.queryByRole('link', { name: 'Suất chiếu' })).not.toBeInTheDocument();
+    for (const label of adminOnlyLabels) {
+      expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
+    }
+    staffView.unmount();
   });
 });

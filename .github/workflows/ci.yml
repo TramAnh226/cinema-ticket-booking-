@@ -60,6 +60,17 @@ jobs:
           PAYMENT_API_KEY: ci_test_payment_api_key_at_least_32_characters
           PAYMENT_WEBHOOK_SECRET: ci_test_webhook_secret_at_least_32_characters
 
+      - name: Run API Coverage Gate (>= 60%)
+        run: npm run test:coverage
+        env:
+          NODE_ENV: test
+          CORE_DATABASE_URL: postgresql://core_user:core_dev_pass@localhost:5432/cinema_core
+          PAYMENT_DATABASE_URL: postgresql://payment_user:payment_dev_pass@localhost:5432/cinema_payment
+          NOTIFICATION_DATABASE_URL: postgresql://notification_user:notification_dev_pass@localhost:5432/cinema_notification
+          JWT_ACCESS_SECRET: ci_test_jwt_access_secret_must_be_32_bytes_minimum
+          PAYMENT_API_KEY: ci_test_payment_api_key_at_least_32_characters
+          PAYMENT_WEBHOOK_SECRET: ci_test_webhook_secret_at_least_32_characters
+
       - name: Run SOA PostgreSQL Recovery Tests
         run: npm test --workspace=@cinema/payment --workspace=@cinema/notification
         env:

@@ -20,9 +20,6 @@ Xác thực lời gọi nội bộ bằng Service Token Ed25519 (hạn 60s, ki�
 ```bash
 npm test --workspace=@cinema/notification
 ```
-# Production service authentication
+## Xác thực Service Token ở Production
 
-Set `SERVICE_TOKEN_PUBLIC_KEY_PEM` to a valid Ed25519 SPKI public key before
-starting with `NODE_ENV=production`. Missing, placeholder and invalid keys stop
-startup. Literal `\n` separators are accepted. Service JWTs must include
-`iat` and `exp`, use the expected issuer/audience and be at most 60 seconds old.
+Đặt biến `SERVICE_TOKEN_PUBLIC_KEY_PEM` thành khóa công khai Ed25519 định dạng SPKI hợp lệ trước khi khởi chạy với `NODE_ENV=production`. Khóa rỗng, placeholder hoặc sai định dạng sẽ chặn quá trình khởi động (fail-fast); hệ thống chấp nhận chuỗi có ký tự xuống dòng escape `\n`. Service JWT bắt buộc phải có claim `iat`, `exp`, đúng `iss`/`aud` và thời gian sống tối đa 60 giây.

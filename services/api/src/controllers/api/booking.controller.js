@@ -123,5 +123,32 @@ export function createBookingController({ bookingModel, paymentClient, notificat
       });
       res.set('Cache-Control', 'no-store').json({ data });
     },
+
+    async listAdminBookings(req, res) {
+      const isAdmin = req.user.role === ROLES.ADMIN;
+      const result = await bookingModel.listAdminBookings({
+        ...req.validatedQuery,
+        scopeCinemaIds: isAdmin ? null : req.user.cinemaIds ?? [],
+      });
+      res.set('Cache-Control', 'no-store').json(result);
+    },
+
+    async getAdminBooking(req, res) {
+      const data = await bookingModel.getAdminBookingById({
+        bookingId: req.validatedParams.id,
+      });
+      res.set('Cache-Control', 'no-store').json({ data });
+    },
+
+    async adminCancelBooking(req, res) {
+      const data = await bookingModel.adminCancelBooking({
+        bookingId: req.validatedParams.id,
+        adminUserId: req.user.id,
+        reason: req.validatedBody.reason,
+        notificationClient,
+        requestId: req.id,
+      });
+      res.set('Cache-Control', 'no-store').json({ data });
+    },
   };
 }

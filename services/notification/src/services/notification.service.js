@@ -1,3 +1,4 @@
+import { formatDateTimeVN, formatVND } from '@cinema/shared';
 import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
 import QRCode from 'qrcode';
@@ -50,13 +51,6 @@ function validateTemplateData(template, data) {
   return { success: true, data };
 }
 
-function formatDateTimeVN(value) {
-  const date = new Date(value);
-  return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'full', timeStyle: 'short',
-  }).format(date);
-}
-
 export function sanitizeHttpUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '#';
   try {
@@ -90,11 +84,11 @@ export function renderEmailTemplate(template, data = {}) {
     const safeCombos = data.combos.length
       ? data.combos.map((combo) => `${escapeHtml(combo.name)} × ${combo.quantity}`).join(', ')
       : 'Không có';
-    const amount = new Intl.NumberFormat('vi-VN').format(data.totalAmount);
+    const amount = formatVND(data.totalAmount);
     return {
       subject: `Vé điện tử ${safeCode} — ${safeTitle}`,
       text: `Xin chào ${data.fullName}, vé ${data.bookingCode} cho phim ${data.movieTitle} đã được xác nhận. Suất chiếu ${formatDateTimeVN(data.startsAt)} tại ${data.cinemaName}, ${data.screenName}. Ghế: ${data.seats.join(', ')}. Mã QR chứa mã đặt chỗ ${data.qrPayload}.`,
-      html: `<!doctype html><html lang="vi"><body style="font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a;padding:24px"><main style="max-width:600px;margin:auto;background:#fff;border-radius:12px;padding:24px;border:1px solid #e2e8f0"><h1 style="color:#e11d48">Vé điện tử CineVN</h1><p>Xin chào <strong>${safeName}</strong>, thanh toán thành công.</p><h2>${safeTitle}</h2><p>${safeStartsAt}<br>${safeCinema} · ${safeScreen}</p><p>Mã đặt chỗ: <strong>${safeCode}</strong><br>Ghế: ${safeSeats}<br>Combo: ${safeCombos}<br>Tổng tiền: ${amount} ₫</p><p style="text-align:center"><img src="cid:ticket-qr" width="220" height="220" alt="QR mã đặt chỗ ${safeCode}" /></p><p>QR chứa đúng mã đặt chỗ để nhân viên soát vé.</p></main></body></html>`,
+      html: `<!doctype html><html lang="vi"><body style="font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a;padding:24px"><main style="max-width:600px;margin:auto;background:#fff;border-radius:12px;padding:24px;border:1px solid #e2e8f0"><h1 style="color:#e11d48">Vé điện tử CineVN</h1><p>Xin chào <strong>${safeName}</strong>, thanh toán thành công.</p><h2>${safeTitle}</h2><p>${safeStartsAt}<br>${safeCinema} · ${safeScreen}</p><p>Mã đặt chỗ: <strong>${safeCode}</strong><br>Ghế: ${safeSeats}<br>Combo: ${safeCombos}<br>Tổng tiền: ${amount}</p><p style="text-align:center"><img src="cid:ticket-qr" width="220" height="220" alt="QR mã đặt chỗ ${safeCode}" /></p><p>QR chứa đúng mã đặt chỗ để nhân viên soát vé.</p></main></body></html>`,
       qrPayload: data.qrPayload,
     };
   }
@@ -130,6 +124,15 @@ export function renderEmailTemplate(template, data = {}) {
   throw err;
 }
 
+const DEFAULT_SMTP_CONNECTION_TIMEOUT_MS = 10_000;
+const DEFAULT_SMTP_GREETING_TIMEOUT_MS = 10_000;
+const DEFAULT_SMTP_SOCKET_TIMEOUT_MS = 15_000;
+
+function parsePositiveTimeoutMs(value, fallback) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export function buildTransportOptions(config = env) {
   const options = {
     host: config.SMTP_HOST,
@@ -146,7 +149,21 @@ export function buildTransportOptions(config = env) {
 }
 
 export function createDefaultMailer(config = env) {
-  return nodemailer.createTransport(buildTransportOptions(config));
+  return nodemailer.createTransport({
+    ...buildTransportOptions(config),
+    connectionTimeout: parsePositiveTimeoutMs(
+      config.SMTP_CONNECTION_TIMEOUT_MS ?? process.env.SMTP_CONNECTION_TIMEOUT_MS,
+      DEFAULT_SMTP_CONNECTION_TIMEOUT_MS,
+    ),
+    greetingTimeout: parsePositiveTimeoutMs(
+      config.SMTP_GREETING_TIMEOUT_MS ?? process.env.SMTP_GREETING_TIMEOUT_MS,
+      DEFAULT_SMTP_GREETING_TIMEOUT_MS,
+    ),
+    socketTimeout: parsePositiveTimeoutMs(
+      config.SMTP_SOCKET_TIMEOUT_MS ?? process.env.SMTP_SOCKET_TIMEOUT_MS,
+      DEFAULT_SMTP_SOCKET_TIMEOUT_MS,
+    ),
+  });
 }
 
 function hashPayload(value) {

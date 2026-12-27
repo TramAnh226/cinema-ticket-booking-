@@ -9,7 +9,7 @@ export const bookingIdParamsSchema = z
 
 export const bookingGuestSchema = z
   .object({
-    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100, 'Họ tên tối đa 100 ký tự'),
     email: z.string().trim().email('Email nhận vé không hợp lệ').toLowerCase(),
     phone: z
       .string()
@@ -48,9 +48,16 @@ export const createBookingSchema = z
   })
   .strict();
 
+const bookingContactSchema = z
+  .string()
+  .trim()
+  .min(4, 'Vui lòng nhập email hoặc số điện thoại')
+  .max(255, 'Email hoặc số điện thoại tối đa 255 ký tự')
+  .optional();
+
 export const createBookingPaymentSessionSchema = z
   .object({
-    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
+    contact: bookingContactSchema,
   })
   .strict();
 
@@ -82,7 +89,7 @@ export const bookingLookupRequestSchema = z
       .trim()
       .toUpperCase()
       .regex(/^[A-Z0-9]{8,16}$/, 'Mã đặt chỗ không hợp lệ'),
-    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
+    contact: bookingContactSchema,
   })
   .strict();
 
@@ -102,8 +109,8 @@ export const staffShowtimeParamsSchema = z
 
 export const cancelBookingRequestSchema = z
   .object({
-    contact: z.string().trim().min(4, 'Vui lòng nhập email hoặc số điện thoại').max(255).optional(),
-    reason: z.string().trim().max(255).optional(),
+    contact: bookingContactSchema,
+    reason: z.string().trim().max(255, 'Lý do hủy vé tối đa 255 ký tự').optional(),
   })
   .strict();
 
@@ -201,5 +208,104 @@ export const bookingHistoryItemSchema = z
         format: z.enum(Object.values(SHOWTIME_FORMATS)),
       })
       .strict(),
+  })
+  .strict();
+
+export const PAYMENT_SESSION_STATUSES = ['pending', 'succeeded', 'failed', 'expired'];
+
+function isValidCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+export const adminBookingsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(10),
+    status: z.enum(Object.values(BOOKING_STATUSES)).optional(),
+    cinemaId: z.uuid('ID cụm rạp không hợp lệ').toLowerCase().optional(),
+    showtimeId: z.uuid('ID suất chiếu không hợp lệ').toLowerCase().optional(),
+    q: z.string().trim().max(100, 'Từ khóa tìm kiếm tối đa 100 ký tự').optional(),
+    from: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày bắt đầu phải có định dạng YYYY-MM-DD')
+      .refine(isValidCalendarDate, 'Ngày bắt đầu không hợp lệ')
+      .optional(),
+    to: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày kết thúc phải có định dạng YYYY-MM-DD')
+      .refine(isValidCalendarDate, 'Ngày kết thúc không hợp lệ')
+      .optional(),
+  })
+  .strict()
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    message: 'Ngày bắt đầu không được lớn hơn ngày kết thúc',
+    path: ['to'],
+  });
+
+export const adminCancelBookingRequestSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'Lý do hủy đơn tối thiểu 3 ký tự')
+      .max(255, 'Lý do hủy đơn tối đa 255 ký tự'),
+  })
+  .strict();
+
+export const adminBookingShowtimeSummarySchema = z
+  .object({
+    id: z.uuid(),
+    movieId: z.uuid(),
+    movieTitle: z.string(),
+    cinemaId: z.uuid(),
+    cinemaName: z.string(),
+    screenId: z.uuid(),
+    screenName: z.string(),
+    startsAt: z.string(),
+    format: z.enum(Object.values(SHOWTIME_FORMATS)),
+  })
+  .strict();
+
+export const adminBookingCustomerSchema = z
+  .object({
+    fullName: z.string(),
+    email: z.string(),
+    phone: z.string(),
+  })
+  .strict();
+
+export const adminBookingListItemSchema = z
+  .object({
+    bookingId: z.uuid(),
+    bookingCode: z.string().regex(/^[A-Z0-9]{8,16}$/),
+    status: z.enum(Object.values(BOOKING_STATUSES)),
+    paymentSessionStatus: z.enum(PAYMENT_SESSION_STATUSES).nullable(),
+    totalAmount: z.number().int().min(0),
+    createdAt: z.string(),
+    expiresAt: z.string().nullable(),
+    cancelledAt: z.string().nullable(),
+    checkedInAt: z.string().nullable(),
+    canAdminCancel: z.boolean(),
+    seatCount: z.number().int().min(0),
+    seatLabels: z.array(z.string()),
+    customer: adminBookingCustomerSchema,
+    showtime: adminBookingShowtimeSummarySchema,
+  })
+  .strict();
+
+export const adminBookingDetailSchema = adminBookingListItemSchema
+  .extend({
+    seatSubtotal: z.number().int().min(0),
+    comboSubtotal: z.number().int().min(0),
+    adminCancelReason: z.string().nullable().optional(),
+    seats: z.array(bookingSeatDetailSchema),
+    combos: z.array(bookingComboDetailSchema),
   })
   .strict();

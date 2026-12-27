@@ -19,12 +19,14 @@ npm run test --workspace=@cinema/web
 npm run build --workspace=@cinema/web
 ```
 
+Để kiểm tra ngưỡng 250 KB gzip của trang chủ, xem [hướng dẫn đo bản production và kiểm tra `NODE_ENV`](../../docs/FRONTEND-PERFORMANCE.md#cách-đo-lại). Tính cả các tệp JS/CSS tải thêm khi mở Home.
+
 ## Quy ước giao diện dùng chung
 - `src/index.css` là nguồn design token duy nhất. Giữ tên và giá trị token hiện có; dùng `bg-background`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `text-primary-foreground`, `text-brand` và `border-control-border` (alias của `input` cho viền điều khiển). Dùng `brand` cho chữ thương hiệu, không mặc định dùng `primary` làm màu chữ trên mọi nền.
 - Giữ thang khoảng cách Tailwind (đơn vị cơ sở 4px), các kích thước `Button`, `Input`, `Badge` và `Label` chung. Không thêm variant chỉ dùng cho phim vào Shared UI. Button outline dùng `border-input`, Badge link dùng `text-brand` để tăng độ tương phản.
 - `src/layouts/cinema-shell.css` chỉ chứa nền artwork nhẹ và focus đặc thù của vùng phim nổi bật. Bố cục dùng Grid/Flexbox và utility Tailwind mobile-first. `MovieStatusTabs` dùng cho trang danh sách phim.
 - Đối chiếu đề mục 3.3–3.4: kiểm tra responsive 360/768/1280, giao diện sáng/tối, trạng thái tải/lỗi/rỗng, điều hướng bàn phím, nhãn, alt, contrast. Kiểm tra thêm trang đăng nhập/đăng ký/quản trị khi sửa giao diện chung.
-- Route `/movies/:slug` hiện mới trình bày metadata phim; cần thống nhất với thành viên phụ trách lịch chiếu để tích hợp API thật, không tạo route chi tiết trùng lặp.
+- Route `/movies/:slug` đã tích hợp metadata phim cùng lịch chiếu theo phim trên cùng trang chi tiết (`#lich-chieu`), không tạo route chi tiết trùng lặp.
 
 ## Dữ liệu hình ảnh
 - Poster SVG minh họa: chạy `node scripts/generate-movie-posters.mjs` từ root khi cần tái tạo ảnh; giữ nguyên URL và dữ liệu seed. Banner chỉ hiển thị ảnh của phim đang chọn với lớp chuyển sắc tĩnh.

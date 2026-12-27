@@ -152,6 +152,14 @@ describe('LookupPage (/lookup)', () => {
     ).toBeInTheDocument();
     expect(apiFetch).not.toHaveBeenCalled();
 
+    const contactInput = screen.getByLabelText(/Email hoặc Số điện thoại/);
+    await user.click(contactInput);
+    await user.paste('a'.repeat(256));
+    await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));
+    expect(await screen.findByText('Email hoặc số điện thoại tối đa 255 ký tự')).toBeInTheDocument();
+    expect(apiFetch).not.toHaveBeenCalled();
+    await user.clear(contactInput);
+
     // Fill contact & submit
     await user.type(screen.getByLabelText(/Email hoặc Số điện thoại/), 'guest@example.com');
     await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));
@@ -168,6 +176,17 @@ describe('LookupPage (/lookup)', () => {
     expect(screen.getByText(/Thông tin cá nhân được che một phần/)).toBeInTheDocument();
     const qrImg = await screen.findByAltText('Mã QR vé K7M4Q9XT2P');
     expect(qrImg.getAttribute('src')).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+
+    const summary = screen.getByText('Tổng cộng').closest('dl');
+    expect(summary).not.toBeNull();
+    expect(Array.from(summary.children, (row) => row.firstElementChild?.textContent)).toEqual([
+      'Tiền ghế', 'Bắp nước', 'Tổng cộng',
+    ]);
+    for (const row of summary.children) {
+      expect(row.tagName).toBe('DIV');
+      expect(Array.from(row.children, (item) => item.tagName)).toEqual(['DT', 'DD']);
+    }
+    expect(summary.lastElementChild.querySelector('dd')).toHaveTextContent(/245\.000\s*₫/);
 
     // Open cancel AlertDialog and confirm
     await user.click(screen.getByRole('button', { name: 'Hủy vé' }));

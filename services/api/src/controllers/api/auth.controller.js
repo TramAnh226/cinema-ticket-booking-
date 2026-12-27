@@ -127,12 +127,24 @@ export function createAuthController({
           verifyExpiresAt,
         });
 
-        await notificationClient.sendVerificationEmail({
+        const mailPayload = {
           to: created.email,
           fullName: created.full_name,
           verifyUrl: buildVerifyUrl(rawVerifyToken),
           requestId: req.id,
-        });
+        };
+        if (typeof notificationClient.enqueueVerificationEmail === 'function') {
+          notificationClient.enqueueVerificationEmail(mailPayload);
+        } else {
+          void Promise.resolve(notificationClient.sendVerificationEmail(mailPayload)).catch(
+            (err) => {
+              logger.error(
+                { requestId: req.id, err: err?.message },
+                'Gửi email xác thực thất bại',
+              );
+            },
+          );
+        }
 
         return res.status(201).json({
           message: 'Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản.',
@@ -186,12 +198,24 @@ export function createAuthController({
           const verifyExpiresAt = new Date(Date.now() + EMAIL_VERIFY_TTL_MS);
 
           await authModel.updateVerifyToken(user.id, { verifyTokenHash, verifyExpiresAt });
-          await notificationClient.sendVerificationEmail({
+          const mailPayload = {
             to: user.email,
             fullName: user.full_name,
             verifyUrl: buildVerifyUrl(rawVerifyToken),
             requestId: req.id,
-          });
+          };
+          if (typeof notificationClient.enqueueVerificationEmail === 'function') {
+            notificationClient.enqueueVerificationEmail(mailPayload);
+          } else {
+            void Promise.resolve(notificationClient.sendVerificationEmail(mailPayload)).catch(
+              (err) => {
+                logger.error(
+                  { requestId: req.id, err: err?.message },
+                  'Gửi lại email xác thực thất bại',
+                );
+              },
+            );
+          }
         }
 
         return res.status(200).json({

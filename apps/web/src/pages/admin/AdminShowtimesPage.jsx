@@ -1,4 +1,5 @@
 import {
+  ROLES,
   SHOWTIME_FORMATS,
   SHOWTIME_STATUSES,
   createShowtimeSchema,
@@ -32,6 +33,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch } from '@/lib/apiClient';
 
 const SELECT_CLASS =
@@ -97,6 +99,13 @@ function isoToDatetimeLocalVn(isoValue) {
   return `${map.year}-${map.month}-${map.day}T${hour}:${map.minute}`;
 }
 
+const SHOWTIME_FORM_FIELDS = new Set(['movieId', 'screenId', 'format', 'startsAt', 'endsAt']);
+
+function extractFieldErrorMessage(rawValue) {
+  const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
+
 function getErrorMessage(err, fallback) {
   if (err?.message) return err.message;
   if (err?.code === 'SHOWTIME_OVERLAP') return 'Suất chiếu bị trùng lịch phòng chiếu';
@@ -111,6 +120,7 @@ function getErrorMessage(err, fallback) {
 }
 
 export default function AdminShowtimesPage() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const [filterCinemaId, setFilterCinemaId] = useState('');
@@ -148,7 +158,13 @@ export default function AdminShowtimesPage() {
     queryKey: ['admin-cinemas-for-showtimes'],
     queryFn: () => apiFetch('/cinemas?pageSize=100&isActive=true'),
   });
-  const cinemas = cinemasResp?.data ?? [];
+  const allCinemas = cinemasResp?.data ?? [];
+  const cinemas =
+    user?.role === ROLES.MANAGER
+      ? allCinemas.filter((cinema) =>
+          (Array.isArray(user.cinemaIds) ? user.cinemaIds : []).includes(cinema.id),
+        )
+      : allCinemas;
 
   const { data: moviesResp } = useQuery({
     queryKey: ['admin-movies-for-showtimes'],
@@ -163,6 +179,10 @@ export default function AdminShowtimesPage() {
   });
   const screens = screensResp?.data ?? [];
 
+  const cinemaScopeKey = [...(Array.isArray(user?.cinemaIds) ? user.cinemaIds : [])]
+    .sort()
+    .join(',');
+
   const {
     data: showtimesResp,
     isLoading,
@@ -170,7 +190,16 @@ export default function AdminShowtimesPage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['admin-showtimes', filterCinemaId, filterDate, filterStatus, filterFormat],
+    queryKey: [
+      'admin-showtimes',
+      user?.id ?? null,
+      user?.role ?? null,
+      cinemaScopeKey,
+      filterCinemaId,
+      filterDate,
+      filterStatus,
+      filterFormat,
+    ],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filterCinemaId) params.set('cinemaId', filterCinemaId);
@@ -206,6 +235,20 @@ export default function AdminShowtimesPage() {
     },
     onError: (err) => {
       setSaveError(getErrorMessage(err, 'Không thể lưu suất chiếu'));
+      const serverFieldErrors = err?.details?.fieldErrors;
+      if (serverFieldErrors && typeof serverFieldErrors === 'object') {
+        const nextFieldErrors = {};
+        for (const [field, rawValue] of Object.entries(serverFieldErrors)) {
+          if (!SHOWTIME_FORM_FIELDS.has(field)) continue;
+          const message = extractFieldErrorMessage(rawValue);
+          if (message) {
+            nextFieldErrors[field] = message;
+          }
+        }
+        if (Object.keys(nextFieldErrors).length > 0) {
+          setFieldErrors(nextFieldErrors);
+        }
+      }
     },
   });
 
@@ -266,10 +309,10 @@ export default function AdminShowtimesPage() {
       if (formMovieId !== editingShowtime.movieId) changed.movieId = formMovieId;
       if (formScreenId !== editingShowtime.screenId) changed.screenId = formScreenId;
       if (formFormat !== editingShowtime.format) changed.format = formFormat;
-      if (Date.parse(startsAtIso) !== Date.parse(editingShowtime.startsAt)) {
+      if (formStartsAt !== isoToDatetimeLocalVn(editingShowtime.startsAt)) {
         changed.startsAt = startsAtIso;
       }
-      if (Date.parse(endsAtIso) !== Date.parse(editingShowtime.endsAt)) {
+      if (formEndsAt !== isoToDatetimeLocalVn(editingShowtime.endsAt)) {
         changed.endsAt = endsAtIso;
       }
 
@@ -514,6 +557,8 @@ export default function AdminShowtimesPage() {
                 id={movieSelectId}
                 className={SELECT_CLASS}
                 value={formMovieId}
+                aria-invalid={Boolean(fieldErrors.movieId)}
+                aria-describedby={fieldErrors.movieId ? movieSelectId + '-error' : undefined}
                 onChange={(e) => setFormMovieId(e.target.value)}
               >
                 <option value="">-- Chọn phim --</option>
@@ -524,7 +569,9 @@ export default function AdminShowtimesPage() {
                 ))}
               </select>
               {fieldErrors.movieId && (
-                <p className="text-xs text-destructive">{fieldErrors.movieId}</p>
+                <p id={movieSelectId + '-error'} role="alert" className="text-xs text-destructive">
+                  {fieldErrors.movieId}
+                </p>
               )}
             </div>
 
@@ -556,6 +603,8 @@ export default function AdminShowtimesPage() {
                   className={SELECT_CLASS}
                   value={formScreenId}
                   disabled={!formCinemaId}
+                  aria-invalid={Boolean(fieldErrors.screenId)}
+                  aria-describedby={fieldErrors.screenId ? screenSelectId + '-error' : undefined}
                   onChange={(e) => setFormScreenId(e.target.value)}
                 >
                   <option value="">-- Chọn phòng chiếu --</option>
@@ -566,7 +615,13 @@ export default function AdminShowtimesPage() {
                   ))}
                 </select>
                 {fieldErrors.screenId && (
-                  <p className="text-xs text-destructive">{fieldErrors.screenId}</p>
+                  <p
+                    id={screenSelectId + '-error'}
+                    role="alert"
+                    className="text-xs text-destructive"
+                  >
+                    {fieldErrors.screenId}
+                  </p>
                 )}
               </div>
             </div>
@@ -577,6 +632,8 @@ export default function AdminShowtimesPage() {
                 id={formatSelectId}
                 className={SELECT_CLASS}
                 value={formFormat}
+                aria-invalid={Boolean(fieldErrors.format)}
+                aria-describedby={fieldErrors.format ? formatSelectId + '-error' : undefined}
                 onChange={(e) => setFormFormat(e.target.value)}
               >
                 {FORMAT_OPTIONS.map((fmt) => (
@@ -586,7 +643,13 @@ export default function AdminShowtimesPage() {
                 ))}
               </select>
               {fieldErrors.format && (
-                <p className="text-xs text-destructive">{fieldErrors.format}</p>
+                <p
+                  id={formatSelectId + '-error'}
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {fieldErrors.format}
+                </p>
               )}
             </div>
 
@@ -597,10 +660,18 @@ export default function AdminShowtimesPage() {
                   id={startsAtId}
                   type="datetime-local"
                   value={formStartsAt}
+                  aria-invalid={Boolean(fieldErrors.startsAt)}
+                  aria-describedby={fieldErrors.startsAt ? startsAtId + '-error' : undefined}
                   onChange={(e) => setFormStartsAt(e.target.value)}
                 />
                 {fieldErrors.startsAt && (
-                  <p className="text-xs text-destructive">{fieldErrors.startsAt}</p>
+                  <p
+                    id={startsAtId + '-error'}
+                    role="alert"
+                    className="text-xs text-destructive"
+                  >
+                    {fieldErrors.startsAt}
+                  </p>
                 )}
               </div>
 
@@ -610,10 +681,14 @@ export default function AdminShowtimesPage() {
                   id={endsAtId}
                   type="datetime-local"
                   value={formEndsAt}
+                  aria-invalid={Boolean(fieldErrors.endsAt)}
+                  aria-describedby={fieldErrors.endsAt ? endsAtId + '-error' : undefined}
                   onChange={(e) => setFormEndsAt(e.target.value)}
                 />
                 {fieldErrors.endsAt && (
-                  <p className="text-xs text-destructive">{fieldErrors.endsAt}</p>
+                  <p id={endsAtId + '-error'} role="alert" className="text-xs text-destructive">
+                    {fieldErrors.endsAt}
+                  </p>
                 )}
               </div>
             </div>
@@ -633,7 +708,7 @@ export default function AdminShowtimesPage() {
       <AlertDialog
         open={Boolean(transitionTarget)}
         onOpenChange={(open) => {
-          if (!open) setTransitionTarget(null);
+          if (!open && !statusMutation.isPending) setTransitionTarget(null);
         }}
       >
         <AlertDialogContent>
@@ -648,8 +723,10 @@ export default function AdminShowtimesPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (transitionTarget) {
+              disabled={statusMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (transitionTarget && !statusMutation.isPending) {
                   statusMutation.mutate({
                     id: transitionTarget.showtime.id,
                     status: transitionTarget.next.status,

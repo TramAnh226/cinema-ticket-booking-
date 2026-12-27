@@ -61,15 +61,29 @@ function getSeatAriaLabel(seat) {
 
 function getSeatButtonClass(seat) {
   if (!seat.isActive) {
-    return 'border-dashed border-muted-foreground/40 bg-muted text-muted-foreground opacity-60 hover:opacity-80';
+    return 'border-dashed border-muted-foreground/40 bg-muted text-muted-foreground hover:border-muted-foreground dark:opacity-60 dark:hover:opacity-80 dark:hover:border-muted-foreground/40';
   }
   if (seat.seatType === SEAT_TYPES.VIP) {
-    return 'border-amber-500/60 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300';
+    return 'border-amber-500/60 bg-amber-500/15 text-warning hover:bg-amber-500/25 dark:text-amber-300';
   }
   if (seat.seatType === SEAT_TYPES.COUPLE) {
-    return 'border-pink-500/60 bg-pink-500/15 text-pink-700 hover:bg-pink-500/25 dark:text-pink-300';
+    return 'border-pink-500/60 bg-pink-500/15 text-pink-700 hover:bg-pink-500/25 hover:text-pink-800 dark:hover:text-pink-300 dark:text-pink-300';
   }
   return 'border-primary/40 bg-primary/10 text-foreground hover:bg-primary/20';
+}
+
+const SEAT_FIELD_ALIASES = {
+  rowLabel: 'rowLabel',
+  'rows.0.rowLabel': 'rowLabel',
+  seatCount: 'seatCount',
+  'rows.0.seatCount': 'seatCount',
+  seatType: 'seatType',
+  'rows.0.seatType': 'seatType',
+};
+
+function extractFieldErrorMessage(rawValue) {
+  const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
 }
 
 function parseSeatCount(raw) {
@@ -165,6 +179,20 @@ export default function AdminSeatsPage() {
     },
     onError: (err) => {
       setCreateError(getErrorMessage(err, 'Không thể tạo ghế'));
+      const serverFieldErrors = err?.details?.fieldErrors;
+      if (serverFieldErrors && typeof serverFieldErrors === 'object') {
+        const nextFieldErrors = {};
+        for (const [key, rawValue] of Object.entries(serverFieldErrors)) {
+          const field = SEAT_FIELD_ALIASES[key];
+          const message = extractFieldErrorMessage(rawValue);
+          if (field && message && !nextFieldErrors[field]) {
+            nextFieldErrors[field] = message;
+          }
+        }
+        if (Object.keys(nextFieldErrors).length > 0) {
+          setCreateFieldErrors(nextFieldErrors);
+        }
+      }
     },
   });
 
@@ -479,11 +507,15 @@ export default function AdminSeatsPage() {
               <Input
                 id={rowLabelId}
                 value={rowLabel}
+                aria-invalid={Boolean(createFieldErrors.rowLabel)}
+                aria-describedby={createFieldErrors.rowLabel ? rowLabelId + '-error' : undefined}
                 onChange={(e) => setRowLabel(e.target.value)}
                 placeholder="Ví dụ: A"
               />
               {createFieldErrors.rowLabel && (
-                <p className="text-xs text-destructive">{createFieldErrors.rowLabel}</p>
+                <p id={rowLabelId + '-error'} role="alert" className="text-xs text-destructive">
+                  {createFieldErrors.rowLabel}
+                </p>
               )}
             </div>
 
@@ -494,10 +526,14 @@ export default function AdminSeatsPage() {
                 type="text"
                 inputMode="numeric"
                 value={seatCount}
+                aria-invalid={Boolean(createFieldErrors.seatCount)}
+                aria-describedby={createFieldErrors.seatCount ? seatCountId + '-error' : undefined}
                 onChange={(e) => setSeatCount(e.target.value)}
               />
               {createFieldErrors.seatCount && (
-                <p className="text-xs text-destructive">{createFieldErrors.seatCount}</p>
+                <p id={seatCountId + '-error'} role="alert" className="text-xs text-destructive">
+                  {createFieldErrors.seatCount}
+                </p>
               )}
             </div>
 
@@ -507,6 +543,10 @@ export default function AdminSeatsPage() {
                 id={createSeatTypeId}
                 className={SELECT_CLASS}
                 value={createSeatType}
+                aria-invalid={Boolean(createFieldErrors.seatType)}
+                aria-describedby={
+                  createFieldErrors.seatType ? createSeatTypeId + '-error' : undefined
+                }
                 onChange={(e) => setCreateSeatType(e.target.value)}
               >
                 {SEAT_TYPE_OPTIONS.map((opt) => (
@@ -516,7 +556,13 @@ export default function AdminSeatsPage() {
                 ))}
               </select>
               {createFieldErrors.seatType && (
-                <p className="text-xs text-destructive">{createFieldErrors.seatType}</p>
+                <p
+                  id={createSeatTypeId + '-error'}
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {createFieldErrors.seatType}
+                </p>
               )}
             </div>
 
@@ -612,7 +658,7 @@ export default function AdminSeatsPage() {
       <AlertDialog
         open={Boolean(deletingSeat)}
         onOpenChange={(open) => {
-          if (!open) setDeletingSeat(null);
+          if (!open && !deleteMutation.isPending) setDeletingSeat(null);
         }}
       >
         <AlertDialogContent>
@@ -625,8 +671,10 @@ export default function AdminSeatsPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (deletingSeat) {
+              disabled={deleteMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (deletingSeat && !deleteMutation.isPending) {
                   deleteMutation.mutate(deletingSeat.id);
                 }
               }}

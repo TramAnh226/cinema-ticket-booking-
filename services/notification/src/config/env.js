@@ -48,10 +48,23 @@ const envSchema = z.object({
   path: ['SMTP_USER'],
 }).superRefine(validateProductionKey);
 
-export const loadEnv = createEnvLoader({
+const parseEnv = createEnvLoader({
   serviceName: '@cinema/notification',
   schema: envSchema,
   devDefaults: DEV_DEFAULTS,
 });
+
+function isValidPort(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return false;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535;
+}
+
+export function loadEnv(rawEnv = process.env) {
+  const hydratedEnv = isValidPort(rawEnv.PORT)
+    ? { ...rawEnv, NOTIFICATION_PORT: rawEnv.PORT }
+    : rawEnv;
+  return parseEnv(hydratedEnv);
+}
 
 export const env = loadEnv();

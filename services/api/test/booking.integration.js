@@ -58,32 +58,6 @@ const db = createKnex({
   },
 });
 
-const requiredMigrations = [
-  '202612070001_create_users.js',
-  '202612070002_create_refresh_tokens.js',
-  '202612070003_create_cinema_staff_assignments.js',
-  '202612080001_create_movie_catalog.js',
-  '202612080002_add_movie_search_indexes.js',
-  '202612090001_create_cinemas.js',
-  '202612090002_create_screens.js',
-  '202612090003_create_seats.js',
-  '202612090004_create_pricing_rules.js',
-  '202612090005_create_combos.js',
-  '202612090006_add_cinema_staff_assignments_fk.js',
-  '202612090007_create_showtimes.js',
-  '202612090008_create_seat_holds.js',
-  '202612090009_create_bookings.js',
-  '202612090010_create_booking_seats.js',
-  '202612090011_create_booking_combos.js',
-  '202612090012_create_processed_webhook_events.js',
-  '202612100001_alter_money_columns_to_bigint.js',
-  '202612150001_create_guest_sessions.js',
-  '202612150002_create_idempotency_keys.js',
-  '202612160001_align_hold_booking_schema_v22.js',
-  '202612160002_align_bookings_v22.js',
-  '202612160003_add_booking_payment_and_lifecycle_columns.js',
-];
-
 const bookingModel = createBookingModel(db);
 const guestSessionModel = createKnexGuestSessionModel(db);
 const idempotencyModel = createKnexIdempotencyModel(db);
@@ -126,9 +100,7 @@ let combo;
 
 beforeAll(async () => {
   await admin.raw('CREATE SCHEMA ??', [schema]);
-  for (const name of requiredMigrations) {
-    await db.migrate.up({ name });
-  }
+  await db.migrate.latest();
 });
 
 afterAll(async () => {
@@ -1160,4 +1132,285 @@ test('POST /bookings/:id/cancel blocks pending_payment bookings with active paym
   assert.equal(allowedCancel.status, 200);
   assert.equal(allowedCancel.body.data.status, 'cancelled');
   assert.equal((await db('booking_seats').where({ booking_id: bookingId }))[0].active, false);
+});
+
+test('GET /admin/bookings, GET /admin/bookings/:id, and POST /admin/bookings/:id/cancel enforce RBAC, cinema scope, +07:00 dates, escaped q search, and atomic cancel', async () => {
+  const [adminUser] = await db('users')
+    .insert({
+      full_name: 'Admin User',
+      email: 'admin@example.com',
+      phone: '0909000001',
+      password_hash: 'hash',
+      role: 'admin',
+      is_active: true,
+    })
+    .returning('*');
+  const [managerUser] = await db('users')
+    .insert({
+      full_name: 'Manager Q1',
+      email: 'manager@example.com',
+      phone: '0909000002',
+      password_hash: 'hash',
+      role: 'manager',
+      is_active: true,
+    })
+    .returning('*');
+
+  const cinema1 = await db('cinemas').where({ slug: 'cinevn-q1' }).first();
+  const movie = await db('movies').where({ slug: 'phim-test-booking' }).first();
+  const [cinema2] = await db('cinemas')
+    .insert({
+      name: 'CineVN Q7',
+      slug: 'cinevn-q7',
+      address: '456 Nguyễn Văn Linh',
+      city: 'HCM',
+      is_active: true,
+    })
+    .returning('*');
+  const [screen2] = await db('screens')
+    .insert({
+      cinema_id: cinema2.id,
+      name: 'Screen 2',
+      is_active: true,
+    })
+    .returning('*');
+  const [seat2] = await db('seats')
+    .insert({
+      screen_id: screen2.id,
+      row_label: 'B',
+      col_number: 1,
+      seat_type: 'normal',
+      is_active: true,
+    })
+    .returning('*');
+
+  // Ensure weekend pricing rule exists too so soonShowtime (now + 60m) works on any day of week
+  await db('pricing_rules').insert({
+    format: '2D',
+    day_type: 'weekend',
+    base_price: 80000,
+    format_surcharge: 0,
+    vip_multiplier: 1.25,
+    couple_multiplier: 2.1,
+  });
+
+  // Showtime at Cinema 1 starting in 60 minutes (< 2h customer cutoff, still valid for Admin cancel)
+  const screen1 = await db('screens').where({ cinema_id: cinema1.id }).first();
+  const soonStart = new Date(Date.now() + 60 * 60 * 1000);
+  const [soonShowtime] = await db('showtimes')
+    .insert({
+      movie_id: movie.id,
+      screen_id: screen1.id,
+      format: '2D',
+      starts_at: soonStart,
+      ends_at: new Date(soonStart.getTime() + 120 * 60 * 1000),
+      status: 'on_sale',
+    })
+    .returning('*');
+
+  const [showtime2] = await db('showtimes')
+    .insert({
+      movie_id: movie.id,
+      screen_id: screen2.id,
+      format: '2D',
+      starts_at: showtime.starts_at,
+      ends_at: showtime.ends_at,
+      status: 'on_sale',
+    })
+    .returning('*');
+
+  const adminToken = await signAccessToken({
+    userId: adminUser.id,
+    role: 'admin',
+    cinemaIds: [],
+  });
+  const managerToken = await signAccessToken({
+    userId: managerUser.id,
+    role: 'manager',
+    cinemaIds: [cinema1.id],
+  });
+
+  // 1) Confirmed Customer booking at Cinema 1 (created inside a known VN date)
+  const [hold1] = await db('seat_holds')
+    .insert({
+      showtime_id: soonShowtime.id,
+      user_id: customerUser.id,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold1.id,
+    showtime_id: soonShowtime.id,
+    seat_id: seats[0].id,
+  });
+  const booking1Res = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({ holdId: hold1.id, combos: [], expectedTotalAmount: 80000 });
+  assert.equal(booking1Res.status, 201);
+  const booking1Id = booking1Res.body.data.bookingId;
+  await db('bookings')
+    .where({ id: booking1Id })
+    .update({
+      status: 'confirmed',
+      payment_session_status: 'succeeded',
+      payment_url: null,
+      created_at: new Date('2026-12-26T17:30:00.000Z'), // 2026-12-27 00:30 +07:00
+    });
+
+  // 2) Pending-payment Guest booking at Cinema 2 (active payment session)
+  const guestRawToken = 'guest-admin-bookings-test-token';
+  const guestHash = hashToken(guestRawToken);
+  await guestSessionModel.createGuestSession({
+    id: randomUUID(),
+    tokenHash: guestHash,
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+  });
+  const [hold2] = await db('seat_holds')
+    .insert({
+      showtime_id: showtime2.id,
+      guest_token_hash: guestHash,
+      status: 'active',
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .returning('*');
+  await db('seat_hold_items').insert({
+    hold_id: hold2.id,
+    showtime_id: showtime2.id,
+    seat_id: seat2.id,
+  });
+  const booking2Res = await request(app)
+    .post('/api/v1/bookings')
+    .set('X-Guest-Token', guestRawToken)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      holdId: hold2.id,
+      combos: [],
+      expectedTotalAmount: 80000,
+      guest: {
+        fullName: 'Khách Lẻ Q7',
+        email: 'guest.q7@example.com',
+        phone: '0988777666',
+      },
+    });
+  assert.equal(booking2Res.status, 201);
+  const booking2Id = booking2Res.body.data.bookingId;
+  await db('bookings')
+    .where({ id: booking2Id })
+    .update({
+      created_at: new Date('2026-12-26T16:30:00.000Z'), // 2026-12-26 23:30 +07:00
+    });
+
+  // Admin sees both bookings, with no paymentUrl or qrPayload leaked
+  const adminList = await request(app)
+    .get('/api/v1/admin/bookings?page=1&pageSize=10')
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(adminList.status, 200);
+  assert.equal(adminList.headers['cache-control'], 'no-store');
+  assert.equal(adminList.body.pagination.total, 2);
+  for (const item of adminList.body.data) {
+    assert.equal('paymentUrl' in item, false);
+    assert.equal('qrPayload' in item, false);
+  }
+
+  // +07:00 date range: 2026-12-27 matches only booking1 (17:30Z = 00:30+07 on Dec 27)
+  const vnDateList = await request(app)
+    .get('/api/v1/admin/bookings?from=2026-12-27&to=2026-12-27')
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(vnDateList.status, 200);
+  assert.equal(vnDateList.body.pagination.total, 1);
+  assert.equal(vnDateList.body.data[0].bookingId, booking1Id);
+
+  // q search matches guest phone/email and escapes SQL wildcard '%'
+  const guestSearch = await request(app)
+    .get('/api/v1/admin/bookings?q=0988777666')
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(guestSearch.status, 200);
+  assert.equal(guestSearch.body.pagination.total, 1);
+  assert.equal(guestSearch.body.data[0].bookingId, booking2Id);
+
+  const wildcardSearch = await request(app)
+    .get('/api/v1/admin/bookings?q=%25')
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(wildcardSearch.status, 200);
+  assert.equal(wildcardSearch.body.pagination.total, 0);
+
+  // Manager scoped to Cinema 1 sees only booking1 in list, gets 200 on booking1 detail, 404 on booking2 detail, 403 on cancel
+  const managerList = await request(app)
+    .get('/api/v1/admin/bookings')
+    .set('Authorization', `Bearer ${managerToken}`);
+  assert.equal(managerList.status, 200);
+  assert.equal(managerList.body.pagination.total, 1);
+  assert.equal(managerList.body.data[0].bookingId, booking1Id);
+
+  const managerDetailOk = await request(app)
+    .get(`/api/v1/admin/bookings/${booking1Id}`)
+    .set('Authorization', `Bearer ${managerToken}`);
+  assert.equal(managerDetailOk.status, 200);
+  assert.equal(managerDetailOk.body.data.bookingId, booking1Id);
+  assert.equal('paymentUrl' in managerDetailOk.body.data, false);
+  assert.equal('qrPayload' in managerDetailOk.body.data, false);
+
+  const managerDetailCrossCinema = await request(app)
+    .get(`/api/v1/admin/bookings/${booking2Id}`)
+    .set('Authorization', `Bearer ${managerToken}`);
+  assert.equal(managerDetailCrossCinema.status, 404);
+
+  const managerCancelForbidden = await request(app)
+    .post(`/api/v1/admin/bookings/${booking1Id}/cancel`)
+    .set('Authorization', `Bearer ${managerToken}`)
+    .send({ reason: 'Manager cannot cancel' });
+  assert.equal(managerCancelForbidden.status, 403);
+
+  // Admin cannot cancel pending_payment with active session (409 PAYMENT_SESSION_ACTIVE)
+  const activeSessionCancel = await request(app)
+    .post(`/api/v1/admin/bookings/${booking2Id}/cancel`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ reason: 'Khách yêu cầu hủy khi đang thanh toán' });
+  assert.equal(activeSessionCancel.status, 409);
+  assert.equal(activeSessionCancel.body.error.code, 'PAYMENT_SESSION_ACTIVE');
+  assert.equal((await db('booking_seats').where({ booking_id: booking2Id }))[0].active, true);
+
+  // After payment session fails, Admin can cancel pending_payment without sending cancellation email
+  const booking2Row = await db('bookings').where({ id: booking2Id }).first();
+  await db.transaction(async (trx) => {
+    await markBookingPaymentSessionFailed(trx, {
+      bookingId: booking2Id,
+      sessionId: booking2Row.payment_session_id,
+    });
+  });
+  const pendingCancelOk = await request(app)
+    .post(`/api/v1/admin/bookings/${booking2Id}/cancel`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ reason: 'Phiên thanh toán lỗi, giải phóng ghế' });
+  assert.equal(pendingCancelOk.status, 200);
+  assert.equal(pendingCancelOk.body.data.status, 'cancelled');
+  assert.equal((await db('booking_seats').where({ booking_id: booking2Id }))[0].active, false);
+  assert.equal(cancelledEmails.length, 0);
+
+  // Admin cancels confirmed booking even though showtime is < 2h away (still startsAt > now)
+  const confirmedCancelOk = await request(app)
+    .post(`/api/v1/admin/bookings/${booking1Id}/cancel`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ reason: 'Sự cố phòng chiếu, hủy vé khẩn cấp' });
+  assert.equal(confirmedCancelOk.status, 200);
+  assert.equal(confirmedCancelOk.body.data.status, 'cancelled');
+  assert.equal(
+    confirmedCancelOk.body.data.adminCancelReason,
+    'Sự cố phòng chiếu, hủy vé khẩn cấp',
+  );
+  assert.equal(confirmedCancelOk.body.data.canAdminCancel, false);
+  assert.equal((await db('booking_seats').where({ booking_id: booking1Id }))[0].active, false);
+  await waitForCondition(() => cancelledEmails.length === 1, 1000);
+  assert.equal(cancelledEmails[0].bookingId, booking1Id);
+
+  // Re-cancelling already-cancelled booking fails with 409 BOOKING_NOT_CANCELLABLE
+  const repeatCancel = await request(app)
+    .post(`/api/v1/admin/bookings/${booking1Id}/cancel`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ reason: 'Hủy lại lần 2' });
+  assert.equal(repeatCancel.status, 409);
+  assert.equal(repeatCancel.body.error.code, 'BOOKING_NOT_CANCELLABLE');
 });

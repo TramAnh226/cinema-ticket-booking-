@@ -7,10 +7,101 @@
 \label{sec:hoangnhi:trien-khai-quy-trinh}
 
 \subsection{Phân công và thống kê Commit / Pull Request}
-% TODO(hoangnhi): Tóm tắt bảng phân công 4 tuần và thống kê số lượng commit/PR của từng thành viên.
+\label{subsec:hoangnhi:phan-cong-thong-ke}
+
+Nhóm gồm 5 thành viên triển khai đồ án theo mô hình \emph{lát cắt dọc (Vertical Slice)}: mỗi thành viên tự phụ trách trọn vẹn từ migration CSDL, API Express, đặc tả OpenAPI, kiểm thử tích hợp cho tới giao diện React tương ứng với phân hệ của mình. Quy ước nhánh Git tuân thủ định dạng \texttt{<loại>/<tên-thành-viên>-<tên-tác-vụ>} (ví dụ \texttt{feat/}, \texttt{fix/}, \texttt{test/}, \texttt{docs/}, \texttt{chore/}). Mọi thay đổi trước khi hợp nhất vào nhánh \texttt{main} đều mở Pull Request (PR), trải qua kiểm tra tự động của GitHub Actions CI và được thành viên liên quan cùng PR Maintainer rà soát chéo.
+
+Bảng~\ref{tab:hoangnhi:phan-cong} trình bày phạm vi phụ trách cụ thể của 5 thành viên trong nhóm.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Phân công vai trò và phạm vi công việc của 5 thành viên}
+  \label{tab:hoangnhi:phan-cong}
+  \begin{tabular}{@{}p{3.4cm}p{2.5cm}p{9.2cm}@{}}
+    \toprule
+    \textbf{Thành viên} & \textbf{GitHub Handle} & \textbf{Vai trò và phân hệ phụ trách chính} \\
+    \midrule
+    Nguyễn Ngọc Trâm Anh & \texttt{TramAnh226} & \textbf{Trưởng nhóm (Leader):} Kiến trúc tổng thể, xác thực JWT/Refresh rotation, RBAC, middleware dùng chung (Guest token, idempotency, \texttt{errorHandler}, CORS, rate limit), Webhook HMAC, hồ sơ cá nhân, quản lý người dùng và kiểm thử bảo mật. \\
+    Trần Hoàng Nhi & \texttt{hoangnhitran} (\texttt{hoangnhi}) & \textbf{PR Maintainer chính:} Quản trị dữ liệu nền (cụm rạp, phòng chiếu, sơ đồ ghế, bảng giá, combo), vận hành suất chiếu, thành phần \texttt{DataTable}, rà soát OpenAPI 3.1, review/merge PR, Docker Compose và triển khai Cloud. \\
+    Nguyễn Anh Thư & \texttt{tititiii} & Danh mục phim và tìm kiếm autocomplete, quản trị phim/thể loại, API giữ ghế (transaction, row lock, quy tắc ghế lẻ), giao diện \texttt{SeatMap} và luồng Checkout Flux, tối ưu bundle và tiếp cận (WCAG/Lighthouse). \\
+    Nguyễn Trọng Hiếu & \texttt{nthieu3110} & API và luồng đặt vé Booking (tạo đơn, hết hạn tự động, Payment client), lịch chiếu và trạng thái ghế, trang tra cứu/hủy vé và lịch sử vé QR, kiểm thử E2E Playwright và kiểm thử tải \texttt{autocannon}. \\
+    Lý Thảo Nguyên & \texttt{ltnguyn} & Hai dịch vụ SOA độc lập (\texttt{services/payment}, \texttt{services/notification} kèm email QR), soát vé nhân viên (\texttt{scopeToCinema}), trang chia sẻ SSR \texttt{/share/movies/:slug}, dữ liệu mẫu demo, thống kê và tối ưu truy vấn SQL. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Thống kê đóng góp thực tế trên kho mã nguồn tại ảnh chụp \texttt{origin/main@65b7f87} và trạng thái Pull Request trên GitHub ngày 24/12/2026 được tổng hợp tại Bảng~\ref{tab:hoangnhi:commit-pr}. Tổng cộng nhánh chính ghi nhận \textbf{220 commit nghiệp vụ} (không tính merge commit; tổng số gồm cả merge là \textbf{321 commit}) và \textbf{67 Pull Request} (52 đã merge, 11 đang mở, 4 đã đóng).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Thống kê Commit (\texttt{origin/main@65b7f87}) và Pull Request (snapshot 24/12/2026)}
+  \label{tab:hoangnhi:commit-pr}
+  \begin{tabular}{@{}p{3.6cm}p{2.7cm}rrrrr@{}}
+    \toprule
+    \textbf{Thành viên} & \textbf{Handle / Author} & \textbf{Commit} & \textbf{PR Merged} & \textbf{PR Open} & \textbf{PR Closed} & \textbf{Tổng PR} \\
+    \midrule
+    Nguyễn Anh Thư & \texttt{tititiii} & 63 & 14 & 3 & 1 & 18 \\
+    Nguyễn Trọng Hiếu & \texttt{nthieu3110} & 50 & 3 & 1 & 0 & 4 \\
+    Trần Hoàng Nhi & \texttt{hoangnhitran} / \texttt{hoangnhi} & 46 & 22 & 3 & 3 & 28 \\
+    Nguyễn Ngọc Trâm Anh & \texttt{TramAnh226} & 36 & 6 & 0 & 0 & 6 \\
+    Lý Thảo Nguyên & \texttt{ltnguyn} & 25 & 7 & 4 & 0 & 11 \\
+    \midrule
+    \textbf{Tổng cộng} & \textbf{5 thành viên} & \textbf{220} & \textbf{52} & \textbf{11} & \textbf{4} & \textbf{67} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \subsection{Triển khai Docker, CI/CD và Cloud}
-% TODO(hoangnhi): Mô tả quy trình GitHub Actions CI, Docker Compose và bản triển khai trên Cloud (SPA + Swagger UI).
+\label{subsec:hoangnhi:docker-ci-cloud}
+
+\paragraph{Quy trình CI/CD trên GitHub Actions.}
+Tệp cấu hình \texttt{.github/workflows/ci.yml} kích hoạt tự động trên mọi sự kiện \texttt{pull\_request} và \texttt{push} hướng vào nhánh \texttt{main}. Job \texttt{quality-and-tests} chạy trên máy ảo \texttt{ubuntu-latest} với Node.js~22 và một container dịch vụ \texttt{postgres:17} thật (khởi tạo CSDL \texttt{cinema\_core\_test}, ánh xạ cổng \texttt{55432:5432}, kiểm tra sẵn sàng bằng \texttt{pg\_isready}). Trình tự các bước kiểm định gồm:
+\begin{enumerate}
+  \item Cài đặt phụ thuộc tái lập bằng \texttt{npm ci} và kiểm tra quy chuẩn mã nguồn bằng \texttt{npm run lint} (ESLint).
+  \item Xuất đặc tả và kiểm chuẩn OpenAPI~3.1 bằng \texttt{npm run openapi:export} và \texttt{npm run openapi:lint} (Redocly CLI).
+  \item Chạy toàn bộ kiểm thử đơn vị và tích hợp trong monorepo bằng \texttt{npm test}.
+  \item Chạy lần lượt 8 bộ kiểm thử tích hợp trên PostgreSQL~17 thật của \texttt{@cinema/api}: \texttt{test:catalog:db}, \texttt{test:masterdata:db}, \texttt{test:showtime:db}, \texttt{test:seat:db}, \texttt{test:guest-idempotency:db}, \texttt{test:webhook-auth:db}, \texttt{test:seat-hold:db} và \texttt{test:booking:db}.
+  \item Đóng gói bản sản xuất Front-end SPA bằng \texttt{npm run build} để xác nhận không có lỗi biên dịch hay thiếu module.
+  \item Quét lỗ hổng bảo mật thư viện sản xuất ở mức cao trở lên bằng \texttt{npm audit --omit=dev --audit-level=high}.
+\end{enumerate}
+
+\paragraph{Đóng gói và chạy cục bộ bằng Docker Compose.}
+Tệp \texttt{docker-compose.yml} cho phép khởi chạy toàn bộ kiến trúc trên máy sạch chỉ bằng lệnh \texttt{docker compose up --build}, gồm các thành phần:
+\begin{itemize}
+  \item \textbf{PostgreSQL 17 (\texttt{postgres:17-alpine}):} chạy kịch bản khởi tạo \texttt{docker/postgres/init-databases.sh} để tạo 3 cơ sở dữ liệu độc lập (\texttt{cinema\_core}, \texttt{cinema\_payment}, \texttt{cinema\_notification}) cùng 3 tài khoản riêng với mật khẩu tham số hóa qua biến môi trường.
+  \item \textbf{Mailpit (\texttt{axllent/mailpit}):} máy chủ SMTP giả lập (cổng \texttt{1025}) kèm giao diện web đọc thư (cổng \texttt{8025}) phục vụ kiểm thử gửi email xác thực, đặt lại mật khẩu và vé QR.
+  \item \textbf{Khởi tạo lược đồ và dữ liệu mẫu:} 3 container chạy một lần (\texttt{api-migrate}, \texttt{payment-migrate}, \texttt{notification-migrate}) thực thi \texttt{knex migrate:latest}; riêng \texttt{api-migrate} chạy nối tiếp \texttt{knex seed:run} để nạp sẵn cụm rạp, phòng chiếu, phim và suất chiếu mẫu.
+  \item \textbf{Ba dịch vụ Express 5 và Front-end Nginx:} \texttt{api} (cổng \texttt{4000}), \texttt{payment} (cổng \texttt{4001}) và \texttt{notification} (cổng \texttt{4002}) chỉ khởi động sau khi bước migrate hoàn tất (\texttt{service\_completed\_successfully}) và đều có healthcheck \texttt{/health}; container \texttt{web} phục vụ bản build SPA React~19 qua Nginx (cổng \texttt{5173} ánh xạ tới \texttt{80}, bật nén \texttt{gzip} và chuyển hướng \texttt{try\_files} về \texttt{/index.html}).
+\end{itemize}
+
+\paragraph{Triển khai Cloud.}
+Hệ thống được triển khai thực tế trên hạ tầng Cloud tách biệt từng thành phần và đã kiểm tra \emph{smoke-test} HTTP~200 thành công tại commit \texttt{c3d2d29}. Chi tiết các điểm cuối triển khai được tổng hợp ở Bảng~\ref{tab:hoangnhi:cloud}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Thông tin triển khai hệ thống trên môi trường Cloud (smoke-test 200 tại \texttt{c3d2d29})}
+  \label{tab:hoangnhi:cloud}
+  \begin{tabular}{@{}p{3.0cm}p{2.3cm}p{9.8cm}@{}}
+    \toprule
+    \textbf{Thành phần} & \textbf{Nền tảng} & \textbf{Địa chỉ và cấu hình chính} \\
+    \midrule
+    Front-end SPA & Vercel & \url{https://cinema-ticket-booking-one.vercel.app} (cấu hình rewrite \texttt{/api/:path*} về Core API để giữ cookie phiên cùng origin). \\
+    Core API & Render & \url{https://cinema-api-drlm.onrender.com} (Swagger UI công khai tại \texttt{/api-docs/}; trang chia sẻ SSR tại \texttt{/share/movies/:slug}). \\
+    Payment Service & Render & \url{https://cinema-payment-9s7f.onrender.com} (xác thực \texttt{x-api-key}, ký webhook HMAC-SHA256 gửi về Core API). \\
+    Notification Service & Render & \url{https://cinema-notification-d3gt.onrender.com} (xác thực Service Token Ed25519, gửi email qua SMTP STARTTLS). \\
+    PostgreSQL 17 & Neon (AWS Singapore) & 3 cơ sở dữ liệu tách biệt hoàn toàn: \texttt{cinema\_core}, \texttt{cinema\_payment} và \texttt{cinema\_notification}. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \subsection{Khó khăn và bài học kinh nghiệm}
-% TODO(hoangnhi): Tổng hợp các khó khăn kỹ thuật/phối hợp nhóm và bài học rút ra.
+\label{subsec:hoangnhi:kho-khan-bai-hoc}
+
+Trong quá trình phát triển và tích hợp đa dịch vụ với 5 thành viên làm việc song song, nhóm đã đối mặt và giải quyết bốn nhóm vấn đề kỹ thuật trọng tâm:
+
+\begin{enumerate}
+  \item \textbf{Xung đột hợp đồng API giữa các Pull Request song song:} Khi nhiều nhánh tính năng đồng thời sửa các tệp dùng chung (\texttt{v1.routes.js}, \texttt{router.jsx}, \texttt{AdminLayout.jsx}, \texttt{errorHandler.js}), xuất hiện sự lệch pha về mã lỗi (ví dụ lỗi nghiệp vụ thân yêu cầu ở \texttt{showtime.model.js} ban đầu trả \texttt{400} thay vì \texttt{422}) và quy ước header. \emph{Bài học:} Nhóm chốt sớm tài liệu hợp đồng API liên phân hệ (V22 và các hợp đồng dịch vụ), gom schema Zod vào gói dùng chung \texttt{@cinema/shared}, duy trì lịch review từng PR nhỏ thay vì dồn cuối kỳ, và dùng bước \texttt{openapi:lint} trên CI để khóa hợp đồng.
+  \item \textbf{Đồng bộ múi giờ \texttt{Asia/Ho\_Chi\_Minh} và trạng thái \texttt{checked\_in}:} Việc phân loại ngày thường/cuối tuần (\texttt{weekday}/\texttt{weekend}) khi áp dụng quy tắc tính giá vé và lọc lịch chiếu theo ngày Việt Nam dễ phát sinh sai lệch nếu so sánh trực tiếp theo UTC của máy chủ. Bên cạnh đó, trạng thái \texttt{checked\_in} cần được xử lý nhất quán như ghế đã đặt (\texttt{booked}) trong sơ đồ ghế, đồng thời mọi chuyển đổi trạng thái đơn đặt vé phải tập trung qua \texttt{applyBookingTransition} để tránh race condition. \emph{Bài học:} Lưu toàn bộ mốc thời gian dạng \texttt{timestamptz} (UTC), quy đổi thống nhất bằng \texttt{AT TIME ZONE 'Asia/Ho\_Chi\_Minh'} trong SQL và các hàm định dạng \texttt{Intl} tại \texttt{@cinema/shared}.
+  \item \textbf{An toàn dữ liệu mẫu (seed) khi triển khai production:} Việc tích hợp tự động \texttt{knex seed:run} vào \texttt{docker-compose.yml} giúp dựng môi trường trình diễn thuận tiện, nhưng tiềm ẩn nguy cơ chèn dữ liệu giả vào cơ sở dữ liệu thật nếu thực thi nhầm. \emph{Bài học:} Bổ sung chốt chặn từ chối chạy seed ở \texttt{NODE\_ENV=production} khi không có cờ tường minh \texttt{ALLOW\_DEMO\_SEED=true}, viết seed theo hướng lũy đẳng (\texttt{onConflict().ignore()}), không xóa dữ liệu hiện có, và dùng \texttt{createEnvLoader} để chặn khởi động ở production nếu còn giữ mật khẩu mặc định của môi trường phát triển.
+  \item \textbf{Độ tin cậy của kiểm thử tích hợp với PostgreSQL thật trong CI:} Kiểm thử đơn vị với mock không phát hiện được các lỗi mức cơ sở dữ liệu như vi phạm khóa ngoại, tranh chấp đồng thời trên \texttt{SELECT ... FOR UPDATE}, hay lỗi hủy giao dịch \texttt{25P02} khi thử sinh lại \texttt{booking\_code} trùng nếu thiếu \texttt{SAVEPOINT}. \emph{Bài học:} Tách 8 bộ kiểm thử tích hợp chạy trên schema cô lập của PostgreSQL~17 ngay trong GitHub Actions CI giúp phát hiện lỗi giao dịch và ràng buộc thực tế trước khi mã nguồn được hợp nhất vào \texttt{main}.
+\end{enumerate}

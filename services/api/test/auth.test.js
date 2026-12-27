@@ -397,11 +397,35 @@ describe('@cinema/api Auth & RBAC integration', () => {
 
   it('enforces sensitiveAuthRateLimiter (429) and locked account check (403)', async () => {
     const authRepo = createInMemoryAuthRepo();
-    const app = createApp({ authRepo, authRateLimitMax: 2 });
+    const notificationClient = createFakeNotificationClient();
+    const lockedApp = createApp({ authRepo, notificationClient, authRateLimitMax: 10 });
 
-    await request(app).post('/api/v1/auth/login').send({ email: 'a@b.com', password: 'Password1' });
-    await request(app).post('/api/v1/auth/login').send({ email: 'a@b.com', password: 'Password1' });
-    const third = await request(app)
+    const regRes = await request(lockedApp).post('/api/v1/auth/register').send({
+      fullName: 'Locked User',
+      email: 'locked@example.com',
+      phone: '0909876543',
+      password: 'Password1',
+    });
+    expect(regRes.status).toBe(201);
+
+    const userRow = authRepo.users.get(regRes.body.user.id);
+    userRow.email_verified_at = new Date();
+    userRow.is_active = false;
+
+    const lockedLogin = await request(lockedApp)
+      .post('/api/v1/auth/login')
+      .send({ email: 'locked@example.com', password: 'Password1' });
+    expect(lockedLogin.status).toBe(403);
+    expect(lockedLogin.body.error.code).toBe('ACCOUNT_LOCKED');
+
+    const rateLimitedApp = createApp({ authRepo, authRateLimitMax: 2 });
+    await request(rateLimitedApp)
+      .post('/api/v1/auth/login')
+      .send({ email: 'a@b.com', password: 'Password1' });
+    await request(rateLimitedApp)
+      .post('/api/v1/auth/login')
+      .send({ email: 'a@b.com', password: 'Password1' });
+    const third = await request(rateLimitedApp)
       .post('/api/v1/auth/login')
       .send({ email: 'a@b.com', password: 'Password1' });
     expect(third.status).toBe(429);

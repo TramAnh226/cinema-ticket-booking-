@@ -1,7 +1,7 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { CalendarDays, Clock, MapPin } from 'lucide-react';
 import { formatTimeVN } from '@cinema/shared';
 import { apiFetch } from '@/lib/apiClient';
@@ -13,6 +13,81 @@ const TIME_SLOT_OPTIONS = [
   { value: 'evening', label: 'Tối (18:00 - 24:00)' },
   { value: 'night', label: 'Khuya (00:00 - 06:00)' },
 ];
+
+const SHOWTIME_PAGE_SIZE = 100;
+const MAX_SHOWTIME_PAGES_PER_BATCH = 20;
+
+function parseTotalPages(response) {
+  const raw = Number(response?.pagination?.totalPages ?? 1);
+  if (!Number.isFinite(raw) || raw < 1) return 1;
+  return Math.floor(raw);
+}
+
+function parseTotalCount(response) {
+  const raw = Number(response?.pagination?.total);
+  if (!Number.isFinite(raw) || raw < 0) return null;
+  return Math.floor(raw);
+}
+
+async function fetchShowtimeBatch({
+  date,
+  movieId,
+  timeSlot,
+  startPage = 1,
+  signal,
+}) {
+  const buildUrl = (page) => {
+    const params = new URLSearchParams({
+      date,
+      movieId,
+      pageSize: String(SHOWTIME_PAGE_SIZE),
+    });
+    if (page > 1) {
+      params.set('page', String(page));
+    }
+    if (timeSlot) {
+      params.set('timeSlot', timeSlot);
+    }
+    return `/showtimes?${params.toString()}`;
+  };
+
+  const firstResponse = await apiFetch(buildUrl(startPage), { signal });
+  let totalPages = parseTotalPages(firstResponse);
+  let total = parseTotalCount(firstResponse);
+  const maxPageInBatch = startPage + MAX_SHOWTIME_PAGES_PER_BATCH - 1;
+
+  const responses = [firstResponse];
+  let lastLoadedPage = startPage;
+
+  for (
+    let page = startPage + 1;
+    page <= Math.min(totalPages, maxPageInBatch);
+    page += 1
+  ) {
+    const nextResponse = await apiFetch(buildUrl(page), { signal });
+    responses.push(nextResponse);
+    lastLoadedPage = page;
+    totalPages = Math.max(totalPages, parseTotalPages(nextResponse));
+    const nextTotal = parseTotalCount(nextResponse);
+    if (nextTotal !== null) {
+      total = nextTotal;
+    }
+  }
+
+  const items = [];
+  for (const response of responses) {
+    if (Array.isArray(response?.data)) {
+      items.push(...response.data);
+    }
+  }
+
+  return {
+    items,
+    lastLoadedPage,
+    totalPages,
+    total,
+  };
+}
 
 function getTodayVN() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -37,30 +112,51 @@ export function MovieShowtimes({ movie }) {
 
   const isQueryEnabled = Boolean(date && movie?.id);
 
-  const showtimeQuery = useQuery({
+  const showtimeQuery = useInfiniteQuery({
     queryKey: ['movie-showtimes', movie?.id ?? null, date, timeSlot],
-    queryFn: ({ signal }) => {
-      const params = new URLSearchParams({
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) =>
+      fetchShowtimeBatch({
         date,
         movieId: movie.id,
-        pageSize: '100',
-      });
-      if (timeSlot) {
-        params.set('timeSlot', timeSlot);
-      }
-      return apiFetch(`/showtimes?${params.toString()}`, { signal });
-    },
+        timeSlot,
+        startPage: pageParam,
+        signal,
+      }),
+    getNextPageParam: (lastBatch) =>
+      lastBatch.lastLoadedPage < lastBatch.totalPages
+        ? lastBatch.lastLoadedPage + 1
+        : undefined,
     enabled: isQueryEnabled,
   });
 
   // Ở TanStack Query v5, isPending vẫn là true khi enabled=false; dùng isLoading để tránh kẹt trạng thái tải.
   const isLoadingShowtimes = isQueryEnabled && showtimeQuery.isLoading;
+  const isInitialError =
+    isQueryEnabled && showtimeQuery.isError && !showtimeQuery.data;
+  const isLoadMoreError = isQueryEnabled && showtimeQuery.isFetchNextPageError;
+
+  const latestBatch = showtimeQuery.data?.pages.at(-1) ?? null;
 
   const allShowtimes = useMemo(() => {
     if (!isQueryEnabled) return [];
-    return (showtimeQuery.data?.data ?? []).filter(
-      (showtime) => !showtime.movieId || showtime.movieId === movie?.id,
-    );
+    const pages = showtimeQuery.data?.pages ?? [];
+    const merged = [];
+    const seenIds = new Set();
+
+    for (const batch of pages) {
+      const items = Array.isArray(batch?.items) ? batch.items : [];
+      for (const showtime of items) {
+        if (showtime?.movieId && showtime.movieId !== movie?.id) continue;
+        if (showtime?.id) {
+          if (seenIds.has(showtime.id)) continue;
+          seenIds.add(showtime.id);
+        }
+        merged.push(showtime);
+      }
+    }
+
+    return merged;
   }, [isQueryEnabled, showtimeQuery.data, movie?.id]);
 
   const cinemas = useMemo(() => {
@@ -202,7 +298,7 @@ export function MovieShowtimes({ movie }) {
         </p>
       )}
 
-      {isQueryEnabled && showtimeQuery.isError && (
+      {isInitialError && (
         <div role="alert" className="py-8 text-center text-sm">
           <p>Không tải được lịch chiếu.</p>
           <button
@@ -217,10 +313,12 @@ export function MovieShowtimes({ movie }) {
 
       {isQueryEnabled &&
         !isLoadingShowtimes &&
-        !showtimeQuery.isError &&
+        !isInitialError &&
         groupedShowtimes.length === 0 && (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Thông tin suất chiếu đang được cập nhật.
+            {showtimeQuery.hasNextPage
+              ? 'Chưa có suất chiếu phù hợp trong các trang đã tải. Hãy tải thêm suất chiếu.'
+              : 'Thông tin suất chiếu đang được cập nhật.'}
           </p>
         )}
 
@@ -257,6 +355,38 @@ export function MovieShowtimes({ movie }) {
           </article>
         ))}
       </div>
+
+      {isQueryEnabled &&
+        !isLoadingShowtimes &&
+        !isInitialError &&
+        (showtimeQuery.hasNextPage || isLoadMoreError) && (
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-muted/30 p-4 text-center text-sm">
+            {isLoadMoreError ? (
+              <p role="alert" className="text-destructive">
+                Không tải được các suất chiếu tiếp theo.
+              </p>
+            ) : (
+              <p className="text-muted-foreground">
+                {typeof latestBatch?.total === 'number' &&
+                latestBatch.total >= allShowtimes.length
+                  ? `Đã tải ${allShowtimes.length.toLocaleString('vi-VN')} / ${latestBatch.total.toLocaleString('vi-VN')} suất chiếu (trang ${latestBatch.lastLoadedPage}/${latestBatch.totalPages}).`
+                  : `Đã tải ${latestBatch?.lastLoadedPage ?? 0}/${latestBatch?.totalPages ?? 0} trang lịch chiếu.`}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => showtimeQuery.fetchNextPage()}
+              disabled={showtimeQuery.isFetchingNextPage}
+              className="rounded-md border border-border bg-background px-4 py-2 font-medium text-foreground hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+            >
+              {showtimeQuery.isFetchingNextPage
+                ? 'Đang tải thêm suất chiếu...'
+                : isLoadMoreError
+                  ? 'Thử lại tải thêm'
+                  : 'Tải thêm suất chiếu'}
+            </button>
+          </div>
+        )}
     </section>
   );
 }

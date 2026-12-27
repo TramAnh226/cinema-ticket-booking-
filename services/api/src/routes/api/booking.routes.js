@@ -3,6 +3,8 @@ import { ipKeyGenerator } from 'express-rate-limit';
 
 import {
   ROLES,
+  adminBookingsQuerySchema,
+  adminCancelBookingRequestSchema,
   bookingIdParamsSchema,
   bookingLookupRequestSchema,
   cancelBookingRequestSchema,
@@ -254,6 +256,11 @@ export function createBookingRouter({
     noStorePersonalData,
     authenticate,
     staffRoles,
+    createRateLimiter({
+      max: env.STAFF_CHECK_IN_RATE_LIMIT_MAX,
+      keyGenerator: (req) => `staff:${req.user.id}`,
+      message: 'Bạn soát vé quá nhanh, vui lòng thử lại sau.',
+    }),
     validateBody(staffCheckInRequestSchema),
     loadStaffBooking,
     scopeToCinema((req) => req.staffBooking.cinemaId),
@@ -277,6 +284,49 @@ export function createBookingRouter({
     loadStaffShowtimeCinema,
     scopeToCinema((req) => req.staffCinemaId),
     controller.listShowtimeAudience,
+  );
+
+  const loadAdminBookingCinema = async (req, _res, next) => {
+    try {
+      const cinemaId = await bookingModel.findCinemaIdForBooking(req.validatedParams.id);
+      if (!cinemaId) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
+      req.adminBookingCinemaId = cinemaId;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  const adminManagerRoles = authorize(ROLES.ADMIN, ROLES.MANAGER);
+
+  router.get(
+    '/admin/bookings',
+    noStorePersonalData,
+    authenticate,
+    adminManagerRoles,
+    validateQuery(adminBookingsQuerySchema),
+    controller.listAdminBookings,
+  );
+
+  router.get(
+    '/admin/bookings/:id',
+    noStorePersonalData,
+    authenticate,
+    adminManagerRoles,
+    validateParams(bookingIdParamsSchema),
+    loadAdminBookingCinema,
+    scopeToCinema((req) => req.adminBookingCinemaId),
+    controller.getAdminBooking,
+  );
+
+  router.post(
+    '/admin/bookings/:id/cancel',
+    noStorePersonalData,
+    authenticate,
+    authorize(ROLES.ADMIN),
+    validateParams(bookingIdParamsSchema),
+    validateBody(adminCancelBookingRequestSchema),
+    controller.adminCancelBooking,
   );
 
   return router;

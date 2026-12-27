@@ -10,12 +10,12 @@ const showtimeId = '33333333-3333-4333-8333-333333333333';
 const staffId = '44444444-4444-4444-8444-444444444444';
 const bookingId = '55555555-5555-4555-8555-555555555555';
 
-async function accessToken(role = 'staff', cinemaIds = [cinemaId]) {
+async function accessToken(role = 'staff', cinemaIds = [cinemaId], subject = staffId) {
   return new SignJWT({ role, cinemaIds })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(env.JWT_ISSUER)
     .setAudience(env.JWT_AUDIENCE)
-    .setSubject(staffId)
+    .setSubject(subject)
     .setIssuedAt()
     .setExpirationTime('60s')
     .sign(new TextEncoder().encode(env.JWT_ACCESS_SECRET));
@@ -51,6 +51,29 @@ function createStaffBookingModel(bookingCinemaId = cinemaId) {
 }
 
 describe('Staff booking check-in and audience scope', () => {
+  it('limits scans per staff account even when scanners share an IP', async () => {
+    const bookingModel = createStaffBookingModel();
+    const originalMax = env.STAFF_CHECK_IN_RATE_LIMIT_MAX;
+    let app;
+    try {
+      env.STAFF_CHECK_IN_RATE_LIMIT_MAX = 1;
+      app = createApp({ bookingModel });
+    } finally {
+      env.STAFF_CHECK_IN_RATE_LIMIT_MAX = originalMax;
+    }
+    const scan = (token) => request(app)
+      .post('/api/v1/staff/bookings/check-in')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ bookingCode: 'DEMO0001' });
+    const token = await accessToken();
+    await scan(token).expect(200);
+    const blocked = await scan(token).expect(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    expect(bookingModel.checkInBooking).toHaveBeenCalledTimes(1);
+    await scan(await accessToken('staff', [cinemaId], '77777777-7777-4777-8777-777777777777')).expect(200);
+  });
+
   it('normalizes scanned QR code and transitions only after staff cinema scope passes', async () => {
     const bookingModel = createStaffBookingModel();
     const app = createApp({ bookingModel });

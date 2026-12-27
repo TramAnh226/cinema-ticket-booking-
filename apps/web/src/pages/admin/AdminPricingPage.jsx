@@ -44,13 +44,27 @@ const DAY_TYPE_LABELS = {
 const FORMAT_OPTIONS = Object.values(SHOWTIME_FORMATS);
 
 const EMPTY_FORM = {
-  format: SHOWTIME_FORMATS['2D'],
+  format: SHOWTIME_FORMATS.TWO_D,
   dayType: 'weekday',
   basePrice: '',
   formatSurcharge: 0,
   vipMultiplier: 1.25,
   coupleMultiplier: 2.1,
 };
+
+const PRICING_FORM_FIELDS = new Set([
+  'format',
+  'dayType',
+  'basePrice',
+  'formatSurcharge',
+  'vipMultiplier',
+  'coupleMultiplier',
+]);
+
+function extractFieldErrorMessage(rawValue) {
+  const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
 
 function parseNumberInput(value) {
   if (
@@ -106,6 +120,7 @@ export default function AdminPricingPage() {
     register,
     handleSubmit,
     reset,
+    setError,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -165,6 +180,16 @@ export default function AdminPricingPage() {
     },
     onError: (err) => {
       setSaveError(getErrorMessage(err, 'Không thể lưu quy tắc giá'));
+      const serverFieldErrors = err?.details?.fieldErrors;
+      if (serverFieldErrors && typeof serverFieldErrors === 'object') {
+        for (const [field, rawValue] of Object.entries(serverFieldErrors)) {
+          if (!PRICING_FORM_FIELDS.has(field)) continue;
+          const message = extractFieldErrorMessage(rawValue);
+          if (message) {
+            setError(field, { type: 'server', message });
+          }
+        }
+      }
     },
   });
 
@@ -336,6 +361,8 @@ export default function AdminPricingPage() {
                   className={SELECT_CLASS}
                   value={selectedFormat}
                   disabled={Boolean(editingRule)}
+                  aria-invalid={Boolean(errors.format)}
+                  aria-describedby={errors.format ? formatId + '-error' : undefined}
                   onChange={(e) => setValue('format', e.target.value, { shouldValidate: true })}
                 >
                   {FORMAT_OPTIONS.map((fmt) => (
@@ -345,7 +372,9 @@ export default function AdminPricingPage() {
                   ))}
                 </select>
                 {errors.format && (
-                  <p className="text-xs text-destructive">{errors.format.message}</p>
+                  <p id={formatId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.format.message}
+                  </p>
                 )}
               </div>
 
@@ -356,13 +385,17 @@ export default function AdminPricingPage() {
                   className={SELECT_CLASS}
                   value={selectedDayType}
                   disabled={Boolean(editingRule)}
+                  aria-invalid={Boolean(errors.dayType)}
+                  aria-describedby={errors.dayType ? dayTypeId + '-error' : undefined}
                   onChange={(e) => setValue('dayType', e.target.value, { shouldValidate: true })}
                 >
                   <option value="weekday">Ngày thường</option>
                   <option value="weekend">Cuối tuần</option>
                 </select>
                 {errors.dayType && (
-                  <p className="text-xs text-destructive">{errors.dayType.message}</p>
+                  <p id={dayTypeId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.dayType.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -372,12 +405,16 @@ export default function AdminPricingPage() {
                 <Label htmlFor={basePriceId}>Giá gốc (VNĐ)</Label>
                 <Input
                   id={basePriceId}
+                  aria-invalid={Boolean(errors.basePrice)}
+                  aria-describedby={errors.basePrice ? basePriceId + '-error' : undefined}
                   type="text"
                   inputMode="numeric"
                   {...register('basePrice', { setValueAs: parseNumberInput })}
                 />
                 {errors.basePrice && (
-                  <p className="text-xs text-destructive">{errors.basePrice.message}</p>
+                  <p id={basePriceId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.basePrice.message}
+                  </p>
                 )}
               </div>
 
@@ -385,12 +422,16 @@ export default function AdminPricingPage() {
                 <Label htmlFor={formatSurchargeId}>Phụ thu định dạng (VNĐ)</Label>
                 <Input
                   id={formatSurchargeId}
+                  aria-invalid={Boolean(errors.formatSurcharge)}
+                  aria-describedby={errors.formatSurcharge ? formatSurchargeId + '-error' : undefined}
                   type="text"
                   inputMode="numeric"
                   {...register('formatSurcharge', { setValueAs: parseNumberInput })}
                 />
                 {errors.formatSurcharge && (
-                  <p className="text-xs text-destructive">{errors.formatSurcharge.message}</p>
+                  <p id={formatSurchargeId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.formatSurcharge.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -400,12 +441,16 @@ export default function AdminPricingPage() {
                 <Label htmlFor={vipMultiplierId}>Hệ số VIP</Label>
                 <Input
                   id={vipMultiplierId}
+                  aria-invalid={Boolean(errors.vipMultiplier)}
+                  aria-describedby={errors.vipMultiplier ? vipMultiplierId + '-error' : undefined}
                   type="text"
                   inputMode="decimal"
                   {...register('vipMultiplier', { setValueAs: parseNumberInput })}
                 />
                 {errors.vipMultiplier && (
-                  <p className="text-xs text-destructive">{errors.vipMultiplier.message}</p>
+                  <p id={vipMultiplierId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.vipMultiplier.message}
+                  </p>
                 )}
               </div>
 
@@ -413,12 +458,16 @@ export default function AdminPricingPage() {
                 <Label htmlFor={coupleMultiplierId}>Hệ số ghế đôi</Label>
                 <Input
                   id={coupleMultiplierId}
+                  aria-invalid={Boolean(errors.coupleMultiplier)}
+                  aria-describedby={errors.coupleMultiplier ? coupleMultiplierId + '-error' : undefined}
                   type="text"
                   inputMode="decimal"
                   {...register('coupleMultiplier', { setValueAs: parseNumberInput })}
                 />
                 {errors.coupleMultiplier && (
-                  <p className="text-xs text-destructive">{errors.coupleMultiplier.message}</p>
+                  <p id={coupleMultiplierId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.coupleMultiplier.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -438,7 +487,7 @@ export default function AdminPricingPage() {
       <AlertDialog
         open={Boolean(deletingRule)}
         onOpenChange={(open) => {
-          if (!open) setDeletingRule(null);
+          if (!open && !deleteMutation.isPending) setDeletingRule(null);
         }}
       >
         <AlertDialogContent>
@@ -451,8 +500,10 @@ export default function AdminPricingPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (deletingRule) {
+              disabled={deleteMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (deletingRule && !deleteMutation.isPending) {
                   deleteMutation.mutate(deletingRule.id);
                 }
               }}

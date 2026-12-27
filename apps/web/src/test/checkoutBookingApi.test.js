@@ -41,7 +41,10 @@ it('freezes the normalized Guest request without seat IDs and reuses the same ke
     .mockRejectedValueOnce(new TypeError('offline'))
     .mockResolvedValueOnce(created());
   vi.stubGlobal('fetch', request);
-  await expect(postBooking(guest, attempt)).rejects.toThrow('offline');
+  await expect(postBooking(guest, attempt)).rejects.toMatchObject({
+    message: 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
+    cause: expect.objectContaining({ message: 'offline' }),
+  });
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse(hold.expiresAt) + 100);
   await expect(postBooking(guest, attempt)).resolves.toEqual({ data: receipt });
   const [first, second] = request.mock.calls.map(([, opts]) => opts);

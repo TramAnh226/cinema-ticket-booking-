@@ -1,19 +1,22 @@
 import { createBrowserRouter, Outlet } from 'react-router';
+import RouteError from './routes/RouteError';
 import { ROLES } from '@cinema/shared';
 import RequireAdmin from './components/admin/RequireAdmin';
 import RequireCustomer from './components/auth/RequireCustomer';
 import AdminLayout from './layouts/AdminLayout';
-import AdminSeatsPage from './pages/admin/AdminSeatsPage';
-import AdminCombosPage from './pages/admin/AdminCombosPage';
-import AdminPricingPage from './pages/admin/AdminPricingPage';
 import { RootLayout } from './layouts/RootLayout';
+import { queryClient } from './lib/queryClient';
+import { createAdminGenresRoute } from './routes/adminGenresData';
 import {
+  AdminBookingsRoute,
   AdminCinemasRoute,
+  AdminCombosRoute,
   AdminDashboardRoute,
-  AdminGenresRoute,
   AdminMovieFormRoute,
   AdminMoviesRoute,
+  AdminPricingRoute,
   AdminScreensRoute,
+  AdminSeatsRoute,
   AdminShowtimesRoute,
   AdminUsersRoute,
   BookingDetailRoute,
@@ -37,6 +40,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <RootLayout />,
+    ErrorBoundary: RouteError,
     children: [
       { index: true, element: <HomeRoute /> },
       { path: 'movies', element: <MovieListRoute /> },
@@ -96,7 +100,7 @@ export const router = createBrowserRouter([
             path: 'seats',
             element: (
               <RequireAdmin>
-                <AdminSeatsPage />
+                <AdminSeatsRoute />
               </RequireAdmin>
             ),
           },
@@ -109,13 +113,21 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'bookings',
+            element: (
+              <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER]}>
+                <AdminBookingsRoute />
+              </RequireAdmin>
+            ),
+          },
+          {
             element: (
               <RequireAdmin>
                 <Outlet />
               </RequireAdmin>
             ),
             children: [
-              { path: 'genres', element: <AdminGenresRoute /> },
+              createAdminGenresRoute(queryClient),
               { path: 'movies', element: <AdminMoviesRoute /> },
               { path: 'movies/new', element: <AdminMovieFormRoute /> },
               { path: 'movies/:id/edit', element: <AdminMovieFormRoute /> },
@@ -125,7 +137,7 @@ export const router = createBrowserRouter([
             path: 'combos',
             element: (
               <RequireAdmin>
-                <AdminCombosPage />
+                <AdminCombosRoute />
               </RequireAdmin>
             ),
           },
@@ -133,7 +145,7 @@ export const router = createBrowserRouter([
             path: 'pricing',
             element: (
               <RequireAdmin>
-                <AdminPricingPage />
+                <AdminPricingRoute />
               </RequireAdmin>
             ),
           },

@@ -1,16 +1,161 @@
 % Người phụ trách: Thảo Nguyên (thaonguyen)
-% Mục đề 4.1: Hiệu năng (EXPLAIN ANALYZE, Lighthouse)
-% Việc phải viết: Kết quả EXPLAIN ANALYZE các truy vấn chính (< 200ms list, < 100ms seat status), điểm Lighthouse Desktop (>= 80) và kích thước bundle (<= 250 KB gzip).
-% Checklist tự kiểm: Không dùng \documentclass hay \usepackage; ảnh lưu tại figures/thaonguyen/; chỉ ghi số liệu đo thật.
-
 \section{Đánh giá Hiệu năng}
 \label{sec:thaonguyen:hieu-nang}
 
-\subsection{Tối ưu truy vấn CSDL (EXPLAIN ANALYZE)}
-% TODO(thaonguyen): Trình bày kết quả EXPLAIN ANALYZE trước và sau khi đánh chỉ mục cho API danh sách và API trạng thái ghế.
+\subsection{Môi trường và phương pháp đo}
 
-\subsection{Hiệu năng Front-end (Bundle size và Lighthouse)}
-% TODO(thaonguyen): Trình bày kích thước bundle tải ban đầu (gzip) và ảnh chụp điểm Lighthouse Desktop.
+Số liệu được đo ngày 26/12/2026 trên commit \texttt{c4f3e14} của
+\texttt{main}. Stack Docker Compose riêng gồm PostgreSQL 17, Core API chạy
+Node.js 22 và SPA build bằng Vite, phục vụ bằng Nginx. Máy đo chạy Windows,
+AMD Ryzen 5 6600HS (12 luồng logic), hệ điều hành báo khoảng 14 GiB RAM;
+Node.js phía máy đo là 24.15.0. Đây là phép đo local, không phải trên Cloud.
 
-\subsection{Đo tải bằng autocannon (mở rộng)}
-% TODO(thaonguyen): Phối hợp với Trọng Hiếu, trình bày kết quả đo API lịch chiếu và API trạng thái ghế (chỉ ghi số đo thật).
+Ba lớp số liệu được tách biệt: thời gian SQL do PostgreSQL báo cáo; HTTP từ
+lúc gửi đến khi đọc hết phản hồi; và render do Lighthouse đo/mô phỏng.
+SQL không bao gồm mạng, xác thực, serialize JSON hay render. Không dùng
+thời gian SQL để kết luận trực tiếp toàn bộ API đạt ngưỡng.
+
+Dữ liệu gốc nằm tại \path{report/figures/thaonguyen/performance/}; cách tái lập
+nằm tại \path{docs/PERFORMANCE-MEASUREMENTS.md}. Seed khi đo có 15 phim,
+2 rạp, 6 phòng, 320 ghế, 4 suất chiếu và 1 booking; chưa bao gồm các seed
+đang review ở PR \#110 và \#112. Không chọn riêng lượt nhanh nhất.
+
+\subsection{EXPLAIN ANALYZE trước và sau index}
+
+\path{scripts/benchmark-database.mjs} gọi model thật, thu SQL/bindings của
+truy vấn danh sách, đếm tổng và gắn thể loại khi có. Mỗi câu SQL có một lượt
+làm nóng và 10 lượt \texttt{EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)}.
+Bảng dưới dùng trung vị \emph{Execution Time} của câu lấy dữ liệu chính,
+không cộng câu đếm/gắn thể loại. JSON giữ đủ SQL, mẫu thời gian, kế hoạch,
+số dòng và buffer. Kế hoạch cần được đọc cùng thống kê thực tế, không chỉ
+estimated cost\cite{thaonguyen-postgres-explain}.
+
+Hai pha dùng cùng dữ liệu trong schema ngẫu nhiên của database test. Pha
+trước tạm bỏ đúng ba index của migration dashboard, pha sau tạo lại chúng:
+\begin{itemize}
+  \item \texttt{idx\_showtimes\_analytics\_range}: thời gian chiếu, phòng, phim.
+  \item \texttt{idx\_bookings\_analytics\_showtime\_status}: suất chiếu, trạng thái,
+  kèm tổng tiền bằng \texttt{INCLUDE}.
+  \item \texttt{idx\_seats\_active\_screen\_order}: phòng, hàng, cột của ghế hoạt động.
+\end{itemize}
+Các khóa chính, unique index và index có trước vẫn giữ nguyên. Transaction
+được rollback, schema được dọn; không bỏ index trên database ứng dụng.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{llrr}
+\toprule
+Bộ dữ liệu & SQL chính & Trước (ms) & Sau (ms) \\
+\midrule
+Seed demo & Danh sách phim (10 dòng) & 0.084 & 0.072 \\
+Seed demo & Suất chiếu theo ngày & 0.144 & 0.171 \\
+Seed demo & Trạng thái 55 ghế & 0.431 & 0.398 \\
+\midrule
+Thêm 5.000 booking & Danh sách phim & 0.085 & 0.078 \\
+Thêm 5.000 booking & Suất chiếu theo ngày & 0.134 & 0.140 \\
+Thêm 5.000 booking & Trạng thái 55 ghế & 0.391 & 0.455 \\
+\bottomrule
+\end{tabular}
+\caption{Trung vị SQL; hai pha chỉ khác ba index nêu trên.}
+\label{tab:thaonguyen:sql-performance}
+\end{table}
+
+Bộ tổng hợp thêm 5.000 suất lịch sử, 5.000 booking và 5.000 dòng ghế đặt;
+tổng cộng 5.004 suất và 5.001 booking. Số phim và ghế vật lý không đổi.
+Đây là fixture kiểm tra số dòng, không đại diện lưu lượng production.
+Truy vấn ghế vẫn nhắm một suất 55 ghế; truy vấn lịch lấy một ngày tương lai.
+Pha sau chạy sau pha trước trên cache đã ấm, không phải thử nghiệm cold-cache
+hay thử nghiệm ngẫu nhiên hóa.
+
+Không có cải thiện đồng nhất: trên bộ tổng hợp, truy vấn ghế tăng từ 0.391
+lên 0.455 ms, truy vấn suất cũng tăng nhẹ. Ba index không tác động trực tiếp
+đến bảng phim; chênh lệch ở truy vấn phim là đối chứng về dao động đo.
+Kết quả dưới 1 ms cho thấy truy vấn được chọn nhẹ trên fixture này, chưa đủ
+để khẳng định lợi ích index ở mọi phân bố dữ liệu.
+
+\subsection{Độ trễ HTTP của API}
+
+\path{scripts/benchmark-http.mjs} dùng một client tuần tự, ba lượt làm nóng
+và 20 mẫu thành công/endpoint. Trung vị là trung bình hai mẫu giữa; p95 là
+mẫu thứ 19 khi sắp tăng dần. Riêng stack đo nâng giới hạn request toàn cục
+lên 10.000/phút để tránh quota; không đổi cấu hình mặc định của repository.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Endpoint & Trung vị (ms) & p95 (ms) & Ngưỡng đề (ms) \\
+\midrule
+Danh sách phim & 8.35 & 10.33 & $<200$ \\
+Suất chiếu theo ngày & 6.27 & 7.45 & $<200$ \\
+Trạng thái ghế & 9.40 & 12.22 & $<100$ \\
+\bottomrule
+\end{tabular}
+\caption{HTTP đọc hết phản hồi trên Docker local với seed demo.}
+\end{table}
+
+Cả ba đạt ngưỡng trong điều kiện đã đo. Đây không phải phép đo tải đồng
+thời, throughput hoặc SLA. Chưa chạy autocannon trong đợt này; cần đo thêm
+mức đồng thời, thời lượng, tỷ lệ lỗi và dữ liệu đại diện trước khi kết luận
+về sức chịu tải.
+
+\subsection{Lighthouse Desktop và bundle tải ban đầu}
+
+Lighthouse 13.9.1 dùng Headless Chromium 161.0.8219.4, preset Desktop,
+viewport $1350\times940$, mô phỏng RTT 40 ms, throughput 10.240 Kbps, hệ số
+CPU 1. Mỗi trang chạy ba lần bằng tiến trình trình duyệt mới, chưa đăng nhập.
+Performance là điểm tổng hợp có trọng số và có thể dao động theo môi
+trường\cite{thaonguyen-lighthouse-scoring}.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Trang & Điểm (min--max) & FCP (ms) & LCP (ms) & TBT (ms) & CLS \\
+\midrule
+Trang chủ CSR & 100 (87--100) & 249 & 610 & 4 & 0.025 \\
+Phim CSR & 92 (92--92) & 258 & 578 & 8 & 0.174 \\
+Chia sẻ SSR & 100 (100--100) & 190 & 222 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Trung vị riêng từng chỉ số qua ba lượt; CLS không có đơn vị.}
+\label{tab:thaonguyen:lighthouse}
+\end{table}
+
+Ba trang đạt mục tiêu Desktop $\ge80$ ở cả ba lượt. Trang phim CSR vẫn có
+CLS khoảng 0.174, cần cải thiện dù tổng điểm đạt yêu cầu. Trang chủ có lượt
+đầu 87 điểm với TBT khoảng 296 ms, hai lượt sau đạt 100; lượt đầu vẫn được
+giữ trong thống kê. Ảnh minh chứng chọn lượt có điểm trung vị; metric trong
+ảnh có thể khác trung vị riêng của bảng.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/thaonguyen/performance/movie-csr-lighthouse.png}
+\caption{Lighthouse phim CSR, lượt 2: 92 điểm; báo cáo gốc ở tệp LHR nén.}
+\end{figure}
+
+Mỗi tệp JavaScript thực tải được nén gzip mức 9 rồi cộng dung lượng.
+Đo sau khi trang đạt trạng thái \texttt{networkidle}, không tương tác.
+Phép đo gồm entry, thư viện chung và
+chunk route; không cộng chunk của route chưa mở. Đây là kích thước nội dung
+nén, không phải tổng byte trên dây. Quy ước $1\,\mathrm{kB}=1000$ byte;
+header, HTML, ảnh và font không nằm trong ngân sách JS này.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Trang mở trực tiếp & JS gzip (kB) & CSS ngoài gzip (kB) \\
+\midrule
+Trang chủ & 201.709 & 17.730 \\
+Chi tiết phim & 201.348 & 17.730 \\
+SSR chia sẻ & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{SSR có CSS inline trong HTML; giá trị 0 không có nghĩa là không truyền dữ liệu.}
+\end{table}
+
+Hai route SPA được đo đều dưới 250 kB gzip cho JS ban đầu, kể cả cộng CSS
+ngoài vẫn dưới ngưỡng. \texttt{React.lazy()} trì hoãn mã component đến lần
+render đầu; chunk dùng chung vẫn có thể tải cùng route\cite{thaonguyen-react-lazy}.
+Kết quả chưa bao phủ việc mở trực tiếp mọi route quản trị hoặc checkout.

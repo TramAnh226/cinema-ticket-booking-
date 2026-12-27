@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -397,16 +397,20 @@ describe('AdminSeatsPage', () => {
   it('wires /admin/seats with admin-only guard matching masterdata.routes.js and links it in AdminLayout', async () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin/seats']}>
-        <Routes>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route path="seats" element={<div>Trang Sơ đồ ghế</div>} />
-          </Route>
-        </Routes>
+        <AuthProvider skipInitialRefresh>
+          <SessionGate user={{ id: 'u-admin', role: ROLES.ADMIN, email: 'admin@cinevn.local' }}>
+            <Routes>
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route path="seats" element={<div>Trang Sơ đồ ghế</div>} />
+              </Route>
+            </Routes>
+          </SessionGate>
+        </AuthProvider>
       </MemoryRouter>,
     );
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng quản trị' });
-    expect(within(nav).getByRole('link', { name: 'Sơ đồ ghế' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Sơ đồ ghế' })).toHaveAttribute(
       'href',
       '/admin/seats',
     );
@@ -440,5 +444,80 @@ describe('AdminSeatsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Bạn không có quyền truy cập khu vực quản trị',
     );
+  });
+
+  it('maps 422 VALIDATION_ERROR fieldErrors to bulk create seat inputs with aria-invalid and aria-describedby', async () => {
+    const user = userEvent.setup();
+    const validationErr = new Error('Dữ liệu đầu vào không hợp lệ');
+    validationErr.status = 422;
+    validationErr.code = 'VALIDATION_ERROR';
+    validationErr.details = {
+      fieldErrors: {
+        'rows.0.rowLabel': ['Nhãn hàng đã bị khóa cấu hình'],
+      },
+    };
+
+    apiFetch
+      .mockResolvedValueOnce({ data: SAMPLE_CINEMAS })
+      .mockResolvedValueOnce({ data: SAMPLE_SCREENS })
+      .mockResolvedValueOnce({ data: SAMPLE_SEATS })
+      .mockRejectedValueOnce(validationErr);
+
+    renderSeatsPage();
+    await selectCinemaAndScreen(user);
+    await screen.findByRole('button', { name: /A1/ });
+
+    await user.click(screen.getByRole('button', { name: 'Tạo ghế hàng loạt' }));
+    const dialog = await screen.findByRole('dialog');
+    const rowInput = within(dialog).getByLabelText('Nhãn hàng');
+    const countInput = within(dialog).getByLabelText('Số ghế');
+    await user.clear(rowInput);
+    await user.type(rowInput, 'C');
+    await user.clear(countInput);
+    await user.type(countInput, '8');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    const rowError = await within(dialog).findByText('Nhãn hàng đã bị khóa cấu hình');
+    expect(rowInput).toHaveAttribute('aria-invalid', 'true');
+    expect(rowError.id).toBeTruthy();
+    expect((rowInput.getAttribute('aria-describedby') || '').split(/\s+/)).toContain(rowError.id);
+  });
+
+  it('disables delete confirmation button in AlertDialog while delete mutation is pending', async () => {
+    const user = userEvent.setup();
+    let resolveDelete;
+    apiFetch
+      .mockResolvedValueOnce({ data: SAMPLE_CINEMAS })
+      .mockResolvedValueOnce({ data: SAMPLE_SCREENS })
+      .mockResolvedValueOnce({ data: SAMPLE_SEATS })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveDelete = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ data: SAMPLE_SEATS.slice(1) });
+
+    renderSeatsPage();
+    await selectCinemaAndScreen(user);
+
+    await user.click(await screen.findByRole('button', { name: /A1/ }));
+    const editDialog = await screen.findByRole('dialog');
+    await user.click(within(editDialog).getByRole('button', { name: 'Xóa ghế' }));
+
+    const confirmDialog = await screen.findByRole('alertdialog');
+    const confirmBtn = within(confirmDialog).getByRole('button', { name: 'Xóa' });
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(confirmBtn).toBeDisabled();
+    });
+
+    await act(async () => {
+      resolveDelete(null);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
   });
 });

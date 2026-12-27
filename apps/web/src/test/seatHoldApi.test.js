@@ -158,7 +158,10 @@ describe('seat hold requests', () => {
       .mockRejectedValueOnce(new TypeError('offline'))
       .mockResolvedValueOnce(reply(hold, 201))
       .mockResolvedValueOnce(reply(hold));
-    await expect(submit(guest)).rejects.toThrow('offline');
+    await expect(submit(guest)).rejects.toMatchObject({
+      message: 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
+      cause: expect.objectContaining({ message: 'offline' }),
+    });
     input.seatIds.pop();
     await expect(submit(guest)).resolves.toEqual(hold);
     const [first, second, active] = http.mock.calls;
@@ -318,7 +321,10 @@ describe('Guest hold handoff', () => {
     setInMemoryGuestToken('guest-one');
     http.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(reply(hold));
     const { ui, job } = start();
-    await expect(ui).rejects.toThrow('offline');
+    await expect(ui).rejects.toMatchObject({
+      message: 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
+      cause: expect.objectContaining({ message: 'offline' }),
+    });
     setInMemoryAccessToken(customer.accessToken);
     await expect(job.recover()).resolves.toEqual(hold);
     const [url, init] = http.mock.calls[1];
@@ -362,7 +368,10 @@ describe('Guest hold handoff', () => {
       return reply(hold);
     });
     const { ui, job } = start();
-    await expect(ui).rejects.toThrow('offline');
+    await expect(ui).rejects.toMatchObject({
+      message: 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
+      cause: expect.objectContaining({ message: 'offline' }),
+    });
     setInMemoryAccessToken(customer.accessToken);
     await expect(job.recover({ retry: true })).rejects.toMatchObject({
       code: 'HOLD_SESSION_CHANGED',
@@ -376,7 +385,10 @@ describe('Guest hold handoff', () => {
       .mockRejectedValueOnce(new TypeError('offline'))
       .mockResolvedValueOnce(reply({ ...hold, seatIds: [selection.seatIds[0]] }));
     const { ui, job } = start();
-    await expect(ui).rejects.toThrow('offline');
+    await expect(ui).rejects.toMatchObject({
+      message: 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
+      cause: expect.objectContaining({ message: 'offline' }),
+    });
     setInMemoryAccessToken(customer.accessToken);
     await expect(job.recover({ retry: true })).rejects.toMatchObject({ code: 'HOLD_NOT_CURRENT' });
     expect(http).toHaveBeenCalledTimes(2);

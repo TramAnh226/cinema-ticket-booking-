@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useOptionalAuth } from '@/contexts/AuthContext';
+import { applyServerFieldErrors } from '@/lib/formFieldErrors';
 
 export default function ForgotPasswordPage({ onSubmitForgot }) {
   const [serverError, setServerError] = useState('');
@@ -19,6 +20,7 @@ export default function ForgotPasswordPage({ onSubmitForgot }) {
 
   const {
     register,
+    setError,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -41,6 +43,7 @@ export default function ForgotPasswordPage({ onSubmitForgot }) {
       setSubmittedMessage(msg);
       toast.success('Đã tiếp nhận yêu cầu đặt lại mật khẩu');
     } catch (err) {
+      applyServerFieldErrors(err, setError, ['email']);
       setServerError(err.message || 'Không thể gửi yêu cầu đặt lại mật khẩu');
     }
   };

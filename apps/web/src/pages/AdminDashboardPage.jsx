@@ -3,9 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fetchAdminAnalytics } from '@/lib/adminAnalyticsApi';
 import { Link } from 'react-router';
-import { ROLES, TIMEZONE } from '@cinema/shared';
+import { formatDateVN, formatVND, ROLES, TIMEZONE } from '@cinema/shared';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 
+const axisTick = { fill: 'var(--axis-label)' };
 const vietnamDate = new Intl.DateTimeFormat('sv-SE', { timeZone: TIMEZONE });
 
 function shiftDate(day, days) {
@@ -18,7 +19,7 @@ const revenueTick = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximu
 const numberTick = new Intl.NumberFormat('vi-VN').format;
 
 function money(value) {
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value || 0);
+  return formatVND(value);
 }
 
 export default function AdminDashboardPage() {
@@ -27,7 +28,7 @@ export default function AdminDashboardPage() {
     return (
       <section className="space-y-4">
         <h1 className="text-xl font-bold">Bảng điều khiển Vận hành & Quản trị</h1>
-        <Link className="text-primary underline" to="/staff/check-in">Soát vé</Link>
+        <Link className="text-primary underline dark:text-brand" to="/staff/check-in">Soát vé</Link>
       </section>
     );
   }
@@ -48,7 +49,10 @@ function AnalyticsDashboard({ user }) {
     enabled: isRangeValid,
   });
   const data = query.data?.data;
-  const daily = useMemo(() => data?.daily ?? [], [data]);
+  const daily = useMemo(
+    () => (data?.daily ?? []).map((row) => ({ ...row, date: formatDateVN(row.date) })),
+    [data?.daily],
+  );
 
   return (
     <section className="space-y-6 rounded-2xl border border-border bg-card p-6 text-card-foreground">
@@ -75,16 +79,16 @@ function AnalyticsDashboard({ user }) {
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
             <ChartPanel title="Doanh thu theo ngày">
-              <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis tickFormatter={revenueTick} /><Tooltip formatter={(value) => money(value)} /><Line type="monotone" dataKey="revenue" name="Doanh thu" stroke="hsl(var(--primary))" strokeWidth={2} /></LineChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} dataKey="date" /><YAxis tick={axisTick} tickFormatter={revenueTick} /><Tooltip formatter={(value) => money(value)} /><Line type="monotone" dataKey="revenue" name="Doanh thu" stroke="var(--brand)" strokeWidth={2} /></LineChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Tỉ lệ lấp đầy theo ngày">
-              <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Line type="monotone" dataKey="occupancyRate" name="Lấp đầy" stroke="#16a34a" strokeWidth={2} /></LineChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} dataKey="date" /><YAxis tick={axisTick} domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Line type="monotone" dataKey="occupancyRate" name="Lấp đầy" stroke="#16a34a" strokeWidth={2} /></LineChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Số vé bán theo ngày">
               <ResponsiveContainer width="100%" height="100%"><BarChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis tickFormatter={numberTick} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Doanh thu theo phim">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" tickFormatter={revenueTick} /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => money(value)} /><Legend /><Bar dataKey="revenue" name="Doanh thu" fill="hsl(var(--primary))" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} type="number" tickFormatter={revenueTick} /><YAxis tick={axisTick} type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => money(value)} /><Legend formatter={(value) => <span className="text-card-foreground">{value}</span>} /><Bar dataKey="revenue" name="Doanh thu" fill="var(--brand)" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Số vé bán theo phim">
               <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" tickFormatter={numberTick} /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
@@ -93,7 +97,7 @@ function AnalyticsDashboard({ user }) {
               <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" domain={[0, 100]} unit="%" /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => `${value}%`} /><Bar dataKey="occupancyRate" name="Lấp đầy" fill="#16a34a" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Doanh thu theo cụm rạp">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis tickFormatter={revenueTick} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="revenue" name="Doanh thu" fill="#7c3aed" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} dataKey="label" /><YAxis tick={axisTick} tickFormatter={revenueTick} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="revenue" name="Doanh thu" fill="var(--cinema-bar)" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Số vé bán theo cụm rạp">
               <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis tickFormatter={numberTick} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
@@ -113,5 +117,5 @@ function Metric({ label, value }) {
 }
 
 function ChartPanel({ title, children }) {
-  return <section className="rounded-xl border border-border p-4"><h2 className="mb-4 font-semibold">{title}</h2><div className="h-64">{children}</div></section>;
+  return <section className="rounded-xl border border-border p-4"><h2 className="mb-4 font-semibold">{title}</h2><div className="h-64 [--cinema-bar:#7c3aed] dark:[--cinema-bar:#a78bfa] [--axis-label:#666] dark:[--axis-label:var(--muted-foreground)]">{children}</div></section>;
 }

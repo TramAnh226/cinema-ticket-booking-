@@ -8,7 +8,11 @@ const seatRowSchema = z
     rowLabel: z
       .string()
       .regex(/^[A-Z]{1,3}$/, 'Nhãn hàng ghế chỉ gồm 1 đến 3 chữ cái in hoa'),
-    seatCount: z.number().int().min(1, 'Số ghế mỗi hàng tối thiểu 1').max(30, 'Số ghế mỗi hàng tối đa 30'),
+    seatCount: z
+      .number({ error: 'Vui lòng nhập số ghế hợp lệ' })
+      .int('Số ghế phải là số nguyên')
+      .min(1, 'Số ghế mỗi hàng tối thiểu 1')
+      .max(30, 'Số ghế mỗi hàng tối đa 30'),
     seatType: seatTypeEnum,
   })
   .strict();
