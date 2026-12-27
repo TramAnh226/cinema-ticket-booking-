@@ -85,25 +85,25 @@ function AnalyticsDashboard({ user }) {
               <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} dataKey="date" /><YAxis tick={axisTick} domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Line type="monotone" dataKey="occupancyRate" name="Lấp đầy" stroke="#16a34a" strokeWidth={2} /></LineChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Số vé bán theo ngày">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis tickFormatter={numberTick} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} dataKey="date" /><YAxis tick={axisTick} tickFormatter={numberTick} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Doanh thu theo phim">
               <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} type="number" tickFormatter={revenueTick} /><YAxis tick={axisTick} type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => money(value)} /><Legend formatter={(value) => <span className="text-card-foreground">{value}</span>} /><Bar dataKey="revenue" name="Doanh thu" fill="var(--brand)" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Số vé bán theo phim">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" tickFormatter={numberTick} /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} type="number" tickFormatter={numberTick} /><YAxis tick={axisTick} type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Tỉ lệ lấp đầy theo phim">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" domain={[0, 100]} unit="%" /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => `${value}%`} /><Bar dataKey="occupancyRate" name="Lấp đầy" fill="#16a34a" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} type="number" domain={[0, 100]} unit="%" /><YAxis tick={axisTick} type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => `${value}%`} /><Bar dataKey="occupancyRate" name="Lấp đầy" fill="#16a34a" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Doanh thu theo cụm rạp">
               <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} dataKey="label" /><YAxis tick={axisTick} tickFormatter={revenueTick} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="revenue" name="Doanh thu" fill="var(--cinema-bar)" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Số vé bán theo cụm rạp">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis tickFormatter={numberTick} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} dataKey="label" /><YAxis tick={axisTick} tickFormatter={numberTick} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
             </ChartPanel>
             <ChartPanel title="Tỉ lệ lấp đầy theo cụm rạp">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Bar dataKey="occupancyRate" name="Lấp đầy" fill="#16a34a" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis tick={axisTick} dataKey="label" /><YAxis tick={axisTick} domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Bar dataKey="occupancyRate" name="Lấp đầy" fill="#16a34a" /></BarChart></ResponsiveContainer>
             </ChartPanel>
           </div>
         </>
