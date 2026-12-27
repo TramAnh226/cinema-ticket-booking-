@@ -15,6 +15,7 @@ function shiftDate(day, days) {
 }
 
 const revenueTick = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumSignificantDigits: 4 }).format;
+const numberTick = new Intl.NumberFormat('vi-VN').format;
 
 function money(value) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value || 0);
@@ -79,11 +80,26 @@ function AnalyticsDashboard({ user }) {
             <ChartPanel title="Tỉ lệ lấp đầy theo ngày">
               <ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Line type="monotone" dataKey="occupancyRate" name="Lấp đầy" stroke="#16a34a" strokeWidth={2} /></LineChart></ResponsiveContainer>
             </ChartPanel>
+            <ChartPanel title="Số vé bán theo ngày">
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis tickFormatter={numberTick} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
+            </ChartPanel>
             <ChartPanel title="Doanh thu theo phim">
               <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" tickFormatter={revenueTick} /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => money(value)} /><Legend /><Bar dataKey="revenue" name="Doanh thu" fill="hsl(var(--primary))" /></BarChart></ResponsiveContainer>
             </ChartPanel>
+            <ChartPanel title="Số vé bán theo phim">
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" tickFormatter={numberTick} /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
+            </ChartPanel>
+            <ChartPanel title="Tỉ lệ lấp đầy theo phim">
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.movies} layout="vertical" margin={{ left: 24 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" domain={[0, 100]} unit="%" /><YAxis type="category" dataKey="label" width={130} /><Tooltip formatter={(value) => `${value}%`} /><Bar dataKey="occupancyRate" name="Lấp đầy" fill="#16a34a" /></BarChart></ResponsiveContainer>
+            </ChartPanel>
             <ChartPanel title="Doanh thu theo cụm rạp">
               <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis tickFormatter={revenueTick} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="revenue" name="Doanh thu" fill="#7c3aed" /></BarChart></ResponsiveContainer>
+            </ChartPanel>
+            <ChartPanel title="Số vé bán theo cụm rạp">
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis tickFormatter={numberTick} /><Tooltip formatter={(value) => numberTick(value)} /><Bar dataKey="tickets" name="Vé đã bán" fill="#ea580c" /></BarChart></ResponsiveContainer>
+            </ChartPanel>
+            <ChartPanel title="Tỉ lệ lấp đầy theo cụm rạp">
+              <ResponsiveContainer width="100%" height="100%"><BarChart data={data.cinemas}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis domain={[0, 100]} unit="%" /><Tooltip formatter={(value) => `${value}%`} /><Bar dataKey="occupancyRate" name="Lấp đầy" fill="#16a34a" /></BarChart></ResponsiveContainer>
             </ChartPanel>
           </div>
         </>

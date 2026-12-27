@@ -10,9 +10,9 @@ vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => ({ user: { id:
 
 const sample = {
   totals: { revenue: 175000, bookings: 3, tickets: 5, occupancyRate: 25 },
-  daily: [{ date: '2026-12-24', revenue: 175000, occupancyRate: 25 }],
-  movies: [],
-  cinemas: [],
+  daily: [{ date: '2026-12-24', revenue: 175000, tickets: 5, occupancyRate: 25 }],
+  movies: [{ label: 'Phim mẫu', revenue: 175000, tickets: 5, occupancyRate: 25 }],
+  cinemas: [{ label: 'Cụm rạp mẫu', revenue: 175000, tickets: 5, occupancyRate: 25 }],
 };
 
 describe('AdminDashboardPage', () => {
@@ -56,5 +56,10 @@ describe('AdminDashboardPage', () => {
     expect(await screen.findByText(/175\.000\s*₫/)).toBeInTheDocument();
     expect(screen.getByText('25%')).toBeInTheDocument();
     expect(screen.getByText('Doanh thu theo ngày')).toBeInTheDocument();
+    expect(screen.getByText('Số vé bán theo ngày')).toBeInTheDocument();
+    expect(screen.getByText('Số vé bán theo phim')).toBeInTheDocument();
+    expect(screen.getByText('Tỉ lệ lấp đầy theo phim')).toBeInTheDocument();
+    expect(screen.getByText('Số vé bán theo cụm rạp')).toBeInTheDocument();
+    expect(screen.getByText('Tỉ lệ lấp đầy theo cụm rạp')).toBeInTheDocument();
   });
 });
