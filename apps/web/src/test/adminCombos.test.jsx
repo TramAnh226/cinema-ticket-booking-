@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -392,5 +392,96 @@ describe('AdminCombosPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Bạn không có quyền truy cập khu vực quản trị',
     );
+  });
+
+  it('uses responsive classes on the status filter to avoid 360px horizontal overflow', async () => {
+    apiFetch.mockResolvedValueOnce({
+      data: SAMPLE_COMBOS,
+      pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+    });
+
+    renderCombosPage();
+    const statusSelect = await screen.findByLabelText('Trạng thái hiển thị');
+    expect(statusSelect).toHaveClass('w-full');
+
+    const filterWrapper = statusSelect.parentElement;
+    const classes = filterWrapper.className.split(/\s+/);
+    const hasRigidFlex =
+      classes.includes('flex') && classes.includes('items-center') && !classes.includes('flex-wrap');
+    expect(hasRigidFlex).toBe(false);
+  });
+
+  it('maps 422 VALIDATION_ERROR fieldErrors to combo inputs with aria-invalid and aria-describedby', async () => {
+    const user = userEvent.setup();
+    const validationErr = new Error('Dữ liệu đầu vào không hợp lệ');
+    validationErr.status = 422;
+    validationErr.code = 'VALIDATION_ERROR';
+    validationErr.details = {
+      fieldErrors: {
+        slug: ['Slug đã bị hệ thống từ chối'],
+      },
+    };
+
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_COMBOS,
+        pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+      })
+      .mockRejectedValueOnce(validationErr);
+
+    renderCombosPage();
+    await screen.findByText('Combo Solo');
+
+    await user.click(screen.getByRole('button', { name: 'Thêm combo' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Tên'), 'Combo Mới');
+    await user.type(within(dialog).getByLabelText('Slug'), 'combo-moi');
+    await user.type(within(dialog).getByLabelText('Giá (VNĐ)'), '65000');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    const slugError = await within(dialog).findByText('Slug đã bị hệ thống từ chối');
+    const slugInput = within(dialog).getByLabelText('Slug');
+    expect(slugInput).toHaveAttribute('aria-invalid', 'true');
+    expect(slugError.id).toBeTruthy();
+    expect((slugInput.getAttribute('aria-describedby') || '').split(/\s+/)).toContain(slugError.id);
+  });
+
+  it('disables delete confirmation button in AlertDialog while delete mutation is pending', async () => {
+    const user = userEvent.setup();
+    let resolveDelete;
+    apiFetch
+      .mockResolvedValueOnce({
+        data: SAMPLE_COMBOS,
+        pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveDelete = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        data: [SAMPLE_COMBOS[1]],
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      });
+
+    renderCombosPage();
+    await screen.findByText('Combo Solo');
+
+    await user.click(screen.getByRole('button', { name: 'Xóa Combo Solo' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    const confirmBtn = within(confirmDialog).getByRole('button', { name: 'Xóa' });
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(confirmBtn).toBeDisabled();
+    });
+
+    await act(async () => {
+      resolveDelete(null);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
   });
 });

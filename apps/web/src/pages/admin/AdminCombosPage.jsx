@@ -30,7 +30,14 @@ import { Label } from '@/components/ui/label';
 import { apiFetch } from '@/lib/apiClient';
 
 const SELECT_CLASS =
-  'h-9 rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+  'h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+
+const COMBO_FORM_FIELDS = new Set(['name', 'slug', 'price', 'description']);
+
+function extractFieldErrorMessage(rawValue) {
+  const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
 
 const EMPTY_FORM = {
   name: '',
@@ -84,6 +91,7 @@ export default function AdminCombosPage() {
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(createComboSchema),
@@ -142,6 +150,16 @@ export default function AdminCombosPage() {
     },
     onError: (err) => {
       setSaveError(getErrorMessage(err, 'Không thể lưu combo'));
+      const serverFieldErrors = err?.details?.fieldErrors;
+      if (serverFieldErrors && typeof serverFieldErrors === 'object') {
+        for (const [field, rawValue] of Object.entries(serverFieldErrors)) {
+          if (!COMBO_FORM_FIELDS.has(field)) continue;
+          const message = extractFieldErrorMessage(rawValue);
+          if (message) {
+            setError(field, { type: 'server', message });
+          }
+        }
+      }
     },
   });
 
@@ -250,14 +268,14 @@ export default function AdminCombosPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold tracking-tight">Quản lý combo</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
+          <div className="grid w-full gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-2">
             <Label htmlFor={filterId}>Trạng thái hiển thị</Label>
             <select
               id={filterId}
-              className={SELECT_CLASS}
+              className={`${SELECT_CLASS} w-full sm:w-auto`}
               value={String(isActive)}
               onChange={(e) => setIsActive(e.target.value === 'true')}
             >
@@ -309,14 +327,32 @@ export default function AdminCombosPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor={nameId}>Tên</Label>
-              <Input id={nameId} {...register('name')} />
-              {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
+              <Input
+                id={nameId}
+                aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? nameId + '-error' : undefined}
+                {...register('name')}
+              />
+              {errors.name && (
+                <p id={nameId + '-error'} role="alert" className="text-xs text-destructive">
+                  {errors.name.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor={slugId}>Slug</Label>
-              <Input id={slugId} {...register('slug')} />
-              {errors.slug && <p className="text-xs text-destructive">{errors.slug.message}</p>}
+              <Input
+                id={slugId}
+                aria-invalid={Boolean(errors.slug)}
+                aria-describedby={errors.slug ? slugId + '-error' : undefined}
+                {...register('slug')}
+              />
+              {errors.slug && (
+                <p id={slugId + '-error'} role="alert" className="text-xs text-destructive">
+                  {errors.slug.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -347,12 +383,16 @@ export default function AdminCombosPage() {
               <Label htmlFor={descriptionId}>Mô tả</Label>
               <Input
                 id={descriptionId}
+                aria-invalid={Boolean(errors.description)}
+                aria-describedby={errors.description ? descriptionId + '-error' : undefined}
                 {...register('description', {
                   setValueAs: (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
                 })}
               />
               {errors.description && (
-                <p className="text-xs text-destructive">{errors.description.message}</p>
+                <p id={descriptionId + '-error'} role="alert" className="text-xs text-destructive">
+                  {errors.description.message}
+                </p>
               )}
             </div>
 
@@ -383,7 +423,7 @@ export default function AdminCombosPage() {
       <AlertDialog
         open={Boolean(deletingCombo)}
         onOpenChange={(open) => {
-          if (!open) setDeletingCombo(null);
+          if (!open && !deleteMutation.isPending) setDeletingCombo(null);
         }}
       >
         <AlertDialogContent>
@@ -396,8 +436,10 @@ export default function AdminCombosPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (deletingCombo) {
+              disabled={deleteMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (deletingCombo && !deleteMutation.isPending) {
                   deleteMutation.mutate(deletingCombo.id);
                 }
               }}

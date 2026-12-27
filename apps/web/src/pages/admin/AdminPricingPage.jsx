@@ -52,6 +52,20 @@ const EMPTY_FORM = {
   coupleMultiplier: 2.1,
 };
 
+const PRICING_FORM_FIELDS = new Set([
+  'format',
+  'dayType',
+  'basePrice',
+  'formatSurcharge',
+  'vipMultiplier',
+  'coupleMultiplier',
+]);
+
+function extractFieldErrorMessage(rawValue) {
+  const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
+
 function parseNumberInput(value) {
   if (
     value === null ||
@@ -106,6 +120,7 @@ export default function AdminPricingPage() {
     register,
     handleSubmit,
     reset,
+    setError,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -165,6 +180,16 @@ export default function AdminPricingPage() {
     },
     onError: (err) => {
       setSaveError(getErrorMessage(err, 'Không thể lưu quy tắc giá'));
+      const serverFieldErrors = err?.details?.fieldErrors;
+      if (serverFieldErrors && typeof serverFieldErrors === 'object') {
+        for (const [field, rawValue] of Object.entries(serverFieldErrors)) {
+          if (!PRICING_FORM_FIELDS.has(field)) continue;
+          const message = extractFieldErrorMessage(rawValue);
+          if (message) {
+            setError(field, { type: 'server', message });
+          }
+        }
+      }
     },
   });
 
@@ -336,6 +361,8 @@ export default function AdminPricingPage() {
                   className={SELECT_CLASS}
                   value={selectedFormat}
                   disabled={Boolean(editingRule)}
+                  aria-invalid={Boolean(errors.format)}
+                  aria-describedby={errors.format ? formatId + '-error' : undefined}
                   onChange={(e) => setValue('format', e.target.value, { shouldValidate: true })}
                 >
                   {FORMAT_OPTIONS.map((fmt) => (
@@ -345,7 +372,9 @@ export default function AdminPricingPage() {
                   ))}
                 </select>
                 {errors.format && (
-                  <p className="text-xs text-destructive">{errors.format.message}</p>
+                  <p id={formatId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.format.message}
+                  </p>
                 )}
               </div>
 
@@ -356,13 +385,17 @@ export default function AdminPricingPage() {
                   className={SELECT_CLASS}
                   value={selectedDayType}
                   disabled={Boolean(editingRule)}
+                  aria-invalid={Boolean(errors.dayType)}
+                  aria-describedby={errors.dayType ? dayTypeId + '-error' : undefined}
                   onChange={(e) => setValue('dayType', e.target.value, { shouldValidate: true })}
                 >
                   <option value="weekday">Ngày thường</option>
                   <option value="weekend">Cuối tuần</option>
                 </select>
                 {errors.dayType && (
-                  <p className="text-xs text-destructive">{errors.dayType.message}</p>
+                  <p id={dayTypeId + '-error'} role="alert" className="text-xs text-destructive">
+                    {errors.dayType.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -454,7 +487,7 @@ export default function AdminPricingPage() {
       <AlertDialog
         open={Boolean(deletingRule)}
         onOpenChange={(open) => {
-          if (!open) setDeletingRule(null);
+          if (!open && !deleteMutation.isPending) setDeletingRule(null);
         }}
       >
         <AlertDialogContent>
@@ -467,8 +500,10 @@ export default function AdminPricingPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (deletingRule) {
+              disabled={deleteMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (deletingRule && !deleteMutation.isPending) {
                   deleteMutation.mutate(deletingRule.id);
                 }
               }}

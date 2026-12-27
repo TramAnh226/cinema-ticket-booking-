@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -687,5 +687,79 @@ describe('AdminShowtimesPage', () => {
     const sentPayload = onUpdate.mock.calls[0][1];
     expect(sentPayload).not.toHaveProperty('startsAt');
     expect(sentPayload).not.toHaveProperty('endsAt');
+  });
+
+  it('maps 422 VALIDATION_ERROR fieldErrors to showtime inputs with aria-invalid and aria-describedby', async () => {
+    const user = userEvent.setup();
+    const validationErr = new Error('Dữ liệu đầu vào không hợp lệ');
+    validationErr.status = 422;
+    validationErr.code = 'VALIDATION_ERROR';
+    validationErr.details = {
+      fieldErrors: {
+        endsAt: ['Thời lượng suất chiếu ngắn hơn thời lượng phim'],
+      },
+    };
+    setupApiMock({
+      onCreate: () => {
+        throw validationErr;
+      },
+    });
+
+    renderShowtimesPage();
+    await screen.findByText('Dune: Phần Hai');
+
+    await user.click(screen.getByRole('button', { name: 'Thêm suất chiếu' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('Phim'), MOVIE_1.id);
+    await user.selectOptions(within(dialog).getByLabelText('Cụm rạp'), CINEMA_1.id);
+    const screenSelect = within(dialog).getByLabelText('Phòng chiếu');
+    await waitFor(() => {
+      expect(within(screenSelect).getByRole('option', { name: SCREEN_1.name })).toBeInTheDocument();
+    });
+    await user.selectOptions(screenSelect, SCREEN_1.id);
+    const startsAtInput = within(dialog).getByLabelText('Bắt đầu');
+    const endsAtInput = within(dialog).getByLabelText('Kết thúc');
+    fireEvent.change(startsAtInput, { target: { value: '2026-12-20T14:00' } });
+    fireEvent.change(endsAtInput, { target: { value: '2026-12-20T17:00' } });
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    const endsAtError = await within(dialog).findByText(
+      'Thời lượng suất chiếu ngắn hơn thời lượng phim',
+    );
+    expect(endsAtInput).toHaveAttribute('aria-invalid', 'true');
+    expect(endsAtError.id).toBeTruthy();
+    expect((endsAtInput.getAttribute('aria-describedby') || '').split(/\s+/)).toContain(
+      endsAtError.id,
+    );
+  });
+
+  it('disables status transition confirmation button in AlertDialog while status mutation is pending', async () => {
+    const user = userEvent.setup();
+    let resolveStatus;
+    setupApiMock({
+      onStatus: () =>
+        new Promise((resolve) => {
+          resolveStatus = resolve;
+        }),
+    });
+
+    renderShowtimesPage();
+    await screen.findByText('Dune: Phần Hai');
+
+    await user.click(screen.getByRole('button', { name: 'Mở bán Dune: Phần Hai' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    const confirmBtn = within(confirmDialog).getByRole('button', { name: 'Xác nhận' });
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(confirmBtn).toBeDisabled();
+    });
+
+    await act(async () => {
+      resolveStatus({ data: { ...SAMPLE_SHOWTIMES[0], status: SHOWTIME_STATUSES.ON_SALE } });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
   });
 });
