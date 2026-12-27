@@ -49,7 +49,7 @@ function metricsFor(connection, base, groupColumn = null) {
     .leftJoin(seats.as('seat_capacity'), 'seat_capacity.screen_id', 'st.screen_id')
     .leftJoin(bookingStats.as('booking_stats'), 'booking_stats.showtime_id', 'st.id')
     .select(
-      connection.raw('coalesce(sum(booking_stats.revenue), 0)::text as revenue'),
+      connection.raw('coalesce(sum(booking_stats.revenue), 0)::numeric as revenue'),
       connection.raw('coalesce(sum(booking_stats.bookings), 0)::integer as bookings'),
       connection.raw('coalesce(sum(booking_stats.tickets), 0)::integer as tickets'),
       connection.raw('coalesce(sum(seat_capacity.capacity), 0)::integer as capacity'),
