@@ -1,16 +1,158 @@
 % Người phụ trách: Thảo Nguyên (thaonguyen)
-% Mục đề 4.1: Kiến trúc: sơ đồ, phân tích lựa chọn SOA, so sánh CSR và SSR bằng số liệu đo được
-% Việc phải viết: Sơ đồ kiến trúc 1 SPA + 3 Express services + 3 DB, lý do chọn SOA, bảng/số liệu đo thực tế CSR vs SSR.
-% Checklist tự kiểm: Không dùng \documentclass hay \usepackage; ảnh lưu tại figures/thaonguyen/; số liệu đo thực tế.
-
 \section{Kiến trúc Hệ thống (SOA, CSR và SSR)}
 \label{sec:thaonguyen:kien-truc-soa-csr-ssr}
 
 \subsection{Sơ đồ kiến trúc tổng thể}
-% TODO(thaonguyen): Chèn sơ đồ kiến trúc 1 SPA + 3 dịch vụ Express (core, payment, notification) + PostgreSQL.
+
+Hệ thống gồm một SPA React và ba dịch vụ Express: Core API, Payment và
+Notification. Hình~\ref{fig:thaonguyen:soa} mô tả các đường gọi chính; mũi tên
+chỉ hướng khởi tạo yêu cầu, không vẽ riêng mọi phản hồi HTTP. Mã nguồn nằm
+trong một monorepo nhưng các dịch vụ có tiến trình, cấu hình và migration
+riêng. Sơ đồ phản ánh commit ứng dụng \texttt{c4f3e14}; không giả định các
+nhánh đang review đã được triển khai.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/thaonguyen/soa-architecture}
+\caption{Một SPA, ba dịch vụ và ba database logic. Nét đứt là đường trình duyệt nhận HTML từ service.}
+\label{fig:thaonguyen:soa}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{p{3.1cm}p{11cm}}
+\toprule
+Thành phần & Trách nhiệm và dữ liệu sở hữu \\
+\midrule
+Core API & Người dùng, phân quyền, danh mục phim/rạp, suất chiếu, giữ ghế,
+booking, soát vé và thống kê. Database \texttt{cinema\_core}. \\
+Payment & Tạo phiên thanh toán, trang sandbox, trạng thái giao dịch và lịch
+gửi lại webhook. Database \texttt{cinema\_payment}. \\
+Notification & Kiểm tra yêu cầu gửi thư, template, QR vé và trạng thái gửi/idempotency
+trong \texttt{cinema\_notification}; gửi SMTP đến Mailpit khi phát triển. \\
+React SPA & Điều hướng, biểu mẫu, chọn ghế, checkout, tài khoản, giao diện
+staff/admin. Gọi API; không truy cập PostgreSQL trực tiếp. \\
+\bottomrule
+\end{tabular}
+\caption{Ranh giới trách nhiệm của các thành phần.}
+\end{table}
+
+\textbf{Database-per-service} ở đây là tách database logic và tài khoản DB.
+Compose dùng một PostgreSQL 17 container khởi tạo ba database, không phải
+ba PostgreSQL server độc lập. Core không truy vấn trực tiếp bảng giao dịch
+của Payment hoặc bảng email của Notification. Liên hệ giữa dịch vụ qua định
+danh như booking UUID và hợp đồng HTTP, không dùng foreign key xuyên DB.
+Do cùng một PostgreSQL instance, sự cố instance vẫn có thể ảnh hưởng cả ba.
+
+\subsection{Luồng đặt vé và giao tiếp giữa dịch vụ}
+
+\begin{enumerate}
+  \item SPA tải phim/suất/ghế từ Core. Khi chọn ghế, Core kiểm tra nghiệp vụ
+  và lưu hold trong DB. Trang ghế đang dùng polling; WebSocket chưa được
+  triển khai trong snapshot này.
+  \item Checkout gửi hold và thông tin đơn tới Core. Core tính lại giá,
+  tạo booking và gọi Payment qua REST với API key cùng
+  \texttt{Idempotency-Key}. Khóa được tạo ổn định theo booking/lần thử để
+  retry cùng thao tác không tạo thêm phiên ngoài ý muốn.
+  \item Payment lưu phiên trong DB riêng và trả \texttt{paymentUrl}.
+  Trình duyệt mở HTML sandbox tại \path{/pay/:sessionId}; kết quả giả lập
+  thành công/thất bại/hết hạn được Payment ghi nhận.
+  \item Payment gọi webhook về Core với HMAC, dấu thời gian và event ID.
+  Core kiểm tra yêu cầu, chống xử lý lặp và chuyển trạng thái booking bằng
+  transaction cục bộ. URL redirect trình duyệt không phải nguồn quyết định
+  booking đã thanh toán.
+  \item Sau khi trạng thái được ghi nhận, Core gửi yêu cầu thông báo đến
+  Notification bằng service token Ed25519 và idempotency key. Notification
+  render thư, QR và gửi SMTP; SPA đọc lại booking từ Core để hiển thị vé.
+  Staff soát mã vé qua Core với quyền theo rạp.
+\end{enumerate}
+
+Các điểm đối chiếu mã nguồn:
+\begin{itemize}\small
+  \item \path{services/api/src/services/payment.client.js}
+  \item \path{services/api/src/controllers/api/webhook.controller.js}
+  \item \path{services/api/src/services/notification.client.js}
+  \item \path{services/payment/src/services/payment.service.js}
+\end{itemize}
+Không có transaction ACID bao trùm cả ba database. Một booking có thể đã
+xác nhận trong khi email chưa gửi thành công; điều này được xử lý bằng
+trạng thái, retry và log, không rollback giả lập toàn bộ hệ thống.
+
+Payment lưu lịch gửi webhook để retry; Core lưu event đã xử lý.
+Notification có lease/idempotency và trạng thái \texttt{uncertain} khi chưa
+xác định được SMTP đã nhận thư hay chưa. Cơ chế này giảm xử lý/gửi trùng,
+không phải cam kết ``exactly once'' toàn cục. Hàng đợi phía client thông báo
+của Core nằm trong bộ nhớ; restart có thể mất việc chưa được nhận bền vững.
+Giải pháp outbox/queue bền vững là hướng nâng cấp, chưa được tính là chức
+năng đã hoàn thành.
 
 \subsection{Phân tích lựa chọn kiến trúc SOA}
-% TODO(thaonguyen): Giải thích nguyên tắc tách dịch vụ, Database-per-Service và giao tiếp REST giữa các dịch vụ.
+
+Việc tách Payment và Notification làm rõ hợp đồng với Core và cho phép
+kiểm thử hai tích hợp bằng sandbox/SMTP thử nghiệm. Mỗi nhóm chức năng có
+thể chạy migration, khởi động và được kiểm thử riêng. Trong môi trường triển
+khai phù hợp, tiến trình dịch vụ có thể được tăng số lượng độc lập; snapshot
+Compose hiện tại vẫn chỉ chạy một instance mỗi dịch vụ.
+
+Đổi lại, hệ thống phải xử lý timeout, lỗi từng phần, retry, xác thực giữa
+dịch vụ và quan sát log theo request ID. Một lần thanh toán không còn là
+một transaction DB đơn giản. Với quy mô đồ án, REST và database riêng đủ
+minh họa ranh giới SOA; không thêm message broker chỉ để tăng số thành phần.
+Monorepo cùng \path{packages/shared} giúp thống nhất schema Zod, hằng số và
+cách tính giá, nhưng cũng tạo phụ thuộc phiên bản: thay đổi hợp đồng cần
+kiểm tra tương thích với tất cả phía gọi.
+
+Xác thực người dùng và xác thực dịch vụ được phân biệt. Người dùng dùng
+access token/refresh cookie; guest checkout dùng guest token. Core gọi
+Payment bằng API key; callback Payment dùng HMAC; Core gọi Notification
+bằng service token Ed25519. Phân quyền nghiệp vụ vẫn được kiểm tra tại Core
+(ví dụ manager/staff theo rạp), không chỉ dựa vào việc ẩn nút trên SPA.
+Các cơ chế này được mô tả chi tiết ở phần bảo mật của báo cáo.
 
 \subsection{So sánh CSR và SSR bằng số liệu đo được}
-% TODO(thaonguyen): Trình bày kết quả đo thực tế giữa SPA (CSR) và trang chia sẻ /share/movies/:slug (SSR).
+
+SPA tại \path{/movies/:slug} dùng CSR: trình duyệt tải HTML/JavaScript,
+React lấy dữ liệu qua API rồi render. Cách này phù hợp chọn ghế, checkout
+và quản trị cần tương tác. Các route được lazy-load để giảm mã tải ban đầu;
+đổi lại, người dùng cần JavaScript và có thể thấy skeleton khi chờ dữ liệu.
+
+Core cung cấp \path{/share/movies/:slug} bằng SSR riêng: server đọc phim và
+lịch chiếu rồi tạo HTML chứa tiêu đề, mô tả, poster, OpenGraph và liên kết
+sang SPA. Đây là HTML dựng bởi Express, không phải React SSR/hydration cho
+toàn bộ ứng dụng. Nội dung HTML sẵn có giúp phía đọc link xem metadata mà
+không phải thực thi SPA. Trang share không thay thế luồng đặt vé tương tác.
+
+Đo cùng phim \texttt{bat-ca-ba-tay-2026}, cùng stack/commit. Môi trường,
+raw samples và phương pháp đầy đủ ở mục~\ref{sec:thaonguyen:hieu-nang} và
+\path{docs/PERFORMANCE-MEASUREMENTS.md}.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Chỉ số & Trang phim CSR & Trang share SSR \\
+\midrule
+HTTP trung vị (ms), 20 mẫu & 7.97 & 8.45 \\
+HTTP p95 (ms), 20 mẫu & 9.77 & 11.51 \\
+Lighthouse Desktop, trung vị 3 lượt & 92 & 100 \\
+FCP trung vị (ms) & 258 & 190 \\
+LCP trung vị (ms) & 578 & 222 \\
+TBT trung vị (ms) & 8 & 0 \\
+CLS trung vị & 0.174 & 0 \\
+JS tải ban đầu, kB gzip & 201.348 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Hai trang hiện hữu trên snapshot local; không coi chúng có chức năng tương đương.}
+\label{tab:thaonguyen:csr-ssr}
+\end{table}
+
+HTTP CSR trong phép đo chỉ cộng HTML và API chi tiết phim; không gồm tải
+JS/CSS, render hoặc các request khác của trang. HTML SSR đã có lịch chiếu.
+Do đó 7.97 so với 8.45 ms không có nghĩa CSR hiển thị nhanh hơn SSR.
+Lighthouse đo các trang trong trình duyệt với Desktop simulated throttling;
+FCP/LCP không phải các số HTTP trên được đổi tên. Trong snapshot này, trang
+SSR có LCP thấp hơn và không tải JS, nhưng cũng ít UI/chức năng hơn SPA.
+Không suy rộng thành kết luận SSR luôn nhanh hơn cho mọi ứng dụng.
+
+Hệ thống kết hợp SPA cho đặt vé/quản trị và SSR cho chia sẻ phim. Các việc
+còn lại gồm cải thiện CLS, đo Cloud/tải đồng thời và bổ sung queue bền vững.
