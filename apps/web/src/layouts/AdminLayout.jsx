@@ -12,7 +12,7 @@ const navLinkClass = ({ isActive }) =>
 export default function AdminLayout() {
   const role = useOptionalAuth()?.user?.role;
   const isAdmin = role === ROLES.ADMIN;
-  const canManageShowtimes = role === ROLES.ADMIN || role === ROLES.MANAGER;
+  const isAdminOrManager = role === ROLES.ADMIN || role === ROLES.MANAGER;
 
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
@@ -31,10 +31,15 @@ export default function AdminLayout() {
               </NavLink>
             </>
           )}
-          {canManageShowtimes && (
-            <NavLink to="/admin/showtimes" className={navLinkClass}>
-              Suất chiếu
-            </NavLink>
+          {isAdminOrManager && (
+            <>
+              <NavLink to="/admin/showtimes" className={navLinkClass}>
+                Suất chiếu
+              </NavLink>
+              <NavLink to="/admin/bookings" className={navLinkClass}>
+                Đặt chỗ
+              </NavLink>
+            </>
           )}
           {isAdmin && (
             <>

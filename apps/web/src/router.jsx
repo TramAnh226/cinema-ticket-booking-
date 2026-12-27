@@ -8,6 +8,7 @@ import { RootLayout } from './layouts/RootLayout';
 import { queryClient } from './lib/queryClient';
 import { createAdminGenresRoute } from './routes/adminGenresData';
 import {
+  AdminBookingsRoute,
   AdminCinemasRoute,
   AdminCombosRoute,
   AdminDashboardRoute,
@@ -108,6 +109,14 @@ export const router = createBrowserRouter([
             element: (
               <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER]}>
                 <AdminShowtimesRoute />
+              </RequireAdmin>
+            ),
+          },
+          {
+            path: 'bookings',
+            element: (
+              <RequireAdmin allowedRoles={[ROLES.ADMIN, ROLES.MANAGER]}>
+                <AdminBookingsRoute />
               </RequireAdmin>
             ),
           },
