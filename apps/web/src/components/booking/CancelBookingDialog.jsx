@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { formatDateTimeVN } from '@cinema/shared';
 import { Ban } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,6 +24,13 @@ export function CancelBookingDialog({ booking, contact, omitAuth = false, onCanc
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const reasonId = useId();
+  const errorRef = useRef(null);
+
+  useEffect(() => {
+    if (!errorMessage) return;
+    errorRef.current?.focus({ preventScroll: true });
+    errorRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+  }, [errorMessage]);
 
   if (!booking?.canCancel) {
     return null;
@@ -72,7 +79,7 @@ export function CancelBookingDialog({ booking, contact, omitAuth = false, onCanc
         </Button>
       </AlertDialogTrigger>
 
-      <AlertDialogContent>
+      <AlertDialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]">
         <AlertDialogHeader>
           <AlertDialogTitle>Xác nhận hủy đơn đặt vé {booking.bookingCode}?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -80,7 +87,12 @@ export function CancelBookingDialog({ booking, contact, omitAuth = false, onCanc
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="space-y-3 text-sm">
+        <div
+          role="region"
+          aria-label="Thông tin vé và lý do hủy"
+          tabIndex={0}
+          className="-m-1 min-w-0 space-y-3 overflow-y-auto overscroll-contain p-1 text-sm wrap-anywhere"
+        >
           <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-1">
             <p className="font-semibold text-foreground">{booking.showtime?.movieTitle}</p>
             {booking.showtime?.startsAt && (
@@ -106,8 +118,10 @@ export function CancelBookingDialog({ booking, contact, omitAuth = false, onCanc
 
           {errorMessage && (
             <div
+              ref={errorRef}
               role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              tabIndex={-1}
+              className="scroll-my-1 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
             >
               {errorMessage}
             </div>

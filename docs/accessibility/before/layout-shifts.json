@@ -1,0 +1,193 @@
+[
+  [
+    "home",
+    360,
+    {
+      "sh": [],
+      "width": 360,
+      "heading": "Khám phá phim",
+      "images": 9
+    }
+  ],
+  [
+    "home",
+    768,
+    {
+      "sh": [],
+      "width": 768,
+      "heading": "Khám phá phim",
+      "images": 9
+    }
+  ],
+  [
+    "home",
+    1280,
+    {
+      "sh": [],
+      "width": 1280,
+      "heading": "Khám phá phim",
+      "images": 9
+    }
+  ],
+  [
+    "movies",
+    360,
+    {
+      "sh": [
+        [
+          0.2313,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ]
+      ],
+      "width": 360,
+      "heading": "Danh sách phim",
+      "images": 6
+    }
+  ],
+  [
+    "movies",
+    768,
+    {
+      "sh": [],
+      "width": 768,
+      "heading": "Danh sách phim",
+      "images": 6
+    }
+  ],
+  [
+    "movies",
+    1280,
+    {
+      "sh": [],
+      "width": 1280,
+      "heading": "Danh sách phim",
+      "images": 6
+    }
+  ],
+  [
+    "detail",
+    360,
+    {
+      "sh": [
+        [
+          0.1411,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ]
+      ],
+      "width": 360,
+      "heading": "Con Mắt Thứ Ba",
+      "images": 1
+    }
+  ],
+  [
+    "detail",
+    768,
+    {
+      "sh": [
+        [
+          0.0295,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ]
+      ],
+      "width": 768,
+      "heading": "Con Mắt Thứ Ba",
+      "images": 1
+    }
+  ],
+  [
+    "detail",
+    1280,
+    {
+      "sh": [
+        [
+          0.0133,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ],
+        [
+          0.0003,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ]
+      ],
+      "width": 1280,
+      "heading": "Con Mắt Thứ Ba",
+      "images": 1
+    }
+  ],
+  [
+    "seat",
+    360,
+    {
+      "sh": [
+        [
+          0.0036,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ],
+        [
+          0.0852,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ],
+        [
+          0.0133,
+          [
+            "<div role=\"status\" aria-a",
+            "<div class=\"grid gap-2 px",
+            "<div class=\"flex flex-col",
+            "<span aria-hidden=\"true\" ",
+            "<span aria-hidden=\"true\" "
+          ]
+        ]
+      ],
+      "width": 360,
+      "heading": "Chọn ghế",
+      "images": 1
+    }
+  ],
+  [
+    "seat",
+    768,
+    {
+      "sh": [
+        [
+          0.0006,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ]
+      ],
+      "width": 768,
+      "heading": "Chọn ghế",
+      "images": 1
+    }
+  ],
+  [
+    "seat",
+    1280,
+    {
+      "sh": [
+        [
+          0.0225,
+          [
+            "<footer class=\"border-t b"
+          ]
+        ]
+      ],
+      "width": 1280,
+      "heading": "Chọn ghế",
+      "images": 1
+    }
+  ]
+]

@@ -13,11 +13,12 @@ export function MovieCard({ movie, showStatus = false, compact = false, catalog 
     <article className="min-w-0">
       <Link
         to={path}
-        aria-label={`Chi tiết ${movie.title}`}
         className={cn('group/card h-full min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring', compact ? 'grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-4 py-3 sm:grid-cols-[6rem_minmax(0,1fr)]' : catalog ? 'flex flex-col' : 'block')}
       >
         <div className="relative overflow-hidden rounded-lg bg-muted motion-safe:transition-shadow group-hover/card:shadow-md">
-          <MoviePoster posterUrl={movie.posterUrl} title={movie.title} className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover/card:scale-[1.025]" />
+          <div aria-hidden="true" className="contents">
+            <MoviePoster posterUrl={movie.posterUrl} title={movie.title} className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover/card:scale-[1.025]" />
+          </div>
           {movie.ageRating && !compact && <Badge variant="outline" className="absolute top-2 left-2 border-cinema-stage-muted bg-cinema-stage px-2 text-cinema-stage-foreground">{movie.ageRating}</Badge>}
           {showStatus && !compact && movieStatusLabels[movie.status] && (
             <Badge variant="outline" className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] whitespace-normal border-cinema-stage-muted bg-cinema-stage px-2 py-1 text-cinema-stage-foreground">{movieStatusLabels[movie.status]}</Badge>

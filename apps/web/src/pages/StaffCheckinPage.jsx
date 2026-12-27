@@ -155,7 +155,7 @@ export default function StaffCheckinPage() {
                   <article key={ticket.bookingId} className="rounded-lg border border-border p-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <strong>{ticket.customerName || 'Khách'}</strong>
-                      <span className={ticket.status === 'checked_in' ? 'text-emerald-600' : 'text-muted-foreground'}>
+                      <span className={ticket.status === 'checked_in' ? 'text-success' : 'text-muted-foreground'}>
                         {ticket.status === 'checked_in' ? 'Đã check-in' : 'Chưa check-in'}
                       </span>
                     </div>

@@ -1,6 +1,6 @@
 import { movieListQuerySchema } from '@cinema/shared';
+import { MOVIE_PAGE_SIZE } from './movieConstants';
 
-export const MOVIE_PAGE_SIZE = 12;
 export const movieStatusLabels = {
   now_showing: 'Đang chiếu',
   coming_soon: 'Sắp chiếu',

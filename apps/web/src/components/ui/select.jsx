@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 import { Select as SelectPrimitive } from "radix-ui"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
@@ -60,6 +61,19 @@ function SelectContent({
   align = "center",
   ...props
 }) {
+  const [viewport, setViewport] = useState(null)
+
+  useEffect(() => {
+    if (!viewport?.isConnected) return
+
+    // Keep Radix's live regions available and restore only nodes we made inert.
+    const background = viewport.ownerDocument.querySelectorAll(
+      '[data-aria-hidden="true"][aria-hidden="true"]:not([inert])'
+    )
+    background.forEach((node) => node.setAttribute("inert", ""))
+    return () => background.forEach((node) => node.removeAttribute("inert"))
+  }, [viewport])
+
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -72,6 +86,7 @@ function SelectContent({
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
+          ref={setViewport}
           data-position={position}
           className={cn(
             "data-[position=popper]:h-(--radix-select-trigger-height) data-[position=popper]:w-full data-[position=popper]:min-w-(--radix-select-trigger-width)",

@@ -1,0 +1,62 @@
+[
+  {
+    "screen": "Home",
+    "route": "/",
+    "width": 360,
+    "theme": "dark",
+    "rule": "label-content-name-mismatch",
+    "targets": [
+      "a[aria-label=\"Chi tiết Bắt Cá Ba Tay\"]",
+      "a[aria-label=\"Chi tiết Con Mắt Thứ Ba\"]",
+      "a[href$=\"wildwood-2026\"]",
+      "a[aria-label=\"Chi tiết Trại Giam Hạnh Phúc\"]",
+      "article:nth-child(1) > .grid-cols-\\[5rem_minmax\\(0\\,1fr\\)\\].sm\\:grid-cols-\\[6rem_minmax\\(0\\,1fr\\)\\].py-3",
+      "a[aria-label=\"Chi tiết Người Một Nhà\"]",
+      "article:nth-child(3) > .grid-cols-\\[5rem_minmax\\(0\\,1fr\\)\\].sm\\:grid-cols-\\[6rem_minmax\\(0\\,1fr\\)\\].py-3",
+      "a[aria-label=\"Chi tiết Dune: Phần Ba\"]"
+    ],
+    "example": "<a aria-label=\"Chi tiết Bắt Cá Ba Tay\" class=\"group/card h-full min-w-0 rounded-",
+    "message": "Fix any of the following:\n  Text inside the element is not included in the accessible name"
+  },
+  {
+    "screen": "Danh sách phim",
+    "route": "/movies",
+    "width": 360,
+    "theme": "dark",
+    "rule": "label-content-name-mismatch",
+    "targets": [
+      "a[aria-label=\"Chi tiết Bắt Cá Ba Tay\"]",
+      "a[aria-label=\"Chi tiết Con Mắt Thứ Ba\"]",
+      "a[href$=\"wildwood-2026\"]",
+      "a[aria-label=\"Chi tiết Trại Giam Hạnh Phúc\"]",
+      "a[aria-label=\"Chi tiết Ngày Con Còn Mẹ\"]",
+      "a[aria-label=\"Chi tiết Dune: Phần Hai\"]"
+    ],
+    "example": "<a aria-label=\"Chi tiết Bắt Cá Ba Tay\" class=\"group/card h-full min-w-0 rounded-",
+    "message": "Fix any of the following:\n  Text inside the element is not included in the accessible name"
+  },
+  {
+    "screen": "Kết quả tra cứu",
+    "route": "/lookup",
+    "width": 360,
+    "theme": "dark",
+    "rule": "definition-list",
+    "targets": [
+      ".bg-muted\\/25 > dl"
+    ],
+    "example": "<dl class=\"space-y-1.5 text-sm\">",
+    "message": "Fix all of the following:\n  dl element has direct children that are not allowed: [role=none]"
+  },
+  {
+    "screen": "Chi tiết vé",
+    "route": "/my-bookings/:id",
+    "width": 360,
+    "theme": "dark",
+    "rule": "definition-list",
+    "targets": [
+      ".bg-muted\\/25 > dl"
+    ],
+    "example": "<dl class=\"space-y-1.5 text-sm\">",
+    "message": "Fix all of the following:\n  dl element has direct children that are not allowed: [role=none]"
+  }
+]

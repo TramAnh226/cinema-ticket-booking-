@@ -8,7 +8,7 @@ import { MovieShowtimes } from '@/components/MovieShowtimes';
 import { TrailerButton } from '@/components/catalog/TrailerButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { OverviewSkeleton, overviewGrid, pageFrame, posterFrame } from '@/components/catalog/CatalogSkeletons';
 import { movieDetailOptions } from '@/lib/catalogApi';
 import { trailerEmbedUrl } from '@/lib/trailer';
 import { movieStatusLabels } from '@/lib/movieFilters';
@@ -20,43 +20,6 @@ const ratingDescriptions = {
   T16: 'Phim dành cho khán giả từ đủ 16 tuổi.',
   T18: 'Phim dành cho khán giả từ đủ 18 tuổi.',
 };
-
-const overviewGrid = 'grid items-start gap-6 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] sm:gap-8 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:gap-10';
-const posterFrame = 'mx-auto w-full max-w-48 sm:mx-0 sm:max-w-none';
-const pageFrame = 'mx-auto grid w-full max-w-5xl gap-6 sm:gap-8';
-
-function OverviewSkeleton() {
-  return (
-    <div role="status" aria-label="Đang tải thông tin phim" className={pageFrame}>
-      <Skeleton className="h-11 w-36 motion-reduce:animate-none" />
-      <div className={overviewGrid} aria-hidden="true">
-        <div className={posterFrame}><Skeleton className="aspect-[2/3] w-full motion-reduce:animate-none" /></div>
-        <div className="grid min-w-0 gap-4">
-          <Skeleton className="h-6 w-24 motion-reduce:animate-none" />
-          <Skeleton className="h-10 w-3/4 motion-reduce:animate-none" />
-          <Skeleton className="h-5 w-1/2 motion-reduce:animate-none" />
-          <Skeleton className="h-8 w-full motion-reduce:animate-none" />
-          <Skeleton className="h-11 w-48 motion-reduce:animate-none" />
-          <div className="grid gap-2 pt-2">
-            <Skeleton className="h-6 w-32 motion-reduce:animate-none" />
-            <Skeleton className="h-5 w-full motion-reduce:animate-none" />
-            <Skeleton className="h-5 w-4/5 motion-reduce:animate-none" />
-          </div>
-          <div className="grid gap-3 border-t border-border pt-4">
-            {[0, 1, 2].map((row) => <div key={row} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-3 sm:grid-cols-[6rem_minmax(0,1fr)]">
-              <Skeleton className="h-5 w-16 motion-reduce:animate-none" />
-              <Skeleton className="h-5 w-full motion-reduce:animate-none" />
-            </div>)}
-          </div>
-        </div>
-      </div>
-      <div aria-hidden="true" className="grid gap-3 border-t border-border pt-6">
-        <Skeleton className="h-8 w-32 motion-reduce:animate-none" />
-        <Skeleton className="h-5 w-3/4 motion-reduce:animate-none" />
-      </div>
-    </div>
-  );
-}
 
 export default function MovieOverviewPage() {
   const { slug } = useParams();

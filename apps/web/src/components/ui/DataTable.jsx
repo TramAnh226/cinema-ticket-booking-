@@ -131,7 +131,7 @@ export function DataTable({
                       <button
                         type="button"
                         onClick={() => handleSort(col.key)}
-                        className="inline-flex items-center gap-1.5 font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                        className="inline-flex items-center gap-1.5 font-medium text-foreground transition-colors hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                       >
                         <span>{col.header}</span>
                         <SortIcon active={sortBy === col.key} sortOrder={sortOrder} />

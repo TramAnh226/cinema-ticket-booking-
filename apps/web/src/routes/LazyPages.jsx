@@ -1,5 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { HomeSkeleton } from '@/components/catalog/HomeSkeleton';
+import { MovieListSkeleton, OverviewSkeleton } from '@/components/catalog/CatalogSkeletons';
+import { SeatPageSkeleton } from '@/components/booking/SeatSkeleton';
 
 const LazyHomePage = lazy(() => import('../pages/HomePage'));
 const LazyMovieListPage = lazy(() => import('../pages/MovieListPage'));
@@ -139,17 +141,17 @@ export function AdminDashboardRoute() {
 
 export function MovieListRoute() {
   return (
-    <PageSuspense>
+    <Suspense fallback={<MovieListSkeleton />}>
       <LazyMovieListPage />
-    </PageSuspense>
+    </Suspense>
   );
 }
 
 export function MovieOverviewRoute() {
   return (
-    <PageSuspense>
+    <Suspense fallback={<OverviewSkeleton />}>
       <LazyMovieOverviewPage />
-    </PageSuspense>
+    </Suspense>
   );
 }
 
@@ -163,9 +165,9 @@ export function StaffCheckinRoute() {
 
 export function SeatMapRoute() {
   return (
-    <PageSuspense>
+    <Suspense fallback={<SeatPageSkeleton />}>
       <LazySeatMapPage />
-    </PageSuspense>
+    </Suspense>
   );
 }
 

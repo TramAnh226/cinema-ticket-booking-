@@ -29,8 +29,9 @@ function FeaturedMovie({ query }) {
   const path = `/movies/${encodeURIComponent(movie.slug)}`;
   return <section aria-label="Phim nổi bật" className="cinema-stage relative isolate overflow-hidden rounded-2xl bg-cinema-stage text-cinema-stage-foreground">
     <div className={heroLayout}>
-      <Link to={path} className="cinema-hero-art relative block h-40 min-w-0 overflow-hidden sm:order-2 sm:h-full" aria-label={`Chi tiết phim nổi bật ${movie.title}`}>
+      <Link to={path} className="cinema-hero-art relative block h-40 min-w-0 overflow-hidden sm:order-2 sm:h-full">
         <MoviePoster title={movie.title} posterUrl={movie.posterUrl} className="absolute inset-0 h-full w-full aspect-auto rounded-none object-cover" />
+        <span className="sr-only">Xem chi tiết phim</span>
         <span aria-hidden="true" className="cinema-hero-shade pointer-events-none absolute inset-0" />
       </Link>
       <div className={`${copyLayout} sm:order-1`}>

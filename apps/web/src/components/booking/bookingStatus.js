@@ -4,7 +4,7 @@ export const BOOKING_STATUS_META = {
   [BOOKING_STATUSES.PENDING_PAYMENT]: {
     label: 'Chờ thanh toán',
     badgeClass:
-      'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300',
+      'border-amber-500/40 bg-amber-500/15 text-warning dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300',
     noticeTitle: 'Đang chờ xác nhận thanh toán',
     noticeDescription:
       'Trạng thái được đồng bộ trực tiếp từ hệ thống. Nếu bạn vừa thanh toán xong, vui lòng đợi vài giây rồi bấm "Làm mới trạng thái".',
