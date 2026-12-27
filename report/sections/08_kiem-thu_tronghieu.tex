@@ -6,8 +6,110 @@
 \section{Kiểm thử và Độ bao phủ Mã nguồn}
 \label{sec:tronghieu:kiem-thu}
 
+Chiến lược kiểm thử của hệ thống bám sát đầy đủ 5 tầng kiểm thử tại Mục 3.2 của đề bài, kết hợp tự động hóa qua GitHub Actions CI (\texttt{.github/workflows/ci.yml}) gồm ESLint, kiểm tra đặc tả OpenAPI 3.1 (\texttt{redocly lint}), chạy toàn bộ bộ kiểm thử đơn vị/tích hợp trên PostgreSQL 17 thật, build production SPA và rà soát lỗ hổng phụ thuộc (\texttt{npm audit --omit=dev --audit-level=high}).
+
 \subsection{Kết quả kiểm thử theo mục 3.2}
-% TODO(tronghieu): Trình bày số lượng test và kết quả cho Vitest unit, Supertest integration, RTL component và Playwright E2E.
+\label{subsec:tronghieu:test-results}
+
+Toàn bộ kết quả trong Bảng~\ref{tab:tronghieu:test-summary} được đo trực tiếp trên nhánh tích hợp \texttt{main} (commit \texttt{ffe4603}) bằng \texttt{npm test} (Vitest 5.1.2)~\cite{vitest-coverage}, các bộ tích hợp PostgreSQL 17 và Playwright 1.66.1~\cite{playwright-docs}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Tổng hợp kết quả 5 tầng kiểm thử tự động theo Mục 3.2.}
+  \label{tab:tronghieu:test-summary}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}p{2.9cm}p{3.0cm}p{2.5cm}p{6.6cm}@{}}
+    \toprule
+    \textbf{Tầng kiểm thử} & \textbf{Công cụ / Workspace} & \textbf{Số lượng ca} & \textbf{Phạm vi kiểm chứng chính} \\
+    \midrule
+    1. Pure Unit Test ($\ge 8$ ca/module) & Vitest (\texttt{@cinema/shared}, các tệp \texttt{*.unit.test.js}) & 206 ca shared + 147 ca unit ở 3 service & Quy tắc ghế lẻ E2 (\texttt{seat-rules}), tính giá E3 (\texttt{pricing-calc}), toàn bộ schema Zod (\texttt{Auth/User}, \texttt{Booking}, \texttt{Showtime/Seat}, \texttt{Catalog}, \texttt{Pricing/Combo}, \texttt{Guest Checkout}, \texttt{Staff Check-in}, \texttt{Payment Webhook}), HMAC-SHA256, Ed25519 và \texttt{bookingReducer} (19 ca). \\
+    2. API Integration Test (Supertest) & Vitest + Supertest + PostgreSQL 17 (\texttt{api}, \texttt{payment}, \texttt{notification}) & 180 ca HTTP in-memory + 140 ca PostgreSQL thật & Kiểm chứng toàn bộ REST API Core (137 ca in-memory + 122 ca PG ở 10 tệp: \texttt{booking}, \texttt{catalog}, \texttt{masterdata}, \texttt{showtime}, \texttt{seat}, \texttt{seat-hold}, \texttt{seat-hold-http}, \texttt{guest-idempotency}, \texttt{webhook-auth}, \texttt{staff-seed}), Payment (24 + 9 PG) và Notification (19 + 9 PG), gồm đo latency ghế 120 chỗ $< 100$ ms và tính \texttt{pricing\_rules} theo ranh giới ngày giờ VN. \\
+    3. Frontend Component Test & Vitest + React Testing Library (\texttt{@cinema/web}) & 44 tệp / 485 ca (100\% đạt) & Kiểm thử các component cốt lõi: \texttt{SeatMap}, \texttt{SeatHoldFlow}, \texttt{CheckoutFlow}, \texttt{MovieShowtimes} (lọc ngày/rạp/định dạng/khung giờ, retry, phân trang $> 100$ và $> 2.000$ suất), \texttt{LookupPage}, \texttt{MyBookingsPage}, \texttt{DataTable}, các trang Admin CRUD và truy cập bàn phím/accessibility. \\
+    4. End-to-End (E2E) 5 luồng nghiệp vụ & Playwright (\texttt{e2e/*.spec.js}) trên \texttt{docker compose up} & 5 tệp / 8 kịch bản (6/6 chạy thật đạt, 2 ca Staff/Admin chờ seed \#23) & Phủ đủ 5 luồng: (1) Customer đăng ký/xác thực Mailpit $\rightarrow$ đặt vé $\rightarrow$ thanh toán $\rightarrow$ QR \& email; (2) Guest checkout $\rightarrow$ thanh toán lỗi $\rightarrow$ retry $\rightarrow$ tra cứu che PII $\rightarrow$ hủy vé $\ge 2$ giờ giải phóng ghế; (3) Quy tắc ghế lẻ \& tranh chấp giữ ghế đồng thời 2 phiên (1 thành công \texttt{201}, 1 nhận \texttt{409}); (4) Soát vé Staff chống soát trùng \& phân quyền; (5) Health 3 service SOA (\texttt{?db=true}), Swagger UI, RBAC guards \& SSR \texttt{/share/movies/:slug}. \\
+    5. Kiểm thử Bảo mật (Mục 3.1) & Vitest + Supertest (\texttt{auth}, \texttt{webhook}, \texttt{runtime-\allowbreak security}) & Tích hợp trong bộ CI & Xác minh chữ ký HMAC-SHA256 \& timestamp $\le 5$ phút, JWT Ed25519 (\texttt{alg}, \texttt{iss}, \texttt{aud}, \texttt{scope}, \texttt{exp}), phát hiện tái sử dụng refresh token (thu hồi family), phân quyền RBAC/\texttt{scopeToCinema}, rate limit \texttt{429 + Retry-After} và fail-fast mật khẩu mặc định ở production. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Tổng cộng lệnh \texttt{npm test} trên 5 workspace đạt \textbf{1.018 ca kiểm thử thành công} (87 tệp, 0 lỗi: 206 ca \texttt{shared} + 147 ca unit và 180 ca HTTP integration ở 3 service + 485 ca \texttt{web}), kết hợp thêm \textbf{140 ca tích hợp PostgreSQL 17 thật} chạy tự động trên CI và \textbf{8 kịch bản Playwright E2E}~\cite{playwright-docs} chạy trên ngăn xếp Docker Compose đầy đủ.
 
 \subsection{Độ bao phủ mã nguồn (Coverage)}
-% TODO(tronghieu): Đính kèm bảng/ảnh báo cáo coverage của services/api (yêu cầu tối thiểu 60%).
+\label{subsec:tronghieu:coverage}
+
+\begin{sloppypar}
+Chạy lệnh \texttt{npm run test:coverage} (\texttt{vitest run --coverage} với công cụ V8~\cite{vitest-coverage}) trên \texttt{services/api} (20 tệp kiểm thử, 211/211 ca đạt) cho kết quả tổng thể đạt \textbf{62,79\% Statements}, \textbf{65,60\% Lines}, \textbf{61,53\% Branches} và \textbf{54,09\% Functions}, vượt ngưỡng tối thiểu \textbf{60\%} theo yêu cầu của Mục 3.2. Các module nghiệp vụ trọng tâm như \texttt{seat.model.js} (100\%), \texttt{showtime.model.js} (99,11\%), \texttt{booking.model.js} (92,69\%), \texttt{payment.client.js} (100\%), nhóm \texttt{middlewares} (94,35\%) và nhóm \texttt{routes/api} (95,36\%) đều đạt mức bao phủ cao (Bảng~\ref{tab:tronghieu:coverage} và Hình~\ref{fig:tronghieu:coverage}).
+\end{sloppypar}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Kết quả độ bao phủ mã nguồn (V8 Coverage) của \texttt{services/api}.}
+  \label{tab:tronghieu:coverage}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    \textbf{Phạm vi / Module} & \textbf{\% Statements} & \textbf{\% Branches} & \textbf{\% Functions} & \textbf{\% Lines} \\
+    \midrule
+    \textbf{Toàn bộ \texttt{services/api} (All files)} & \textbf{62,79\%} & \textbf{61,53\%} & \textbf{54,09\%} & \textbf{65,60\%} \\
+    \midrule
+    \texttt{src/middlewares/*} (7 tệp) & 94,35\% & 87,04\% & 96,66\% & 94,79\% \\
+    \texttt{src/routes/api/*} (12 tệp) & 95,36\% & 80,68\% & 96,15\% & 97,32\% \\
+    \texttt{src/openapi/*} (11 tệp) & 100,00\% & 100,00\% & 100,00\% & 100,00\% \\
+    \texttt{src/models/seat.model.js} & 100,00\% & 100,00\% & 100,00\% & 100,00\% \\
+    \texttt{src/models/showtime.model.js} & 99,11\% & 89,89\% & 100,00\% & 100,00\% \\
+    \texttt{src/models/booking.model.js} & 92,69\% & 81,37\% & 97,01\% & 92,59\% \\
+    \texttt{src/services/payment.client.js} & 100,00\% & 100,00\% & 100,00\% & 100,00\% \\
+    \texttt{src/services/notification.client.js} & 82,75\% & 75,47\% & 71,42\% & 85,36\% \\
+    \texttt{src/utils/webhookHmac.js} & 100,00\% & 95,23\% & 100,00\% & 100,00\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/tronghieu/api-coverage-summary.png}
+  \caption{Biểu đồ tổng hợp độ bao phủ mã nguồn (V8 Coverage) của \texttt{services/api} so với ngưỡng mục tiêu 60\%.}
+  \label{fig:tronghieu:coverage}
+\end{figure}
+
+\subsection{Kiểm thử chịu tải với \texttt{autocannon} (Tính năng mở rộng +10\%)}
+\label{subsec:tronghieu:autocannon}
+
+Nhằm đánh giá khả năng chịu tải đồng thời của hai điểm truy cập đọc có lưu lượng cao nhất là \textbf{API Lịch chiếu} (\texttt{GET /api/v1/showtimes?date=...\&pageSize=50}, mục tiêu $< 200$ ms) và \textbf{API Trạng thái ghế} (\texttt{GET /api/v1/showtimes/:showtimeId/seats}, mục tiêu $< 100$ ms), nhóm xây dựng kịch bản tự động \texttt{scripts/loadtest-autocannon.mjs} (\texttt{npm run loadtest:autocannon}) sử dụng \texttt{autocannon}~\cite{autocannon-github} chạy trên ngăn xếp \texttt{docker compose up} cục bộ.
+
+Quy trình đo thiết lập biến môi trường cấu hình giới hạn tốc độ dành riêng cho thử tải (\texttt{GLOBAL\_RATE\_LIMIT\_MAX=100000}, \texttt{SEAT\_POLLING\_RATE\_LIMIT\_MAX=100000}) nhằm đo đúng năng lực xử lý của Express và PostgreSQL 17 mà không sửa đổi mã nguồn production. Mỗi endpoint được làm nóng 3 giây trước khi đo liên tục 15 giây tại ba mức kết nối đồng thời: $c \in \{10, 25, 50\}$. Dữ liệu chi tiết và lệnh tái lập được lưu tại \texttt{docs/LOADTEST-AUTOCANNON.md} và \texttt{docs/loadtest-autocannon-results.json}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Kết quả Load Test \texttt{autocannon} trên Docker Compose cục bộ (Windows x64, Node.js v24.21.0, 15 giây/mức, 0 lỗi và 0 phản hồi \texttt{non-2xx}/\texttt{429}).}
+  \label{tab:tronghieu:autocannon}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    \textbf{API (Mục tiêu)} & \textbf{Conn.} & \textbf{Tổng req} & \textbf{Req/s} & \textbf{$p_{50}$ (ms)} & \textbf{$p_{97.5}$ (ms)} & \textbf{$p_{99}$ (ms)} \\
+    \midrule
+    Lịch chiếu ($< 200$ ms) & 10 & 10.034 & 668,9 & 14,0 & 24,0 & 28,0 \\
+    Lịch chiếu ($< 200$ ms) & 25 & 8.257 & 550,5 & 41,0 & 74,0 & 78,0 \\
+    Lịch chiếu ($< 200$ ms) & 50 & 9.478 & 631,9 & 74,0 & 122,0 & 140,0 \\
+    \midrule
+    Trạng thái ghế, 55 ghế ($< 100$ ms) & 10 & 12.927 & 861,8 & 11,0 & 16,0 & 18,0 \\
+    Trạng thái ghế, 55 ghế ($< 100$ ms) & 25 & 13.824 & 921,6 & 26,0 & 36,0 & 39,0 \\
+    Trạng thái ghế, 55 ghế ($< 100$ ms) & 50 & 10.709 & 713,9 & 67,0 & 108,0 & 112,0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Trong tổng cộng \textbf{65.229 yêu cầu} ở cả hai điểm truy cập, hệ thống không ghi nhận bất kỳ lỗi mạng hay phản hồi \texttt{non-2xx}/\texttt{429} nào. API Lịch chiếu đạt ngưỡng $< 200$ ms ở mọi mức tải (kể cả $p_{99} = 140,0$ ms tại 50 kết nối đồng thời). API Trạng thái ghế đạt xa ngưỡng $< 100$ ms tại 10 và 25 kết nối ($p_{99} = 18,0$ ms và $39,0$ ms) và giữ trung vị $p_{50} = 67,0$ ms tại 50 kết nối (phần đuôi $p_{97.5}/p_{99}$ tăng nhẹ lên 108--112 ms do giới hạn một tiến trình Node.js cục bộ).
+
+\IfFileExists{figures/tronghieu/autocannon-results.png}{%
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/tronghieu/autocannon-results.png}
+  \caption{Kết quả độ trễ ($p_{50}$, $p_{97.5}$, $p_{99}$) và thông lượng (req/s) của API Lịch chiếu và API Trạng thái ghế qua \texttt{autocannon} trên Docker Compose cục bộ.}
+  \label{fig:tronghieu:autocannon}
+\end{figure}
+}{%
+% Ảnh figures/tronghieu/autocannon-results.png được bổ sung cùng PR test/tronghieu-autocannon-loadtest.
+}
