@@ -1,0 +1,1264 @@
+{
+  "measuredAt": "2026-12-26T12:54:02.794Z",
+  "sourceCommit": "c4f3e14",
+  "node": "v24.15.0",
+  "iterations": 20,
+  "warmups": 3,
+  "slug": "bat-ca-ba-tay-2026",
+  "showDate": "2026-12-28",
+  "showtimeId": "a13dc7b7-c81c-4cda-9eaa-02b66c8370c4",
+  "note": "One sequential client; local Docker. CSR is HTML + detail API, not browser render or complete page content.",
+  "cases": [
+    {
+      "name": "movie-list-api",
+      "urls": [
+        "http://localhost:14000/api/v1/movies?page=1&pageSize=10"
+      ],
+      "medianMs": 8.35114999999999,
+      "p95Ms": 10.330499999999972,
+      "samples": [
+        {
+          "totalMs": 9.711099999999988,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 9.711099999999988,
+              "ttfbMs": 8.895600000000002,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 11.181100000000015,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 11.181100000000015,
+              "ttfbMs": 10.050900000000013,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 9.99109999999996,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 9.99109999999996,
+              "ttfbMs": 9.097999999999956,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 8.889599999999973,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 8.889599999999973,
+              "ttfbMs": 8.077799999999968,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 7.976299999999981,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 7.976299999999981,
+              "ttfbMs": 7.0101999999999975,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 9.5231,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 9.5231,
+              "ttfbMs": 8.754200000000026,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 8.483699999999999,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 8.483699999999999,
+              "ttfbMs": 7.739099999999951,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 10.330499999999972,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 10.330499999999972,
+              "ttfbMs": 9.741399999999999,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 9.301400000000001,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 9.301400000000001,
+              "ttfbMs": 7.772199999999998,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 7.532899999999984,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 7.532899999999984,
+              "ttfbMs": 6.980200000000025,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 7.397600000000011,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 7.397600000000011,
+              "ttfbMs": 6.8858000000000175,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 6.917100000000005,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 6.917100000000005,
+              "ttfbMs": 6.1836999999999875,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 8.801300000000026,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 8.801300000000026,
+              "ttfbMs": 7.925999999999988,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 7.474699999999984,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 7.474699999999984,
+              "ttfbMs": 6.838399999999979,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 7.987700000000018,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 7.987700000000018,
+              "ttfbMs": 7.256899999999973,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 8.869000000000028,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 8.869000000000028,
+              "ttfbMs": 7.775000000000034,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 7.5125000000000455,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 7.5125000000000455,
+              "ttfbMs": 6.725099999999998,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 8.131799999999998,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 8.131799999999998,
+              "ttfbMs": 7.408400000000029,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 7.437399999999968,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 7.437399999999968,
+              "ttfbMs": 6.75139999999999,
+              "decodedBytes": 9043
+            }
+          ]
+        },
+        {
+          "totalMs": 8.21859999999998,
+          "decodedBytes": 9043,
+          "requests": [
+            {
+              "totalMs": 8.21859999999998,
+              "ttfbMs": 7.569199999999967,
+              "decodedBytes": 9043
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "showtime-list-api",
+      "urls": [
+        "http://localhost:14000/api/v1/showtimes?date=2026-12-28&pageSize=20"
+      ],
+      "medianMs": 6.2701999999999884,
+      "p95Ms": 7.449900000000071,
+      "samples": [
+        {
+          "totalMs": 6.358299999999986,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 6.358299999999986,
+              "ttfbMs": 6.23090000000002,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 6.793799999999976,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 6.793799999999976,
+              "ttfbMs": 6.569500000000005,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 7.3215000000000146,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 7.3215000000000146,
+              "ttfbMs": 7.126699999999914,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 6.858299999999986,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 6.858299999999986,
+              "ttfbMs": 6.673599999999965,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 6.182099999999991,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 6.182099999999991,
+              "ttfbMs": 6.009900000000016,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 6.760899999999992,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 6.760899999999992,
+              "ttfbMs": 6.596000000000004,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 5.8197999999999865,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 5.8197999999999865,
+              "ttfbMs": 5.533500000000004,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 5.850800000000049,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 5.850800000000049,
+              "ttfbMs": 5.69259999999997,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 7.074400000000082,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 7.074400000000082,
+              "ttfbMs": 6.905799999999999,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 6.41719999999998,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 6.41719999999998,
+              "ttfbMs": 6.259799999999927,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 7.449900000000071,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 7.449900000000071,
+              "ttfbMs": 7.286699999999996,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 5.58420000000001,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 5.58420000000001,
+              "ttfbMs": 5.4565000000000055,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 8.705500000000029,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 8.705500000000029,
+              "ttfbMs": 8.495300000000043,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 7.371599999999944,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 7.371599999999944,
+              "ttfbMs": 7.150099999999952,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 5.487899999999968,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 5.487899999999968,
+              "ttfbMs": 5.364299999999957,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 6.0412000000000035,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 6.0412000000000035,
+              "ttfbMs": 5.900300000000016,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 5.210199999999986,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 5.210199999999986,
+              "ttfbMs": 5.076599999999985,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 4.9838000000000875,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 4.9838000000000875,
+              "ttfbMs": 4.875100000000089,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 5.927099999999996,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 5.927099999999996,
+              "ttfbMs": 5.805000000000064,
+              "decodedBytes": 670
+            }
+          ]
+        },
+        {
+          "totalMs": 5.237500000000068,
+          "decodedBytes": 670,
+          "requests": [
+            {
+              "totalMs": 5.237500000000068,
+              "ttfbMs": 5.123800000000074,
+              "decodedBytes": 670
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "seat-status-api",
+      "urls": [
+        "http://localhost:14000/api/v1/showtimes/a13dc7b7-c81c-4cda-9eaa-02b66c8370c4/seats"
+      ],
+      "medianMs": 9.404350000000022,
+      "p95Ms": 12.222800000000007,
+      "samples": [
+        {
+          "totalMs": 8.246499999999969,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 8.246499999999969,
+              "ttfbMs": 7.552000000000021,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.924300000000017,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.924300000000017,
+              "ttfbMs": 9.201599999999985,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.639800000000037,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.639800000000037,
+              "ttfbMs": 8.972399999999993,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 8.107000000000085,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 8.107000000000085,
+              "ttfbMs": 7.44620000000009,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.107799999999997,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.107799999999997,
+              "ttfbMs": 8.496499999999969,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.857000000000085,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.857000000000085,
+              "ttfbMs": 9.197099999999978,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 11.244000000000028,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 11.244000000000028,
+              "ttfbMs": 10.540399999999977,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.071900000000028,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.071900000000028,
+              "ttfbMs": 8.195299999999975,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.738100000000031,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.738100000000031,
+              "ttfbMs": 9.144400000000019,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.609900000000039,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.609900000000039,
+              "ttfbMs": 8.900800000000004,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 8.803899999999999,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 8.803899999999999,
+              "ttfbMs": 8.093200000000024,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 12.222800000000007,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 12.222800000000007,
+              "ttfbMs": 10.306700000000092,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 15.566200000000094,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 15.566200000000094,
+              "ttfbMs": 13.837800000000016,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.25249999999994,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.25249999999994,
+              "ttfbMs": 8.599699999999984,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.307300000000055,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.307300000000055,
+              "ttfbMs": 8.661500000000046,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 8.954500000000053,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 8.954500000000053,
+              "ttfbMs": 8.17330000000004,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.380899999999997,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.380899999999997,
+              "ttfbMs": 8.769700000000057,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.427800000000047,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.427800000000047,
+              "ttfbMs": 8.751700000000028,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 8.09310000000005,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 8.09310000000005,
+              "ttfbMs": 7.414099999999962,
+              "decodedBytes": 7266
+            }
+          ]
+        },
+        {
+          "totalMs": 9.500799999999913,
+          "decodedBytes": 7266,
+          "requests": [
+            {
+              "totalMs": 9.500799999999913,
+              "ttfbMs": 8.963499999999954,
+              "decodedBytes": 7266
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "csr-http",
+      "urls": [
+        "http://localhost:15173/movies/bat-ca-ba-tay-2026",
+        "http://localhost:14000/api/v1/movies/by-slug/bat-ca-ba-tay-2026"
+      ],
+      "medianMs": 7.970699999999965,
+      "p95Ms": 9.769200000000069,
+      "samples": [
+        {
+          "totalMs": 9.77319999999986,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.6574999999999136,
+              "ttfbMs": 2.279299999999921,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 7.115699999999947,
+              "ttfbMs": 6.973899999999958,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 6.710799999999949,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.0803999999999405,
+              "ttfbMs": 1.742399999999975,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 4.630400000000009,
+              "ttfbMs": 4.5125000000000455,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 7.811400000000049,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 1.8834000000000515,
+              "ttfbMs": 1.5796000000000276,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 5.927999999999997,
+              "ttfbMs": 5.806400000000053,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 6.652699999999982,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.143599999999992,
+              "ttfbMs": 1.8666999999999234,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 4.5090999999999894,
+              "ttfbMs": 4.373400000000061,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 8.203200000000038,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.0211000000000467,
+              "ttfbMs": 1.6858000000000857,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 6.182099999999991,
+              "ttfbMs": 6.059700000000021,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 7.878699999999981,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 1.9974999999999454,
+              "ttfbMs": 1.7092999999999847,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 5.881200000000035,
+              "ttfbMs": 5.758500000000026,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 9.3356,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 1.8093999999999824,
+              "ttfbMs": 1.591799999999921,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 7.526200000000017,
+              "ttfbMs": 7.3588000000000875,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 7.18769999999995,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.351599999999962,
+              "ttfbMs": 2.0241999999999507,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 4.836099999999988,
+              "ttfbMs": 4.727300000000014,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 7.779599999999959,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.017099999999914,
+              "ttfbMs": 1.6621000000000095,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 5.7625000000000455,
+              "ttfbMs": 5.596700000000055,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 8.548900000000003,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.5533000000000357,
+              "ttfbMs": 2.2537999999999556,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 5.995599999999968,
+              "ttfbMs": 5.831800000000044,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 8.821900000000028,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.3438999999999623,
+              "ttfbMs": 2.0230999999999995,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 6.4780000000000655,
+              "ttfbMs": 6.301400000000058,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 9.769200000000069,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 3.7243000000000848,
+              "ttfbMs": 3.2052000000001044,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 6.044899999999984,
+              "ttfbMs": 5.819700000000012,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 8.862799999999993,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.276899999999955,
+              "ttfbMs": 1.8437999999999874,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 6.585900000000038,
+              "ttfbMs": 6.46530000000007,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 6.758099999999899,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.1277000000000044,
+              "ttfbMs": 1.778099999999995,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 4.630399999999895,
+              "ttfbMs": 4.530899999999974,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 7.115100000000098,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 1.7991000000000668,
+              "ttfbMs": 1.553700000000049,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 5.316000000000031,
+              "ttfbMs": 5.206099999999992,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 6.809200000000033,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 1.9609000000000378,
+              "ttfbMs": 1.588100000000054,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 4.848299999999995,
+              "ttfbMs": 4.722599999999943,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 6.248200000000111,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 1.7755000000000791,
+              "ttfbMs": 1.5153000000000247,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 4.472700000000032,
+              "ttfbMs": 4.330799999999954,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 8.959600000000137,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.925200000000018,
+              "ttfbMs": 2.4279999999999973,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 6.034400000000119,
+              "ttfbMs": 5.9131000000000995,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 8.06269999999995,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.1358999999999924,
+              "ttfbMs": 1.7934000000000196,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 5.926799999999957,
+              "ttfbMs": 5.808599999999842,
+              "decodedBytes": 811
+            }
+          ]
+        },
+        {
+          "totalMs": 9.008799999999837,
+          "decodedBytes": 1517,
+          "requests": [
+            {
+              "totalMs": 2.9402000000000044,
+              "ttfbMs": 2.4265000000000327,
+              "decodedBytes": 706
+            },
+            {
+              "totalMs": 6.068599999999833,
+              "ttfbMs": 5.854999999999791,
+              "decodedBytes": 811
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ssr-http",
+      "urls": [
+        "http://localhost:14000/share/movies/bat-ca-ba-tay-2026"
+      ],
+      "medianMs": 8.445850000000064,
+      "p95Ms": 11.50610000000006,
+      "samples": [
+        {
+          "totalMs": 8.474699999999984,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 8.474699999999984,
+              "ttfbMs": 7.871499999999969,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 8.417000000000144,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 8.417000000000144,
+              "ttfbMs": 7.847700000000032,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 9.325000000000045,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 9.325000000000045,
+              "ttfbMs": 8.740999999999985,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 9.846300000000156,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 9.846300000000156,
+              "ttfbMs": 9.19990000000007,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 8.301600000000008,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 8.301600000000008,
+              "ttfbMs": 7.749399999999923,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 11.50610000000006,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 11.50610000000006,
+              "ttfbMs": 10.875099999999975,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 12.449299999999994,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 12.449299999999994,
+              "ttfbMs": 10.978500000000167,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 7.84050000000002,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 7.84050000000002,
+              "ttfbMs": 7.280799999999999,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 9.544999999999845,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 9.544999999999845,
+              "ttfbMs": 8.850799999999936,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 8.568700000000035,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 8.568700000000035,
+              "ttfbMs": 8.050799999999981,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 10.173600000000079,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 10.173600000000079,
+              "ttfbMs": 9.576000000000022,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 7.745100000000093,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 7.745100000000093,
+              "ttfbMs": 7.195100000000139,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 8.637199999999893,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 8.637199999999893,
+              "ttfbMs": 8.060199999999895,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 7.49779999999987,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 7.49779999999987,
+              "ttfbMs": 6.880099999999857,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 8.175700000000006,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 8.175700000000006,
+              "ttfbMs": 7.563099999999849,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 7.363299999999981,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 7.363299999999981,
+              "ttfbMs": 6.7853000000000065,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 8.858600000000024,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 8.858600000000024,
+              "ttfbMs": 8.323500000000195,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 7.203700000000026,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 7.203700000000026,
+              "ttfbMs": 6.761700000000019,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 7.718399999999974,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 7.718399999999974,
+              "ttfbMs": 7.123499999999922,
+              "decodedBytes": 1986
+            }
+          ]
+        },
+        {
+          "totalMs": 8.223599999999806,
+          "decodedBytes": 1986,
+          "requests": [
+            {
+              "totalMs": 8.223599999999806,
+              "ttfbMs": 7.709299999999985,
+              "decodedBytes": 1986
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

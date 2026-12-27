@@ -1,5 +1,10 @@
 # CSR and SSR comparison
 
+New report snapshot: [26/12/2026 measurements](PERFORMANCE-MEASUREMENTS.md)
+records both HTTP samples and Lighthouse Desktop results for commit `c4f3e14`.
+The PR #77 numbers below remain a separate historical run, not a controlled
+before/after comparison with the newer snapshot.
+
 After starting the web app and API against the same seeded database, run:
 
 ```powershell

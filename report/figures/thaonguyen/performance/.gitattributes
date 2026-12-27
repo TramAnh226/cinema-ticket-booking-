@@ -1,0 +1,3 @@
+# Keep raw benchmark evidence available while collapsing generated data in PR diffs.
+*.json linguist-generated=true
+*.lhr.json.gz linguist-generated=true
