@@ -19,12 +19,18 @@ function analyticsBase(connection, { from, to, cinemaIds = null }) {
 }
 
 function metricsFor(connection, base, groupColumn = null) {
+  // Limit the booking aggregation before touching bookings. The dashboard
+  // base already contains the requested date/cinema/status scope; reusing it
+  // here prevents historical bookings outside that scope from being scanned
+  // and then discarded by the outer join.
+  const filteredShowtimes = base.clone().select('st.id as showtime_id').distinct();
   const seats = connection('seats as s')
     .select('s.screen_id')
     .count('* as capacity')
     .where('s.is_active', true)
     .groupBy('s.screen_id');
   const bookingRows = connection('bookings as b')
+    .join(filteredShowtimes.as('filtered_showtimes'), 'filtered_showtimes.showtime_id', 'b.showtime_id')
     .leftJoin('booking_seats as bs', function joinActiveSeats() {
       this.on('bs.booking_id', '=', 'b.id').andOn('bs.active', '=', connection.raw('true'));
     })
