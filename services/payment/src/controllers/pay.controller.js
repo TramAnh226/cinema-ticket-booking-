@@ -78,9 +78,9 @@ function renderCheckoutPage(tx, safeReturnUrl) {
     .amount { font-size: 1.25rem; font-weight: 700; color: #38bdf8; }
     .actions { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
     .btn { display: block; width: 100%; padding: 0.85rem 1rem; border: 0; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; box-sizing: border-box; }
-    .btn-paid { background: #16a34a; color: #fff; }
+    .btn-paid { background: #15853d; color: #fff; }
     .btn-failed { background: #dc2626; color: #fff; }
-    .btn-expired { background: #d97706; color: #fff; }
+    .btn-expired { background: #af6005; color: #fff; }
     .btn-back { background: #2563eb; color: #fff; margin-top: 1rem; }
   </style>
 </head>
