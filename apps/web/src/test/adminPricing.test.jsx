@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -423,6 +423,83 @@ describe('AdminPricingPage', () => {
           basePrice: 75000,
         }),
       );
+    });
+  });
+
+  it('maps 422 VALIDATION_ERROR fieldErrors to pricing rule inputs with aria-invalid and aria-describedby', async () => {
+    const user = userEvent.setup();
+    const validationErr = new Error('Dữ liệu đầu vào không hợp lệ');
+    validationErr.status = 422;
+    validationErr.code = 'VALIDATION_ERROR';
+    validationErr.details = {
+      fieldErrors: {
+        format: ['Định dạng này tạm ngưng cấu hình giá'],
+        basePrice: ['Giá gốc vượt ngưỡng cho phép theo chính sách'],
+      },
+    };
+
+    apiFetch
+      .mockResolvedValueOnce({ data: SAMPLE_RULES })
+      .mockRejectedValueOnce(validationErr);
+
+    renderPricingPage();
+    await screen.findByText('2D');
+
+    await user.click(screen.getByRole('button', { name: 'Thêm quy tắc giá' }));
+    const dialog = await screen.findByRole('dialog');
+    const basePriceInput = within(dialog).getByLabelText('Giá gốc (VNĐ)');
+    await user.clear(basePriceInput);
+    await user.type(basePriceInput, '75000');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+
+    const formatError = await within(dialog).findByText('Định dạng này tạm ngưng cấu hình giá');
+    const formatSelect = within(dialog).getByLabelText('Định dạng');
+    expect(formatSelect).toHaveAttribute('aria-invalid', 'true');
+    expect(formatError.id).toBeTruthy();
+    expect((formatSelect.getAttribute('aria-describedby') || '').split(/\s+/)).toContain(
+      formatError.id,
+    );
+
+    const priceError = await within(dialog).findByText(
+      'Giá gốc vượt ngưỡng cho phép theo chính sách',
+    );
+    expect(basePriceInput).toHaveAttribute('aria-invalid', 'true');
+    expect(priceError.id).toBeTruthy();
+    expect((basePriceInput.getAttribute('aria-describedby') || '').split(/\s+/)).toContain(
+      priceError.id,
+    );
+  });
+
+  it('disables delete confirmation button in AlertDialog while delete mutation is pending', async () => {
+    const user = userEvent.setup();
+    let resolveDelete;
+    apiFetch
+      .mockResolvedValueOnce({ data: SAMPLE_RULES })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveDelete = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ data: [SAMPLE_RULES[1]] });
+
+    renderPricingPage();
+    await screen.findByText('2D');
+
+    await user.click(screen.getByRole('button', { name: 'Xóa 2D Ngày thường' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    const confirmBtn = within(confirmDialog).getByRole('button', { name: 'Xóa' });
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(confirmBtn).toBeDisabled();
+    });
+
+    await act(async () => {
+      resolveDelete(null);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
   });
 });

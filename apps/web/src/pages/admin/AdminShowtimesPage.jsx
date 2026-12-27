@@ -99,6 +99,13 @@ function isoToDatetimeLocalVn(isoValue) {
   return `${map.year}-${map.month}-${map.day}T${hour}:${map.minute}`;
 }
 
+const SHOWTIME_FORM_FIELDS = new Set(['movieId', 'screenId', 'format', 'startsAt', 'endsAt']);
+
+function extractFieldErrorMessage(rawValue) {
+  const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
+
 function getErrorMessage(err, fallback) {
   if (err?.message) return err.message;
   if (err?.code === 'SHOWTIME_OVERLAP') return 'Suất chiếu bị trùng lịch phòng chiếu';
@@ -228,6 +235,20 @@ export default function AdminShowtimesPage() {
     },
     onError: (err) => {
       setSaveError(getErrorMessage(err, 'Không thể lưu suất chiếu'));
+      const serverFieldErrors = err?.details?.fieldErrors;
+      if (serverFieldErrors && typeof serverFieldErrors === 'object') {
+        const nextFieldErrors = {};
+        for (const [field, rawValue] of Object.entries(serverFieldErrors)) {
+          if (!SHOWTIME_FORM_FIELDS.has(field)) continue;
+          const message = extractFieldErrorMessage(rawValue);
+          if (message) {
+            nextFieldErrors[field] = message;
+          }
+        }
+        if (Object.keys(nextFieldErrors).length > 0) {
+          setFieldErrors(nextFieldErrors);
+        }
+      }
     },
   });
 
@@ -536,6 +557,8 @@ export default function AdminShowtimesPage() {
                 id={movieSelectId}
                 className={SELECT_CLASS}
                 value={formMovieId}
+                aria-invalid={Boolean(fieldErrors.movieId)}
+                aria-describedby={fieldErrors.movieId ? movieSelectId + '-error' : undefined}
                 onChange={(e) => setFormMovieId(e.target.value)}
               >
                 <option value="">-- Chọn phim --</option>
@@ -546,7 +569,9 @@ export default function AdminShowtimesPage() {
                 ))}
               </select>
               {fieldErrors.movieId && (
-                <p className="text-xs text-destructive">{fieldErrors.movieId}</p>
+                <p id={movieSelectId + '-error'} role="alert" className="text-xs text-destructive">
+                  {fieldErrors.movieId}
+                </p>
               )}
             </div>
 
@@ -578,6 +603,8 @@ export default function AdminShowtimesPage() {
                   className={SELECT_CLASS}
                   value={formScreenId}
                   disabled={!formCinemaId}
+                  aria-invalid={Boolean(fieldErrors.screenId)}
+                  aria-describedby={fieldErrors.screenId ? screenSelectId + '-error' : undefined}
                   onChange={(e) => setFormScreenId(e.target.value)}
                 >
                   <option value="">-- Chọn phòng chiếu --</option>
@@ -588,7 +615,13 @@ export default function AdminShowtimesPage() {
                   ))}
                 </select>
                 {fieldErrors.screenId && (
-                  <p className="text-xs text-destructive">{fieldErrors.screenId}</p>
+                  <p
+                    id={screenSelectId + '-error'}
+                    role="alert"
+                    className="text-xs text-destructive"
+                  >
+                    {fieldErrors.screenId}
+                  </p>
                 )}
               </div>
             </div>
@@ -599,6 +632,8 @@ export default function AdminShowtimesPage() {
                 id={formatSelectId}
                 className={SELECT_CLASS}
                 value={formFormat}
+                aria-invalid={Boolean(fieldErrors.format)}
+                aria-describedby={fieldErrors.format ? formatSelectId + '-error' : undefined}
                 onChange={(e) => setFormFormat(e.target.value)}
               >
                 {FORMAT_OPTIONS.map((fmt) => (
@@ -608,7 +643,13 @@ export default function AdminShowtimesPage() {
                 ))}
               </select>
               {fieldErrors.format && (
-                <p className="text-xs text-destructive">{fieldErrors.format}</p>
+                <p
+                  id={formatSelectId + '-error'}
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {fieldErrors.format}
+                </p>
               )}
             </div>
 
@@ -619,10 +660,18 @@ export default function AdminShowtimesPage() {
                   id={startsAtId}
                   type="datetime-local"
                   value={formStartsAt}
+                  aria-invalid={Boolean(fieldErrors.startsAt)}
+                  aria-describedby={fieldErrors.startsAt ? startsAtId + '-error' : undefined}
                   onChange={(e) => setFormStartsAt(e.target.value)}
                 />
                 {fieldErrors.startsAt && (
-                  <p className="text-xs text-destructive">{fieldErrors.startsAt}</p>
+                  <p
+                    id={startsAtId + '-error'}
+                    role="alert"
+                    className="text-xs text-destructive"
+                  >
+                    {fieldErrors.startsAt}
+                  </p>
                 )}
               </div>
 
@@ -632,10 +681,14 @@ export default function AdminShowtimesPage() {
                   id={endsAtId}
                   type="datetime-local"
                   value={formEndsAt}
+                  aria-invalid={Boolean(fieldErrors.endsAt)}
+                  aria-describedby={fieldErrors.endsAt ? endsAtId + '-error' : undefined}
                   onChange={(e) => setFormEndsAt(e.target.value)}
                 />
                 {fieldErrors.endsAt && (
-                  <p className="text-xs text-destructive">{fieldErrors.endsAt}</p>
+                  <p id={endsAtId + '-error'} role="alert" className="text-xs text-destructive">
+                    {fieldErrors.endsAt}
+                  </p>
                 )}
               </div>
             </div>
@@ -655,7 +708,7 @@ export default function AdminShowtimesPage() {
       <AlertDialog
         open={Boolean(transitionTarget)}
         onOpenChange={(open) => {
-          if (!open) setTransitionTarget(null);
+          if (!open && !statusMutation.isPending) setTransitionTarget(null);
         }}
       >
         <AlertDialogContent>
@@ -670,8 +723,10 @@ export default function AdminShowtimesPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (transitionTarget) {
+              disabled={statusMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (transitionTarget && !statusMutation.isPending) {
                   statusMutation.mutate({
                     id: transitionTarget.showtime.id,
                     status: transitionTarget.next.status,
