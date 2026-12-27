@@ -29,7 +29,7 @@ import { Label } from '@/components/ui/label';
 import { apiFetch } from '@/lib/apiClient';
 
 const SELECT_CLASS =
-  'h-9 rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+  'h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
 const screenFormSchema = createScreenSchema.pick({ name: true, isActive: true });
 
@@ -153,10 +153,10 @@ export default function AdminScreensPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold tracking-tight">Quản lý phòng chiếu</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <Label htmlFor={cinemaSelectId}>Cụm rạp</Label>
             <select
               id={cinemaSelectId}
@@ -175,7 +175,7 @@ export default function AdminScreensPage() {
               ))}
             </select>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <Label htmlFor={statusFilterId}>Trạng thái hiển thị</Label>
             <select
               id={statusFilterId}
@@ -222,12 +222,12 @@ export default function AdminScreensPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="w-full min-w-[440px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50">
-                <th className="px-4 py-3 font-medium">Tên</th>
-                <th className="px-4 py-3 font-medium">Trạng thái</th>
-                <th className="px-4 py-3 text-right font-medium">Thao tác</th>
+                <th className="whitespace-nowrap px-4 py-3 font-medium">Tên</th>
+                <th className="whitespace-nowrap px-4 py-3 font-medium">Trạng thái</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -239,7 +239,7 @@ export default function AdminScreensPage() {
                       {screenItem.isActive ? 'Hoạt động' : 'Đã ẩn'}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
                     <div className="flex justify-end gap-2">
                       <Button
                         type="button"
