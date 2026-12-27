@@ -1,4 +1,5 @@
 import express from 'express';
+import { generateKeyPairSync } from 'node:crypto';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -172,18 +173,20 @@ describe('@cinema/api base app', () => {
     expect(invalidSlug.body.error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('POST /api/v1/auth/refresh rejects unknown Origin or Referer with 403', async () => {
+  it('POST /api/v1/auth/refresh rejects unknown Origin or Referer with 403 and requestId', async () => {
     const resOrigin = await request(app)
       .post('/api/v1/auth/refresh')
       .set('Origin', 'https://evil-site.example');
     expect(resOrigin.status).toBe(403);
     expect(['CORS_FORBIDDEN', 'FORBIDDEN_ORIGIN']).toContain(resOrigin.body.error.code);
+    expect(resOrigin.body.error.requestId).toBeTruthy();
 
     const resReferer = await request(app)
       .post('/api/v1/auth/refresh')
       .set('Referer', 'https://evil-site.example/attack.html');
     expect(resReferer.status).toBe(403);
     expect(resReferer.body.error.code).toBe('FORBIDDEN_ORIGIN');
+    expect(resReferer.body.error.requestId).toBeTruthy();
   });
 
   it('returns 404 JSON without stack trace on unknown routes', async () => {
@@ -197,29 +200,60 @@ describe('@cinema/api base app', () => {
     const devEnv = loadEnv({ NODE_ENV: 'development' });
     expect(devEnv.JWT_ACCESS_SECRET).toContain('dev_jwt_access_secret');
 
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
-      expect(() =>
-        loadEnv({
-          NODE_ENV: 'production',
-          CORE_DATABASE_URL: 'postgresql://core_user:core_dev_pass@localhost:5432/cinema_core',
-          JWT_ACCESS_SECRET: 'prod_jwt_access_secret_at_least_32_bytes_long_98765',
-          PAYMENT_API_KEY: 'prod_payment_api_key_at_least_32_chars_long_98765',
-          PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
-        }),
-      ).toThrow(/Insecure production environment/);
-    } finally {
-      errSpy.mockRestore();
-    }
+    const { privateKey } = generateKeyPairSync('ed25519');
+    const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+    const otherPem = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({
+      type: 'pkcs8',
+      format: 'pem',
+    });
 
-    const prodEnv = loadEnv({
+    const baseProdEnv = {
       NODE_ENV: 'production',
       CORE_DATABASE_URL: 'postgresql://prod_core:strong_pw@db:5432/cinema_core',
       JWT_ACCESS_SECRET: 'prod_jwt_access_secret_at_least_32_bytes_long_98765',
       PAYMENT_API_KEY: 'prod_payment_api_key_at_least_32_chars_long_98765',
       PAYMENT_WEBHOOK_SECRET: 'prod_webhook_hmac_secret_at_least_32_chars_long_98765',
-    });
+      SERVICE_TOKEN_PRIVATE_KEY_PEM: privatePem,
+    };
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow();
+      expect(() =>
+        loadEnv({
+          ...baseProdEnv,
+          CORE_DATABASE_URL: 'postgresql://core_user:core_dev_pass@localhost:5432/cinema_core',
+        }),
+      ).toThrow(/Insecure production environment/);
+      expect(() =>
+        loadEnv({
+          ...baseProdEnv,
+          CORE_DATABASE_URL: 'postgresql://prod_user:core_dev_pass@db.prod.internal:5432/cinema_core',
+        }),
+      ).toThrow(/Insecure production environment/);
+      expect(() =>
+        loadEnv({
+          ...baseProdEnv,
+          CORE_DATABASE_URL: 'postgresql://prod_user:%63ore_dev_pass@db.prod.internal:5432/cinema_core',
+        }),
+      ).toThrow(/Insecure production environment/);
+      expect(() =>
+        loadEnv({
+          ...baseProdEnv,
+          SERVICE_TOKEN_PRIVATE_KEY_PEM: '',
+        }),
+      ).toThrow(/Environment validation failed/);
+      expect(() =>
+        loadEnv({
+          ...baseProdEnv,
+          SERVICE_TOKEN_PRIVATE_KEY_PEM: otherPem,
+        }),
+      ).toThrow(/Environment validation failed/);
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    const prodEnv = loadEnv(baseProdEnv);
     expect(prodEnv.NODE_ENV).toBe('production');
   });
 
