@@ -33,16 +33,20 @@ node scripts/generate-ed25519-keys.mjs
 docker compose up --build
 ```
 
-- Khi khởi chạy, các service chạy một lần `api-migrate`, `payment-migrate`, `notification-migrate` sẽ tự động chạy Knex `migrate:latest` cho từng database trước khi `api`, `payment`, `notification` khởi động.
+- Khi khởi chạy, các service chạy một lần `api-migrate`, `payment-migrate`, `notification-migrate` sẽ tự động chạy Knex `migrate:latest` cho từng database. Riêng `api-migrate` còn chạy `seed:run` sau migration, trước khi `api` khởi động.
 - Mật khẩu 3 user database (`core_user`, `payment_user`, `notification_user`) có thể cấu hình qua `CORE_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD` trong `.env` (mặc định bằng giá trị dev trong `.env.example`). Chỉ dùng ký tự an toàn cho URL (tránh `@`, `:`, `/`, `?`, `#`, `%`); việc đổi 3 biến này chỉ có tác dụng khi khởi tạo mới với volume `postgres_data` trống (`docker compose down -v` nếu cần tạo lại ở môi trường dev).
 - Không commit file `.env` lên Git.
 
-## Seed dữ liệu mẫu (chạy tay)
+## Seed dữ liệu mẫu
 
-`docker compose up` **không** tự chạy seed. Dữ liệu seed hiện có trong `services/api/src/db/seeds/` gồm:
+`docker compose up` tự chạy seed Core API qua `api-migrate`. Khi chạy dev ngoài Docker, chạy seed bằng lệnh bên dưới. Dữ liệu trong `services/api/src/db/seeds/` gồm:
 
 - `010_master_data.js`: cụm rạp, phòng chiếu, ghế (có phòng mẫu lối đi và ghế tắt), quy tắc giá, combo.
 - `020_catalog.js`: thể loại và danh mục phim.
+- `030_demo_showtimes_bookings.js`: suất chiếu tương lai (2D/3D/IMAX, ngày thường/cuối tuần) và vé khách `DEMO0001`.
+- `040_demo_users.js`: 5 tài khoản demo và phân công rạp cho manager/staff.
+
+Seed demo bị chặn khi `NODE_ENV=production`. Helper chỉ cho phép ngoại lệ khi tiến trình seed nhận `ALLOW_DEMO_SEED=true`; Compose mặc định không truyền biến này. Chỉ sử dụng dữ liệu và mật khẩu demo trong môi trường thử nghiệm riêng.
 
 Chạy seed từ máy host (cần cài `npm install` và biến `CORE_DATABASE_URL` trong `.env` trỏ tới PostgreSQL đang chạy):
 
@@ -99,4 +103,16 @@ npm run build
 
 ## Tài khoản demo
 
-Chưa có seed tài khoản demo; sẽ cập nhật sau khi #23 hoàn tất.
+Sau khi seed thành công, dùng mật khẩu chung **`CinemaDemo@2026`**:
+
+| Email | Vai trò | Phạm vi rạp |
+| --- | --- | --- |
+| `admin@demo.cinema.local` | admin | Toàn hệ thống |
+| `manager@demo.cinema.local` | manager | Cinema Demo Quan 1 |
+| `staff@demo.cinema.local` | staff | Cinema Demo Quan 1 |
+| `customer1@demo.cinema.local` | customer | Tài khoản khách hàng 1 |
+| `customer2@demo.cinema.local` | customer | Tài khoản khách hàng 2 |
+
+Các tài khoản mới được kích hoạt và xác thực email sẵn. Seed tra theo email, chỉ thêm tài khoản chưa tồn tại và phân công rạp cho manager/staff vừa tạo trong cùng transaction. Chạy lại không đặt lại mật khẩu, vai trò, trạng thái hoặc phân công đã chỉnh; tài khoản có email trùng cũng được giữ nguyên. Hệ thống có 4 vai trò, được bao phủ bởi 5 tài khoản trên.
+
+Kiểm thử seed tài khoản dùng PostgreSQL riêng với `BOOKING_TEST_DATABASE_URL` có tên DB kết thúc `_test`: chạy `npm run test:booking:db --workspace=@cinema/api`. Bộ test tạo/dọn schema riêng, kiểm tra đăng nhập đủ 5 tài khoản, phân công, chạy lại và rollback; CI đã chạy nhóm test này.
