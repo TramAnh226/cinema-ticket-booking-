@@ -6,23 +6,29 @@ import { formatBookingError } from '@/components/booking/bookingStatus';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { getMyBookingById } from '@/lib/bookingApi';
 
 export default function BookingDetailPage({ onRedirectToPayment }) {
   const { id } = useParams();
+  const auth = useOptionalAuth();
+  const userId = auth?.user?.id ?? null;
+  const canQueryBooking = auth ? Boolean(userId) : true;
   const queryClient = useQueryClient();
 
   const detailQuery = useQuery({
-    queryKey: ['my-booking', id],
+    queryKey: ['my-booking', userId, id],
     queryFn: ({ signal }) => getMyBookingById(id, { signal }),
-    enabled: Boolean(id),
+    enabled: canQueryBooking && Boolean(id),
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const handleBookingUpdated = (updated) => {
     if (updated?.bookingId) {
-      queryClient.setQueryData(['my-booking', updated.bookingId], updated);
+      queryClient.setQueryData(['my-booking', userId, updated.bookingId], updated);
     }
-    queryClient.invalidateQueries({ queryKey: ['my-bookings'] });
+    queryClient.invalidateQueries({ queryKey: ['my-bookings', userId] });
   };
 
   return (

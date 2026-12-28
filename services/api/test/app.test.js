@@ -68,6 +68,36 @@ describe('@cinema/api base app', () => {
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe('3.1.0');
     expect(res.body.paths['/health']).toBeDefined();
+
+    // Booking security schemes & standardized error response schemas (#22)
+    expect(res.body.paths['/api/v1/bookings'].post.security).toEqual([
+      { bearerAuth: [] },
+      { guestToken: [] },
+    ]);
+    for (const [pathKey, method] of [
+      ['/api/v1/bookings/lookup', 'post'],
+      ['/api/v1/bookings/{id}/payment-sessions', 'post'],
+      ['/api/v1/bookings/{id}/cancel', 'post'],
+    ]) {
+      expect(res.body.paths[pathKey][method].security).toEqual([{ bearerAuth: [] }, {}]);
+    }
+    for (const [pathKey, method] of [
+      ['/api/v1/bookings', 'post'],
+      ['/api/v1/bookings/lookup', 'post'],
+      ['/api/v1/bookings/me', 'get'],
+      ['/api/v1/bookings/{id}', 'get'],
+      ['/api/v1/bookings/{id}/payment-sessions', 'post'],
+      ['/api/v1/bookings/{id}/cancel', 'post'],
+    ]) {
+      const responses = res.body.paths[pathKey][method].responses;
+      for (const code of ['400', '429', '500']) {
+        expect(responses[code], `${method.toUpperCase()} ${pathKey} missing ${code}`).toBeDefined();
+        expect(
+          responses[code].content?.['application/json']?.schema?.properties?.error,
+          `${method.toUpperCase()} ${pathKey} ${code} missing apiErrorResponse schema`,
+        ).toBeDefined();
+      }
+    }
   });
 
   it('GET /share/movies/:slug escapes HTML to prevent XSS', async () => {

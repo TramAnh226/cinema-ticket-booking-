@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -312,5 +312,190 @@ describe('RequireCustomer, MyBookingsPage & BookingDetailPage', () => {
         '/my-bookings',
       );
     });
+  });
+
+  it('isolates /my-bookings list and quick-view cache across Customer A -> Customer B and wraps pagination at 360px', async () => {
+    const user = userEvent.setup();
+    const sharedQueryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+
+    const customerA = { id: 'cust-a', email: 'a@example.com', role: ROLES.CUSTOMER };
+    const customerB = { id: 'cust-b', email: 'b@example.com', role: ROLES.CUSTOMER };
+    let activeCustomerId = customerA.id;
+
+    apiFetch.mockImplementation(async (path) => {
+      if (path === '/bookings/me?page=1&pageSize=10') {
+        if (activeCustomerId === customerA.id) {
+          return {
+            data: [
+              {
+                ...historyItem1,
+                bookingCode: 'ACODE11111',
+                showtime: { ...historyItem1.showtime, movieTitle: 'Phim Riêng Của A' },
+              },
+            ],
+            pagination: { page: 1, pageSize: 10, total: 12, totalPages: 2 },
+          };
+        }
+        return {
+          data: [
+            {
+              ...historyItem1,
+              bookingId: BOOKING_ID_2,
+              bookingCode: 'BCODE22222',
+              showtime: { ...historyItem1.showtime, movieTitle: 'Phim Riêng Của B' },
+            },
+          ],
+          pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+        };
+      }
+      if (path === `/bookings/${BOOKING_ID_1}`) {
+        return {
+          data: {
+            ...detail1,
+            bookingCode: 'ACODE11111',
+            customer: { fullName: 'Khách A', email: 'a@example.com', phone: '0901000001' },
+          },
+        };
+      }
+      return { data: [] };
+    });
+
+    const switchControl = { trigger: null };
+    function SwitchAccountHarness({ onRegister }) {
+      const { setSession } = useAuth();
+      useEffect(() => {
+        onRegister(() => {
+          activeCustomerId = customerB.id;
+          setSession(customerB, 'fake-jwt-b');
+        });
+      }, [onRegister, setSession]);
+      return null;
+    }
+
+    render(
+      <QueryClientProvider client={sharedQueryClient}>
+        <MemoryRouter initialEntries={['/my-bookings']}>
+          <AuthProvider skipInitialRefresh>
+            <SessionSetter user={customerA}>
+              <SwitchAccountHarness
+                onRegister={(fn) => {
+                  switchControl.trigger = fn;
+                }}
+              />
+              <Routes>
+                <Route
+                  path="/my-bookings"
+                  element={
+                    <RequireCustomer>
+                      <MyBookingsPage />
+                    </RequireCustomer>
+                  }
+                />
+              </Routes>
+            </SessionSetter>
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Phim Riêng Của A')).toBeInTheDocument();
+    const paginationNav = screen.getByRole('navigation', { name: 'Phân trang lịch sử đặt vé' });
+    expect(paginationNav.className).toContain('flex-wrap');
+
+    // Populate detail cache for Customer A
+    await user.click(screen.getByRole('button', { name: 'Xem vé & QR' }));
+    expect(await screen.findByAltText('Mã QR vé ACODE11111')).toBeInTheDocument();
+
+    // Switch directly to Customer B on the same QueryClient (with staleTime: 30_000) while dialog is open
+    act(() => {
+      switchControl.trigger();
+    });
+
+    expect(await screen.findByText('Phim Riêng Của B')).toBeInTheDocument();
+    expect(screen.queryByText('Phim Riêng Của A')).not.toBeInTheDocument();
+    expect(screen.queryByAltText('Mã QR vé ACODE11111')).not.toBeInTheDocument();
+    expect(
+      apiFetch.mock.calls.filter(([path]) => path === '/bookings/me?page=1&pageSize=10'),
+    ).toHaveLength(2);
+  });
+
+  it('isolates /my-bookings/:id detail cache when switching Customer A -> Customer B on a shared QueryClient', async () => {
+    const user = userEvent.setup();
+    const sharedQueryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+
+    const customerA = { id: 'cust-a', email: 'a@example.com', role: ROLES.CUSTOMER };
+    const customerB = { id: 'cust-b', email: 'b@example.com', role: ROLES.CUSTOMER };
+    let activeCustomerId = customerA.id;
+
+    apiFetch.mockImplementation(async (path) => {
+      if (path === `/bookings/${BOOKING_ID_1}`) {
+        if (activeCustomerId === customerA.id) {
+          return {
+            data: {
+              ...detail1,
+              bookingCode: 'SECRETA999',
+              customer: { fullName: 'Khách A Bí Mật', email: 'a@example.com', phone: '0901000001' },
+            },
+          };
+        }
+        throw Object.assign(new Error('Not found'), { status: 404, code: 'BOOKING_NOT_FOUND' });
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    function SwitchAccountBar() {
+      const { setSession } = useAuth();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            activeCustomerId = customerB.id;
+            setSession(customerB, 'fake-jwt-b');
+          }}
+        >
+          Đổi sang Customer B
+        </button>
+      );
+    }
+
+    render(
+      <QueryClientProvider client={sharedQueryClient}>
+        <MemoryRouter initialEntries={[`/my-bookings/${BOOKING_ID_1}`]}>
+          <AuthProvider skipInitialRefresh>
+            <SessionSetter user={customerA}>
+              <SwitchAccountBar />
+              <Routes>
+                <Route
+                  path="/my-bookings/:id"
+                  element={
+                    <RequireCustomer>
+                      <BookingDetailPage />
+                    </RequireCustomer>
+                  }
+                />
+              </Routes>
+            </SessionSetter>
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Khách A Bí Mật')).toBeInTheDocument();
+    expect(await screen.findByAltText('Mã QR vé SECRETA999')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Đổi sang Customer B' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Không tìm thấy đơn đặt vé phù hợp với mã đặt chỗ hoặc thông tin liên hệ.',
+    );
+    expect(screen.queryByText('Khách A Bí Mật')).not.toBeInTheDocument();
+    expect(screen.queryByAltText('Mã QR vé SECRETA999')).not.toBeInTheDocument();
+    expect(
+      apiFetch.mock.calls.filter(([path]) => path === `/bookings/${BOOKING_ID_1}`),
+    ).toHaveLength(2);
   });
 });
