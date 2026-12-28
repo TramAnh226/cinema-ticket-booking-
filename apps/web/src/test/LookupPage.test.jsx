@@ -768,4 +768,77 @@ describe('LookupPage non-customer auth omission and stale request protection', (
 
     expect(await screen.findByRole('button', { name: /Hủy vé/i })).toBeInTheDocument();
   });
+
+  it('clears displayed booking and activeQuery immediately when customer logs out or switches account', async () => {
+    const user = userEvent.setup();
+    const customerABooking = makeBookingDetail({
+      bookingCode: 'CUSTA12345',
+      showtime: { ...makeBookingDetail().showtime, movieTitle: 'Vé Riêng Khách A' },
+      customer: {
+        fullName: 'Khách A',
+        email: 'a@example.com',
+        phone: '0901000001',
+      },
+    });
+    apiFetch.mockResolvedValueOnce({ data: customerABooking });
+
+    function MountedSessionHarness({ children }) {
+      const { clearSession, setSession } = useAuth();
+      useEffect(() => {
+        setSession({ id: 'cust-1', email: 'a@example.com', role: ROLES.CUSTOMER }, 'jwt-a');
+      }, [setSession]);
+      return (
+        <div>
+          <button type="button" onClick={() => clearSession()}>
+            Đăng xuất phiên
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setSession({ id: 'cust-2', email: 'b@example.com', role: ROLES.CUSTOMER }, 'jwt-b')
+            }
+          >
+            Đổi sang Khách B
+          </button>
+          {children}
+        </div>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/lookup']}>
+        <AuthProvider skipInitialRefresh>
+          <MountedSessionHarness>
+            <Routes>
+              <Route path="/lookup" element={<LookupPage />} />
+            </Routes>
+          </MountedSessionHarness>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText(/Bạn đang đăng nhập tài khoản khách hàng/),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Mã đặt chỗ'), 'CUSTA12345');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu vé' }));
+
+    expect(await screen.findByText('Vé Riêng Khách A')).toBeInTheDocument();
+    expect(await screen.findByAltText('Mã QR vé CUSTA12345')).toBeInTheDocument();
+
+    // Đăng xuất trong khi LookupPage vẫn đang mount -> xóa ngay booking & QR khỏi giao diện
+    await user.click(screen.getByRole('button', { name: 'Đăng xuất phiên' }));
+    expect(
+      await screen.findByText(/Khách vãng lai cần nhập mã đặt chỗ/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Vé Riêng Khách A')).not.toBeInTheDocument();
+    expect(screen.queryByAltText('Mã QR vé CUSTA12345')).not.toBeInTheDocument();
+
+    // Đổi sang Khách B cũng không để lộ lại kết quả của Khách A
+    await user.click(screen.getByRole('button', { name: 'Đổi sang Khách B' }));
+    expect(
+      await screen.findByText(/Bạn đang đăng nhập tài khoản khách hàng/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Vé Riêng Khách A')).not.toBeInTheDocument();
+  });
 });
