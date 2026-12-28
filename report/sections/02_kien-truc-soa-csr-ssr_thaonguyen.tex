@@ -8,9 +8,7 @@ Hệ thống gồm một SPA React và ba dịch vụ Express: Core API, Payment
 Notification. Hình~\ref{fig:thaonguyen:soa} mô tả các đường gọi chính; mũi tên
 chỉ hướng khởi tạo yêu cầu, không vẽ riêng mọi phản hồi HTTP. Mã nguồn nằm
 trong một monorepo nhưng các dịch vụ có tiến trình, cấu hình và migration
-riêng. Sơ đồ phản ánh commit ứng dụng \texttt{9f2a737} trên \texttt{main}
-sau khi PR \#106 được tích hợp; không giả định các
-nhánh đang review đã được triển khai.
+riêng. Sơ đồ phản ánh commit cuối cùng \texttt{9f2a737} trên \texttt{main}.
 
 \begin{figure}[htbp]
 \centering
@@ -156,8 +154,8 @@ FCP/LCP không phải các số HTTP trên được đổi tên. Trong snapshot 
 SSR có LCP thấp hơn và không tải JS, nhưng cũng ít UI/chức năng hơn SPA.
 Không suy rộng thành kết luận SSR luôn nhanh hơn cho mọi ứng dụng.
 
-Sau khi PR \#106 được merge, CLS của Movie CSR trong snapshot này giảm còn 0
-qua ba lượt đo; kết quả vẫn phụ thuộc môi trường và không thay thế phép đo
+Trong snapshot cuối này, CLS của Movie CSR bằng 0 qua ba lượt đo; kết quả vẫn
+phụ thuộc môi trường và không thay thế phép đo
 Cloud/tải đồng thời. Hệ thống kết hợp SPA cho đặt vé/quản trị và SSR cho
 chia sẻ phim. Các việc còn lại gồm đo Cloud/tải đồng thời và bổ sung queue
 bền vững.

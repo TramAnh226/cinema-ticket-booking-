@@ -1,12 +1,12 @@
 # Đo hiệu năng cho báo cáo Thảo Nguyên (#23)
 
-Snapshot đo ngày **28/12/2026**, mã ứng dụng **`9f2a737`** trên `origin/main` sau khi PR #106 được merge. Đây là đo local, không phải Cloud hoặc SLA production. PR này chỉ cập nhật minh chứng và số liệu báo cáo; không chỉnh thuật toán hoặc index ứng dụng để làm đẹp số đo.
+Snapshot đo ngày **28/12/2026**, mã ứng dụng cuối cùng **`9f2a737`** trên `main`. Đây là đo local, không phải Cloud hoặc SLA production. Bản cập nhật chỉ bổ sung minh chứng và số liệu báo cáo; không chỉnh thuật toán hoặc index ứng dụng để làm đẹp số đo.
 
 ## Môi trường và phạm vi
 
 - Windows 10.0.26300; Ryzen 5 6600HS, 12 logical CPUs; hệ điều hành báo ~14 GiB RAM.
 - Docker Compose riêng, PostgreSQL 17, Node 22 Alpine cho services, Vite production build phục vụ bằng Nginx. Node phía máy đo: 24.15.0.
-- Seed từ `main`: 15 phim, 2 rạp, 6 phòng, 320 ghế, 4 suất, 1 booking. Không dùng seed PR #110/#112 chưa merge. Stack đang sử dụng của người dùng không bị thay dữ liệu.
+- Seed từ `main`: 15 phim, 2 rạp, 6 phòng, 320 ghế, 4 suất, 1 booking. Stack đang sử dụng của người dùng không bị thay dữ liệu.
 - Lighthouse 13.9.1, Chrome Launcher 1.2.3, Chromium 1223; Desktop 1350×940, simulated throttling: RTT 40 ms, 10,240 Kbps, CPU slowdown 1. Ba tiến trình Chrome mới/trang, chưa đăng nhập. LHR có cả user-agent host và user-agent giả lập của preset; không nhầm hai giá trị này.
 - Cổng đo riêng: web 15173, API 14000, PostgreSQL 55434. Riêng phép đo HTTP nâng `GLOBAL_RATE_LIMIT_MAX=10000` trong environment của container benchmark; cấu hình repo không đổi. Lighthouse đo với giới hạn mặc định.
 
@@ -53,7 +53,7 @@ CSR HTTP chỉ gồm HTML + movie detail API, không gồm tải JS/CSS, render 
 | Movie CSR | 94 (76–97) | 244 | 542 | 197 | 0 | 189939 | 18130 |
 | Movie SSR | 100 (93–100) | 231 | 329 | 11 | 0 | 0 | 0 |
 
-Metric lấy trung vị riêng từng cột. Screenshot là lượt có **điểm** trung vị, nên metric trong ảnh có thể khác median riêng của bảng. Giữ đủ ba lượt; Home dao động 70–83 điểm và Movie CSR dao động 76–97 điểm trong môi trường đo này. Sau PR #106, Movie CSR có CLS trung vị 0 qua ba lượt. SSR có ít UI/chức năng hơn SPA, không có React hydration; so sánh này chỉ áp dụng hai trang hiện hữu.
+Metric lấy trung vị riêng từng cột. Screenshot là lượt có **điểm** trung vị, nên metric trong ảnh có thể khác median riêng của bảng. Giữ đủ ba lượt; Home dao động 70–83 điểm và Movie CSR dao động 76–97 điểm trong môi trường đo này. Movie CSR có CLS trung vị 0 qua ba lượt. SSR có ít UI/chức năng hơn SPA, không có React hydration; so sánh này chỉ áp dụng hai trang hiện hữu.
 
 Bundle đo các script/stylesheet thực tải đến `networkidle` trong browser context mới, không tương tác; gzip mức 9 từng tài nguyên rồi cộng. Gồm entry, vendor và lazy chunk của route đang mở. Không cộng toàn bộ `dist/assets/*.js`. Không gồm HTML/header/ảnh/font. 1 kB = 1000 byte; hai route được đo dưới 250 kB kể cả cộng CSS ngoài. SSR có CSS inline trong HTML, nên CSS ngoài = 0. Không mở rộng kết luận sang mọi route admin/checkout.
 
@@ -90,7 +90,7 @@ node scripts/benchmark-http.mjs
 
 Giữ Lighthouse, SQL và HTTP chạy lần lượt; không build/chạy test CPU nặng cùng lúc. Seed/current date, phiên bản trình duyệt, tải nền, cache và Docker đều có thể làm kết quả thay đổi. Pin đúng browser version nếu cần so sánh sát snapshot.
 
-## Minh chứng lưu trong PR
+## Minh chứng lưu kèm snapshot
 
 - [database.json](../report/figures/thaonguyen/performance/database.json): SQL/bindings, mọi mẫu, plan/buffers, số dòng hai dataset và phiên bản PostgreSQL.
 - [http.json](../report/figures/thaonguyen/performance/http.json): URL, mọi mẫu, tổng thời gian/TTFB từng request và decoded bytes.
