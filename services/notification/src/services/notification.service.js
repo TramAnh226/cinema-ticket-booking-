@@ -129,6 +129,7 @@ const DEFAULT_SMTP_GREETING_TIMEOUT_MS = 10_000;
 const DEFAULT_SMTP_SOCKET_TIMEOUT_MS = 15_000;
 const DEFAULT_BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const DEFAULT_BREVO_API_TIMEOUT_MS = 8_000;
+const DEFAULT_EMAIL_WEBHOOK_TIMEOUT_MS = 8_000;
 
 function parsePositiveTimeoutMs(value, fallback) {
   const parsed = Number(value);
@@ -249,7 +250,95 @@ export function buildTransportOptions(config = env) {
   return options;
 }
 
+function mapWebhookAttachments(attachments = []) {
+  return attachments.map((att) => {
+    const content = Buffer.isBuffer(att.content)
+      ? att.content.toString('base64')
+      : String(att.content ?? '');
+    return {
+      filename: att.filename || att.name || 'attachment',
+      content,
+      ...(att.contentType ? { contentType: att.contentType } : {}),
+      ...(att.cid ? { cid: att.cid } : {}),
+    };
+  });
+}
+
+export function createWebhookMailer(config = env, { fetchImpl = null } = {}) {
+  const webhookUrl = String(config.EMAIL_WEBHOOK_URL ?? '').trim();
+  const webhookSecret = String(config.EMAIL_WEBHOOK_SECRET ?? '').trim();
+  const timeoutMs = parsePositiveTimeoutMs(
+    config.EMAIL_WEBHOOK_TIMEOUT_MS ?? process.env.EMAIL_WEBHOOK_TIMEOUT_MS,
+    DEFAULT_EMAIL_WEBHOOK_TIMEOUT_MS,
+  );
+
+  return {
+    async sendMail(mail) {
+      const sender = parseSenderAddress(mail.from ?? config.SMTP_FROM);
+      const to = Array.isArray(mail.to)
+        ? mail.to.map((item) => String(item ?? '').trim()).filter(Boolean).join(',')
+        : String(mail.to ?? '').trim();
+
+      const payload = {
+        secret: webhookSecret,
+        fromName: sender.name || 'CineVN',
+        to,
+        subject: mail.subject,
+        html: mail.html,
+      };
+      if (mail.text) {
+        payload.text = mail.text;
+      }
+      if (Array.isArray(mail.attachments) && mail.attachments.length > 0) {
+        payload.attachments = mapWebhookAttachments(mail.attachments);
+      }
+
+      let response;
+      try {
+        response = await (fetchImpl ?? globalThis.fetch)(webhookUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(payload),
+          redirect: 'follow',
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (err) {
+        const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+        const wrapped = new Error(
+          isTimeout
+            ? 'Yêu cầu gửi email qua HTTPS Webhook quá thời gian chờ'
+            : 'Không thể kết nối HTTPS Webhook gửi email',
+        );
+        wrapped.name = err?.name || 'Error';
+        wrapped.code = isTimeout ? 'ETIMEDOUT' : 'ECONNECTION';
+        throw wrapped;
+      }
+
+      const body = await response.json().catch(() => null);
+      if (!response.ok || body?.ok === false) {
+        const err = new Error(
+          response.ok
+            ? 'HTTPS Webhook từ chối yêu cầu gửi email'
+            : `HTTPS Webhook từ chối yêu cầu (HTTP ${response.status})`,
+        );
+        err.responseCode = response.ok ? 502 : response.status;
+        throw err;
+      }
+
+      return {
+        messageId: body?.messageId ?? mail.messageId ?? null,
+      };
+    },
+  };
+}
+
 export function createDefaultMailer(config = env) {
+  if (String(config.EMAIL_WEBHOOK_URL ?? '').trim()) {
+    return createWebhookMailer(config);
+  }
   if (String(config.BREVO_API_KEY ?? '').trim()) {
     return createBrevoMailer(config);
   }

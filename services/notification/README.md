@@ -31,3 +31,11 @@ Trên Render Free, outbound SMTP (cổng `25`/`465`/`587`) bị chặn nên có 
 * `BREVO_API_KEY` — Khi có giá trị (sau `.trim()`), dịch vụ tự động gửi qua `POST https://api.brevo.com/v3/smtp/email` (HTTPS cổng `443`) và dùng `SMTP_FROM` làm `sender`. Khi để trống, giữ nguyên luồng Nodemailer SMTP/Mailpit.
 * `BREVO_API_TIMEOUT_MS` — Timeout cho lời gọi Brevo HTTP API (ms, tùy chọn, mặc định `8000`).
 
+## Gửi email qua HTTPS Webhook / Google Apps Script (tùy chọn, ưu tiên cao nhất)
+
+Khi cả SMTP (bị chặn trên Render Free) lẫn Brevo đều chưa dùng được, có thể đặt thêm:
+
+* `EMAIL_WEBHOOK_URL` — URL `https://` (hoặc `http://`) của Web App cầu nối gửi email (ví dụ Google Apps Script `MailApp.sendEmail`). Khi có giá trị (sau `.trim()`), dịch vụ ưu tiên dùng Webhook trước `BREVO_API_KEY` và Nodemailer SMTP.
+* `EMAIL_WEBHOOK_SECRET` — Chuỗi bí mật gửi kèm trong body JSON (`secret`) để Web App xác thực nguồn gọi.
+* `EMAIL_WEBHOOK_TIMEOUT_MS` — Timeout cho lời gọi Webhook (ms, tùy chọn, mặc định `8000`).
+
