@@ -18,10 +18,24 @@ thời gian SQL để kết luận trực tiếp toàn bộ API đạt ngưỡng
 SQL và HTTP mới nhất đo lúc 07:23 và 07:22 UTC; Lighthouse và bundle
 đo lúc 09:02 UTC cùng ngày. Mỗi hạng mục dùng bộ số liệu mới nhất.
 Lighthouse và bundle nằm tại \path{report/figures/thaonguyen/performance-rerun/}.
-Dữ liệu SQL và HTTP nằm tại \path{report/figures/thaonguyen/performance/}; cách tái lập
-nằm tại \path{docs/PERFORMANCE-MEASUREMENTS.md}. Seed khi đo có 15 phim,
-2 rạp, 6 phòng, 320 ghế, 4 suất chiếu và 1 booking. Không chọn riêng lượt
-nhanh nhất.
+Dữ liệu SQL và HTTP nằm tại \path{report/figures/thaonguyen/performance/}.
+Hướng dẫn tái lập nằm trong tệp sau:
+\begin{quote}\small
+\path{docs/PERFORMANCE-MEASUREMENTS.md}
+\end{quote}
+
+Benchmark SQL tự migrate và seed trong schema test riêng. Theo số đếm
+trong \texttt{database.json}, bộ demo của phép đo SQL có 15 phim, 2 rạp,
+6 phòng, 320 ghế, 4 suất chiếu và 1 booking. Bộ SQL tổng hợp bổ sung
+5.000 suất lịch sử và 5.000 booking, thành 5.004 suất và 5.001 booking;
+số phim, rạp, phòng và ghế vật lý không đổi.
+
+HTTP, Lighthouse và bundle truy cập ứng dụng trên stack Docker Compose
+benchmark đã migrate/seed riêng. Dữ liệu tổng hợp của benchmark SQL
+không được nạp vào stack này. Các artifact HTTP và browser không lưu
+số đếm đầy đủ các bảng của stack, nên không dùng số đếm trong schema SQL
+để khẳng định quy mô dữ liệu của các phép đo HTTP và trình duyệt.
+Mỗi phép đo giữ đủ các lượt đã chạy, không chọn riêng lượt nhanh nhất.
 
 \subsection{EXPLAIN ANALYZE trước và sau index}
 
@@ -166,6 +180,9 @@ CLS giữ sáu chữ số thập phân. Home đạt ngưỡng 80 theo trung vị
 lượt chỉ đạt 79, nên chưa đạt ổn định trên mọi lượt. Không chạy build hoặc
 benchmark CPU khác đồng thời; không thu thập tải CPU và tiến trình nền,
 nên không quy chênh lệch điểm cho một nguyên nhân cụ thể.
+TBT trung vị của Home giảm từ 800 ms ở đợt trước xuống 173 ms ở đợt mới;
+thiếu log tải CPU và tiến trình nền tại thời điểm đo nên chưa xác định
+được nguyên nhân chênh lệch.
 Ảnh minh chứng chọn lượt có điểm trung vị (Home lượt 2, CSR và SSR lượt 2);
 metric của một lượt có thể khác trung vị riêng từng cột.
 
