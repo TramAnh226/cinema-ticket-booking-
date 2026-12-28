@@ -130,6 +130,18 @@ Trang chủ có điểm dao động 70--83 và Phim CSR dao động 76--97 trong
 Ảnh minh chứng chọn lượt có điểm trung vị; metric
 trong ảnh có thể khác trung vị riêng của bảng.
 
+Đo đối chiếu ngày 28/12/2026 lúc 09:02 UTC trên cùng image ứng dụng,
+script và phiên bản trình duyệt sau khi dựng lại stack riêng cho điểm
+Home 79, 95, 100 (trung vị 95, TBT trung vị 173 ms); Phim CSR và SSR
+đều đạt 100 trong cả ba lượt. Home vượt mục tiêu 80 theo trung vị ở lần
+đối chiếu, nhưng lượt 79 cho thấy còn dao động; trung vị 71 của snapshot
+gốc chưa đạt mục tiêu. CLS Phim CSR lần đối chiếu là 0.008394 theo trung vị,
+nên CLS bằng 0 chỉ mô tả các lượt gốc. Không thu thập tải CPU và tiến trình
+nền, nên chưa xác định nguyên nhân long task 846 ms có nguồn
+\texttt{Unattributable} trong lượt Home thứ hai ban đầu. Chín LHR đối chiếu
+được lưu riêng trong \path{report/figures/thaonguyen/performance-rerun/};
+bảng trên vẫn mô tả snapshot gốc.
+
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.92\textwidth]{figures/thaonguyen/performance/movie-csr-lighthouse.png}

@@ -1,0 +1,406 @@
+{
+  "measuredAt": "2026-12-28T09:02:21.023Z",
+  "sourceCommit": "9f2a737",
+  "host": {
+    "os": "win32 10.0.26300",
+    "cpu": "AMD Ryzen 5 6600HS Creator Edition             ",
+    "logicalCpus": 12,
+    "memoryGiB": 14,
+    "node": "v24.15.0"
+  },
+  "pages": [
+    {
+      "name": "home",
+      "url": "http://localhost:15173/",
+      "runs": [
+        {
+          "run": 1,
+          "performance": 79,
+          "fcpMs": 319.31600000000003,
+          "lcpMs": 747.7045000000002,
+          "tbtMs": 486.8419999999999,
+          "cls": 0.000212,
+          "speedIndexMs": 689.4177370830242,
+          "warnings": []
+        },
+        {
+          "run": 2,
+          "performance": 95,
+          "fcpMs": 300,
+          "lcpMs": 716.017,
+          "tbtMs": 173,
+          "cls": 0.000212,
+          "speedIndexMs": 749.1260784860578,
+          "warnings": []
+        },
+        {
+          "run": 3,
+          "performance": 100,
+          "fcpMs": 300,
+          "lcpMs": 728.501,
+          "tbtMs": 37,
+          "cls": 0.000212,
+          "speedIndexMs": 681.2455673284858,
+          "warnings": []
+        }
+      ],
+      "representativeRun": 2,
+      "medianPerformance": 95,
+      "assets": [
+        {
+          "path": "/assets/index-C9APVhmL.css",
+          "type": "stylesheet",
+          "bytes": 106554,
+          "gzipBytes": 18130
+        },
+        {
+          "path": "/assets/rolldown-runtime-BLXQ4ufn.js",
+          "type": "script",
+          "bytes": 779,
+          "gzipBytes": 448
+        },
+        {
+          "path": "/assets/index-B3QNgx9C.js",
+          "type": "script",
+          "bytes": 357584,
+          "gzipBytes": 109627
+        },
+        {
+          "path": "/assets/vendor-react-BvjANnJ_.js",
+          "type": "script",
+          "bytes": 218235,
+          "gzipBytes": 67254
+        },
+        {
+          "path": "/assets/HomePage-J8OfaVFg.js",
+          "type": "script",
+          "bytes": 6799,
+          "gzipBytes": 2430
+        },
+        {
+          "path": "/assets/useQuery-DB63znhj.js",
+          "type": "script",
+          "bytes": 8092,
+          "gzipBytes": 2980
+        },
+        {
+          "path": "/assets/arrow-right-CsjEXtA_.js",
+          "type": "script",
+          "bytes": 194,
+          "gzipBytes": 179
+        },
+        {
+          "path": "/assets/chevron-right-F1laPyOR.js",
+          "type": "script",
+          "bytes": 261,
+          "gzipBytes": 196
+        },
+        {
+          "path": "/assets/clock-D_BhxEqm.js",
+          "type": "script",
+          "bytes": 198,
+          "gzipBytes": 185
+        },
+        {
+          "path": "/assets/badge-BeBCdBbO.js",
+          "type": "script",
+          "bytes": 1389,
+          "gzipBytes": 661
+        },
+        {
+          "path": "/assets/MovieSearch-Dfe9fimg.js",
+          "type": "script",
+          "bytes": 4214,
+          "gzipBytes": 2035
+        },
+        {
+          "path": "/assets/search-fnjcFDC2.js",
+          "type": "script",
+          "bytes": 203,
+          "gzipBytes": 186
+        },
+        {
+          "path": "/assets/MoviePoster-BLLC0pqW.js",
+          "type": "script",
+          "bytes": 844,
+          "gzipBytes": 557
+        },
+        {
+          "path": "/assets/input-BY6XBcmk.js",
+          "type": "script",
+          "bytes": 853,
+          "gzipBytes": 451
+        },
+        {
+          "path": "/assets/label-CQIpCYjF.js",
+          "type": "script",
+          "bytes": 813,
+          "gzipBytes": 506
+        },
+        {
+          "path": "/assets/catalogApi-I6MlUyOI.js",
+          "type": "script",
+          "bytes": 1456,
+          "gzipBytes": 745
+        },
+        {
+          "path": "/assets/dist-BjxAhkTO.js",
+          "type": "script",
+          "bytes": 706,
+          "gzipBytes": 487
+        },
+        {
+          "path": "/assets/movieFilters-tPxSMf7y.js",
+          "type": "script",
+          "bytes": 1058,
+          "gzipBytes": 635
+        },
+        {
+          "path": "/assets/MovieGrid-CG_dNrz8.js",
+          "type": "script",
+          "bytes": 3530,
+          "gzipBytes": 1443
+        },
+        {
+          "path": "/assets/TrailerButton-Dp3DyFJG.js",
+          "type": "script",
+          "bytes": 2913,
+          "gzipBytes": 1545
+        }
+      ],
+      "jsGzipBytes": 192550,
+      "cssGzipBytes": 18130,
+      "failedResources": []
+    },
+    {
+      "name": "movie-csr",
+      "url": "http://localhost:15173/movies/bat-ca-ba-tay-2026",
+      "runs": [
+        {
+          "run": 1,
+          "performance": 100,
+          "fcpMs": 300,
+          "lcpMs": 653.03,
+          "tbtMs": 0,
+          "cls": 0.008411,
+          "speedIndexMs": 605.3234044998903,
+          "warnings": []
+        },
+        {
+          "run": 2,
+          "performance": 100,
+          "fcpMs": 300,
+          "lcpMs": 662.191,
+          "tbtMs": 12,
+          "cls": 0.008394,
+          "speedIndexMs": 597.1484411334908,
+          "warnings": []
+        },
+        {
+          "run": 3,
+          "performance": 100,
+          "fcpMs": 300,
+          "lcpMs": 655.9100000000001,
+          "tbtMs": 2,
+          "cls": 0.008394,
+          "speedIndexMs": 563.6948094997657,
+          "warnings": []
+        }
+      ],
+      "representativeRun": 2,
+      "medianPerformance": 100,
+      "assets": [
+        {
+          "path": "/assets/index-C9APVhmL.css",
+          "type": "stylesheet",
+          "bytes": 106554,
+          "gzipBytes": 18130
+        },
+        {
+          "path": "/assets/rolldown-runtime-BLXQ4ufn.js",
+          "type": "script",
+          "bytes": 779,
+          "gzipBytes": 448
+        },
+        {
+          "path": "/assets/index-B3QNgx9C.js",
+          "type": "script",
+          "bytes": 357584,
+          "gzipBytes": 109627
+        },
+        {
+          "path": "/assets/vendor-react-BvjANnJ_.js",
+          "type": "script",
+          "bytes": 218235,
+          "gzipBytes": 67254
+        },
+        {
+          "path": "/assets/MovieOverviewPage-BH2VMeAd.js",
+          "type": "script",
+          "bytes": 14417,
+          "gzipBytes": 4721
+        },
+        {
+          "path": "/assets/useQuery-DB63znhj.js",
+          "type": "script",
+          "bytes": 8092,
+          "gzipBytes": 2980
+        },
+        {
+          "path": "/assets/arrow-left-i9COxpgy.js",
+          "type": "script",
+          "bytes": 194,
+          "gzipBytes": 180
+        },
+        {
+          "path": "/assets/map-pin-BmYOwF-0.js",
+          "type": "script",
+          "bytes": 752,
+          "gzipBytes": 401
+        },
+        {
+          "path": "/assets/clock-D_BhxEqm.js",
+          "type": "script",
+          "bytes": 198,
+          "gzipBytes": 185
+        },
+        {
+          "path": "/assets/MoviePoster-BLLC0pqW.js",
+          "type": "script",
+          "bytes": 844,
+          "gzipBytes": 557
+        },
+        {
+          "path": "/assets/TrailerButton-Dp3DyFJG.js",
+          "type": "script",
+          "bytes": 2913,
+          "gzipBytes": 1545
+        },
+        {
+          "path": "/assets/badge-BeBCdBbO.js",
+          "type": "script",
+          "bytes": 1389,
+          "gzipBytes": 661
+        },
+        {
+          "path": "/assets/catalogApi-I6MlUyOI.js",
+          "type": "script",
+          "bytes": 1456,
+          "gzipBytes": 745
+        },
+        {
+          "path": "/assets/movieFilters-tPxSMf7y.js",
+          "type": "script",
+          "bytes": 1058,
+          "gzipBytes": 635
+        }
+      ],
+      "jsGzipBytes": 189939,
+      "cssGzipBytes": 18130,
+      "failedResources": []
+    },
+    {
+      "name": "movie-ssr",
+      "url": "http://localhost:14000/share/movies/bat-ca-ba-tay-2026",
+      "runs": [
+        {
+          "run": 1,
+          "performance": 100,
+          "fcpMs": 212,
+          "lcpMs": 295.529,
+          "tbtMs": 0,
+          "cls": 0,
+          "speedIndexMs": 529.2092033330429,
+          "warnings": []
+        },
+        {
+          "run": 2,
+          "performance": 100,
+          "fcpMs": 209,
+          "lcpMs": 297.061,
+          "tbtMs": 0,
+          "cls": 0,
+          "speedIndexMs": 441.8540148334807,
+          "warnings": []
+        },
+        {
+          "run": 3,
+          "performance": 100,
+          "fcpMs": 209.61799999999994,
+          "lcpMs": 280.7724999999999,
+          "tbtMs": 0,
+          "cls": 0,
+          "speedIndexMs": 565.8494324167408,
+          "warnings": []
+        }
+      ],
+      "representativeRun": 2,
+      "medianPerformance": 100,
+      "assets": [],
+      "jsGzipBytes": 0,
+      "cssGzipBytes": 0,
+      "failedResources": []
+    }
+  ],
+  "lighthouseVersion": "13.9.1",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/148.0.0.0 Safari/537.36",
+  "config": {
+    "output": [
+      "json",
+      "html"
+    ],
+    "maxWaitForFcp": 30000,
+    "maxWaitForLoad": 45000,
+    "pauseAfterFcpMs": 1000,
+    "pauseAfterLoadMs": 1000,
+    "networkQuietThresholdMs": 1000,
+    "cpuQuietThresholdMs": 1000,
+    "formFactor": "desktop",
+    "throttling": {
+      "rttMs": 40,
+      "throughputKbps": 10240,
+      "requestLatencyMs": 0,
+      "downloadThroughputKbps": 0,
+      "uploadThroughputKbps": 0,
+      "cpuSlowdownMultiplier": 1
+    },
+    "throttlingMethod": "simulate",
+    "screenEmulation": {
+      "mobile": false,
+      "width": 1350,
+      "height": 940,
+      "deviceScaleFactor": 1,
+      "disabled": false
+    },
+    "emulatedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+    "auditMode": false,
+    "gatherMode": false,
+    "clearStorageTypes": [
+      "file_systems",
+      "shader_cache",
+      "service_workers",
+      "cache_storage"
+    ],
+    "disableStorageReset": false,
+    "debugNavigation": false,
+    "channel": "node",
+    "usePassiveGathering": false,
+    "disableFullPageScreenshot": false,
+    "skipAboutBlank": false,
+    "blankPage": "about:blank",
+    "ignoreStatusCode": false,
+    "locale": "en-US",
+    "blockedUrlPatterns": null,
+    "additionalTraceCategories": null,
+    "extraHeaders": null,
+    "precomputedLanternData": null,
+    "onlyAudits": null,
+    "onlyCategories": [
+      "performance"
+    ],
+    "skipAudits": null
+  },
+  "toolVersions": {
+    "lighthouse": "13.9.1"
+  }
+}

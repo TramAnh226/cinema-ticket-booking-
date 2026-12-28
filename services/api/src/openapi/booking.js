@@ -19,6 +19,34 @@ import {
   staffShowtimeParamsSchema,
 } from '@cinema/shared';
 
+const apiErrorResponse = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().optional(),
+    requestId: z.string(),
+  }),
+});
+
+const retryAfterHeader = {
+  'Retry-After': {
+    description: 'Số giây cần chờ trước khi thử lại',
+    schema: { type: 'integer', minimum: 1 },
+  },
+};
+
+function errorResponse(description, headers) {
+  return {
+    description,
+    ...(headers ? { headers } : {}),
+    content: {
+      'application/json': {
+        schema: apiErrorResponse,
+      },
+    },
+  };
+}
+
 export function registerBookingPaths(registry) {
   const BookingCreatedData = registry.register('BookingCreatedData', bookingCreatedDataSchema);
   const BookingPaymentSessionData = registry.register(
@@ -90,8 +118,10 @@ export function registerBookingPaths(registry) {
     security: [{ bearerAuth: [] }],
     responses: {
       200: { description: 'Các suất đang mở bán', content: { 'application/json': { schema: z.object({ data: z.array(StaffShowtimeData) }) } } },
-      401: { description: 'Access token không hợp lệ' },
-      403: { description: 'Vai trò không được phép' },
+      401: errorResponse('Access token không hợp lệ'),
+      403: errorResponse('Vai trò không được phép'),
+      429: errorResponse('Vượt giới hạn yêu cầu', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -101,19 +131,24 @@ export function registerBookingPaths(registry) {
     operationId: 'checkInBooking',
     tags: ['Staff'],
     summary: 'Soát vé theo mã đặt chỗ hoặc nội dung QR',
-    description: 'Chỉ đơn confirmed được chuyển sang checked_in. Cụm rạp lấy từ suất chiếu và được đối chiếu với cinemaIds trong JWT; đơn thuộc cụm khác trả 404. Thay đổi phân công nhân viên có hiệu lực khi JWT được làm mới, tối đa 15 phút.',
+    description: 'Chỉ đơn confirmed được chuyển sang checked_in. Cụm rạp lấy từ suất chiếu và được đối chiếu với phân công cụm rạp hiện tại trong cơ sở dữ liệu; thay đổi phân công có hiệu lực ngay. Đơn thuộc cụm khác trả 404.',
     security: [{ bearerAuth: [] }],
     request: {
       body: { required: true, content: { 'application/json': { schema: staffCheckInRequestSchema } } },
     },
     responses: {
       200: { description: 'Đã soát vé', content: { 'application/json': { schema: z.object({ data: StaffCheckInData }) } } },
-      401: { description: 'Access token không hợp lệ' },
-      403: { description: 'Vai trò không được phép soát vé' },
-      404: { description: 'Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác' },
-      409: { description: 'Đơn chưa confirmed hoặc đã được xử lý' },
-      422: { description: 'Mã đặt chỗ không hợp lệ' },
-      429: { description: 'Vượt giới hạn tần suất soát vé (kèm header Retry-After)' },
+      400: errorResponse('JSON không đúng cú pháp hoặc tham số không hợp lệ'),
+      401: errorResponse('Access token không hợp lệ'),
+      403: errorResponse('Vai trò không được phép soát vé'),
+      404: errorResponse('Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác'),
+      409: errorResponse('Đơn chưa confirmed hoặc đã được xử lý'),
+      422: errorResponse('Mã đặt chỗ không hợp lệ'),
+      429: errorResponse(
+        'Vượt giới hạn tần suất soát vé (kèm header Retry-After)',
+        retryAfterHeader,
+      ),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -123,14 +158,17 @@ export function registerBookingPaths(registry) {
     operationId: 'listShowtimeAudienceForStaff',
     tags: ['Staff'],
     summary: 'Danh sách khán giả của suất chiếu trong cụm rạp được gán',
-    description: 'Chỉ trả các đơn confirmed/checked_in. Cụm rạp được lấy từ suất chiếu và đối chiếu với cinemaIds trong JWT; yêu cầu ngoài phạm vi trả 404. Thay đổi phân công có hiệu lực khi JWT được làm mới, tối đa 15 phút.',
+    description: 'Chỉ trả các đơn confirmed/checked_in. Cụm rạp được lấy từ suất chiếu và được đối chiếu với phân công cụm rạp hiện tại trong cơ sở dữ liệu; thay đổi phân công có hiệu lực ngay. Yêu cầu ngoài phạm vi trả 404.',
     security: [{ bearerAuth: [] }],
     request: { params: staffShowtimeParamsSchema },
     responses: {
       200: { description: 'Danh sách khán giả', content: { 'application/json': { schema: z.object({ data: StaffAudienceData }) } } },
-      401: { description: 'Access token không hợp lệ' },
-      403: { description: 'Vai trò không được phép xem danh sách' },
-      404: { description: 'Không tìm thấy suất chiếu hoặc suất thuộc cụm rạp khác' },
+      400: errorResponse('ID suất chiếu không hợp lệ'),
+      401: errorResponse('Access token không hợp lệ'),
+      403: errorResponse('Vai trò không được phép xem danh sách'),
+      404: errorResponse('Không tìm thấy suất chiếu hoặc suất thuộc cụm rạp khác'),
+      429: errorResponse('Vượt giới hạn yêu cầu', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -140,14 +178,11 @@ export function registerBookingPaths(registry) {
     operationId: 'createBooking',
     tags: ['Bookings'],
     summary: 'Tạo đơn đặt vé từ lượt giữ ghế (Customer JWT hoặc Guest X-Guest-Token)',
-    security: [{ bearerAuth: [] }],
+    security: [{ bearerAuth: [] }, { guestToken: [] }],
     request: {
       headers: z.object({
         'Idempotency-Key': z.string().uuid().openapi({
           description: 'UUID chống tạo đơn trùng khi retry (bắt buộc)',
-        }),
-        'X-Guest-Token': z.string().optional().openapi({
-          description: 'Token phiên khách vãng lai nếu chưa đăng nhập',
         }),
       }),
       body: {
@@ -170,17 +205,19 @@ export function registerBookingPaths(registry) {
           'application/json': { schema: z.object({ data: BookingCreatedData }) },
         },
       },
-      400: { description: 'JSON sai cú pháp hoặc thiếu/sai Idempotency-Key' },
-      401: { description: 'Thiếu hoặc sai JWT / Guest token' },
-      403: { description: 'Vai trò không được phép đặt vé' },
-      404: { description: 'Không tìm thấy lượt giữ ghế hợp lệ' },
-      409: {
-        description:
-          'Xung đột trạng thái (HOLD_EXPIRED, SHOWTIME_NOT_ON_SALE, PRICE_CHANGED, COMBO_UNAVAILABLE, PRICE_UNAVAILABLE, REQUEST_IN_PROGRESS)',
-      },
-      422: { description: 'Dữ liệu body sai schema hoặc dùng lại Idempotency-Key cho nội dung khác' },
-      429: { description: 'Vượt giới hạn yêu cầu' },
-      500: { description: 'Lỗi hệ thống; không trả chi tiết SQL' },
+      400: errorResponse('JSON sai cú pháp hoặc thiếu/sai Idempotency-Key'),
+      401: errorResponse('Thiếu hoặc sai JWT / Guest token'),
+      403: errorResponse('Vai trò không được phép đặt vé'),
+      404: errorResponse('Không tìm thấy lượt giữ ghế hợp lệ'),
+      409: errorResponse(
+        'Xung đột trạng thái (HOLD_EXPIRED, SHOWTIME_NOT_ON_SALE, PRICE_CHANGED, COMBO_UNAVAILABLE, PRICE_UNAVAILABLE, REQUEST_IN_PROGRESS)',
+      ),
+      413: errorResponse('Payload vượt giới hạn 100 KB'),
+      422: errorResponse(
+        'Dữ liệu body sai schema hoặc dùng lại Idempotency-Key cho nội dung khác',
+      ),
+      429: errorResponse('Vượt giới hạn yêu cầu đặt vé (kèm header Retry-After)', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -190,7 +227,7 @@ export function registerBookingPaths(registry) {
     operationId: 'createOrReuseBookingPaymentSession',
     tags: ['Bookings'],
     summary: 'Tạo mới hoặc lấy lại phiên thanh toán cho đơn pending_payment còn hạn',
-    security: [],
+    security: [{ bearerAuth: [] }, {}],
     request: {
       params: bookingIdParamsSchema,
       body: {
@@ -213,14 +250,19 @@ export function registerBookingPaths(registry) {
           'application/json': { schema: z.object({ data: BookingPaymentSessionData }) },
         },
       },
-      400: { description: 'ID đơn đặt vé không hợp lệ' },
-      401: { description: 'JWT không hợp lệ' },
-      403: { description: 'Vai trò không được phép' },
-      404: { description: 'Không tìm thấy đơn hoặc sai thông tin chủ đơn' },
-      409: { description: 'Đơn đã hết hạn (BOOKING_EXPIRED) hoặc không còn chờ thanh toán' },
-      422: { description: 'Body không hợp lệ' },
-      429: { description: 'Vượt giới hạn yêu cầu tạo phiên thanh toán (kèm header Retry-After)' },
-      502: { description: 'Không kết nối được Payment Service' },
+      400: errorResponse('ID đơn đặt vé hoặc JSON không hợp lệ'),
+      401: errorResponse('Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)'),
+      403: errorResponse('Vai trò không được phép (chỉ Customer hoặc Guest)'),
+      404: errorResponse('Không tìm thấy đơn hoặc sai thông tin chủ đơn'),
+      409: errorResponse('Đơn đã hết hạn (BOOKING_EXPIRED) hoặc không còn chờ thanh toán'),
+      413: errorResponse('Payload vượt giới hạn 100 KB'),
+      422: errorResponse('Body không hợp lệ'),
+      429: errorResponse(
+        'Vượt giới hạn yêu cầu tạo phiên thanh toán (kèm header Retry-After)',
+        retryAfterHeader,
+      ),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
+      502: errorResponse('Không kết nối được Payment Service'),
     },
   });
 
@@ -230,7 +272,7 @@ export function registerBookingPaths(registry) {
     operationId: 'lookupBooking',
     tags: ['Bookings'],
     summary: 'Tra cứu vé theo mã đặt chỗ (Customer JWT hoặc Guest email/SĐT, che PII khi Guest)',
-    security: [],
+    security: [{ bearerAuth: [] }, {}],
     request: {
       body: {
         required: true,
@@ -246,11 +288,14 @@ export function registerBookingPaths(registry) {
           'application/json': { schema: z.object({ data: BookingDetailData }) },
         },
       },
-      401: { description: 'Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)' },
-      403: { description: 'Vai trò không được phép (chỉ Customer hoặc Guest)' },
-      404: { description: 'Không tìm thấy đơn hoặc sai thông tin xác thực' },
-      422: { description: 'Mã đặt chỗ hoặc thông tin liên hệ không hợp lệ' },
-      429: { description: 'Vượt giới hạn tra cứu' },
+      400: errorResponse('JSON sai cú pháp'),
+      401: errorResponse('Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)'),
+      403: errorResponse('Vai trò không được phép (chỉ Customer hoặc Guest)'),
+      404: errorResponse('Không tìm thấy đơn hoặc sai thông tin xác thực'),
+      413: errorResponse('Payload vượt giới hạn 100 KB'),
+      422: errorResponse('Mã đặt chỗ hoặc thông tin liên hệ không hợp lệ'),
+      429: errorResponse('Vượt giới hạn tra cứu (kèm header Retry-After)', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -274,9 +319,11 @@ export function registerBookingPaths(registry) {
           },
         },
       },
-      400: { description: 'Tham số phân trang/trạng thái không hợp lệ' },
-      401: { description: 'Chưa xác thực' },
-      403: { description: 'Chỉ Customer được xem lịch sử đặt vé cá nhân' },
+      400: errorResponse('Tham số phân trang/trạng thái không hợp lệ'),
+      401: errorResponse('Chưa xác thực hoặc token không hợp lệ'),
+      403: errorResponse('Chỉ Customer được xem lịch sử đặt vé cá nhân'),
+      429: errorResponse('Vượt giới hạn yêu cầu (kèm header Retry-After)', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -295,10 +342,12 @@ export function registerBookingPaths(registry) {
           'application/json': { schema: z.object({ data: BookingDetailData }) },
         },
       },
-      400: { description: 'ID không hợp lệ' },
-      401: { description: 'Chưa xác thực' },
-      403: { description: 'Không có quyền' },
-      404: { description: 'Không tìm thấy đơn đặt vé' },
+      400: errorResponse('ID đơn đặt vé không hợp lệ'),
+      401: errorResponse('Chưa xác thực hoặc token không hợp lệ'),
+      403: errorResponse('Chỉ Customer được xem chi tiết đơn đặt vé cá nhân'),
+      404: errorResponse('Không tìm thấy đơn đặt vé'),
+      429: errorResponse('Vượt giới hạn yêu cầu (kèm header Retry-After)', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -308,7 +357,7 @@ export function registerBookingPaths(registry) {
     operationId: 'cancelBooking',
     tags: ['Bookings'],
     summary: 'Hủy đơn đặt vé theo chính sách (trước giờ chiếu tối thiểu 2 giờ)',
-    security: [],
+    security: [{ bearerAuth: [] }, {}],
     request: {
       params: bookingIdParamsSchema,
       body: {
@@ -325,16 +374,17 @@ export function registerBookingPaths(registry) {
           'application/json': { schema: z.object({ data: BookingDetailData }) },
         },
       },
-      400: { description: 'ID đơn đặt vé không hợp lệ' },
-      401: { description: 'Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)' },
-      403: { description: 'Vai trò không được phép (chỉ Customer hoặc Guest)' },
-      404: { description: 'Không tìm thấy đơn hoặc sai thông tin chủ đơn' },
-      409: {
-        description:
-          'Không thể hủy (BOOKING_ALREADY_CANCELLED, BOOKING_NOT_CANCELLABLE, CANCEL_WINDOW_CLOSED)',
-      },
-      422: { description: 'Thiếu hoặc sai định dạng dữ liệu đầu vào' },
-      429: { description: 'Vượt giới hạn yêu cầu hủy vé (kèm header Retry-After)' },
+      400: errorResponse('ID đơn đặt vé hoặc JSON không hợp lệ'),
+      401: errorResponse('Access token không hợp lệ hoặc đã hết hạn (khi gửi header Authorization)'),
+      403: errorResponse('Vai trò không được phép (chỉ Customer hoặc Guest)'),
+      404: errorResponse('Không tìm thấy đơn hoặc sai thông tin chủ đơn'),
+      409: errorResponse(
+        'Không thể hủy (BOOKING_ALREADY_CANCELLED, BOOKING_NOT_CANCELLABLE, CANCEL_WINDOW_CLOSED)',
+      ),
+      413: errorResponse('Payload vượt giới hạn 100 KB'),
+      422: errorResponse('Thiếu hoặc sai định dạng dữ liệu đầu vào'),
+      429: errorResponse('Vượt giới hạn yêu cầu hủy vé (kèm header Retry-After)', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -366,9 +416,11 @@ export function registerBookingPaths(registry) {
           },
         },
       },
-      400: { description: 'Tham số truy vấn không hợp lệ' },
-      401: { description: 'Chưa xác thực' },
-      403: { description: 'Chỉ Admin hoặc Manager được truy cập' },
+      400: errorResponse('Tham số truy vấn không hợp lệ'),
+      401: errorResponse('Chưa xác thực'),
+      403: errorResponse('Chỉ Admin hoặc Manager được truy cập'),
+      429: errorResponse('Vượt giới hạn yêu cầu (kèm header Retry-After)', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -389,10 +441,12 @@ export function registerBookingPaths(registry) {
           'application/json': { schema: z.object({ data: AdminBookingDetail }) },
         },
       },
-      400: { description: 'ID đơn đặt vé không hợp lệ' },
-      401: { description: 'Chưa xác thực' },
-      403: { description: 'Chỉ Admin hoặc Manager được truy cập' },
-      404: { description: 'Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác' },
+      400: errorResponse('ID đơn đặt vé không hợp lệ'),
+      401: errorResponse('Chưa xác thực'),
+      403: errorResponse('Chỉ Admin hoặc Manager được truy cập'),
+      404: errorResponse('Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác'),
+      429: errorResponse('Vượt giới hạn yêu cầu (kèm header Retry-After)', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -421,15 +475,17 @@ export function registerBookingPaths(registry) {
           'application/json': { schema: z.object({ data: AdminBookingDetail }) },
         },
       },
-      400: { description: 'ID đơn đặt vé không hợp lệ' },
-      401: { description: 'Chưa xác thực' },
-      403: { description: 'Chỉ Admin mới được phép hủy đơn quản trị' },
-      404: { description: 'Không tìm thấy đơn đặt vé' },
-      409: {
-        description:
-          'Xung đột trạng thái (PAYMENT_SESSION_ACTIVE, SHOWTIME_ALREADY_STARTED, BOOKING_NOT_CANCELLABLE)',
-      },
-      422: { description: 'Thiếu hoặc sai định dạng lý do hủy (3–255 ký tự)' },
+      400: errorResponse('ID đơn đặt vé hoặc JSON không hợp lệ'),
+      401: errorResponse('Chưa xác thực'),
+      403: errorResponse('Chỉ Admin mới được phép hủy đơn quản trị'),
+      404: errorResponse('Không tìm thấy đơn đặt vé'),
+      409: errorResponse(
+        'Xung đột trạng thái (PAYMENT_SESSION_ACTIVE, SHOWTIME_ALREADY_STARTED, BOOKING_NOT_CANCELLABLE)',
+      ),
+      413: errorResponse('Payload vượt giới hạn 100 KB'),
+      422: errorResponse('Thiếu hoặc sai định dạng lý do hủy (3–255 ký tự)'),
+      429: errorResponse('Vượt giới hạn yêu cầu (kèm header Retry-After)', retryAfterHeader),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 }

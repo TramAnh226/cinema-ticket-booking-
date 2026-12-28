@@ -57,6 +57,18 @@ Metric lấy trung vị riêng từng cột. Screenshot là lượt có **điể
 
 Bundle đo các script/stylesheet thực tải đến `networkidle` trong browser context mới, không tương tác; gzip mức 9 từng tài nguyên rồi cộng. Gồm entry, vendor và lazy chunk của route đang mở. Không cộng toàn bộ `dist/assets/*.js`. Không gồm HTML/header/ảnh/font. 1 kB = 1000 byte; hai route được đo dưới 250 kB kể cả cộng CSS ngoài. SSR có CSS inline trong HTML, nên CSS ngoài = 0. Không mở rộng kết luận sang mọi route admin/checkout.
 
+## Đo đối chiếu Lighthouse
+
+Đo lại ngày 28/12/2026 lúc 09:02 UTC trên image benchmark đã build từ `9f2a737`, dùng cùng script, Lighthouse 13.9.1, preset Desktop và Playwright Chromium revision 1223 (`HeadlessChrome/148.0.0.0`). Stack biệt lập đã được dựng lại, bốn URL web/API trả HTTP 200 trước khi đo. Không chạy build hoặc benchmark CPU khác trong chín lượt đo. Không thu thập CPU utilization hay danh sách tiến trình nền, nên chưa xác định được nguyên nhân long task 846 ms có nguồn `Unattributable` trong lượt Home thứ hai của snapshot gốc.
+
+| Trang | Ba điểm Performance | Điểm median | TBT median ms | CLS median |
+| --- | --- | ---: | ---: | ---: |
+| Home CSR | 79, 95, 100 | 95 | 173 | 0.000212 |
+| Movie CSR | 100, 100, 100 | 100 | 2 | 0.008394 |
+| Movie SSR | 100, 100, 100 | 100 | 0 | 0 |
+
+Home đạt mục tiêu ≥80 theo trung vị trong lần đối chiếu, nhưng lượt 79 cho thấy chưa ổn định ở mọi lượt. Snapshot gốc có median 71, chưa đạt mục tiêu đó. CLS Movie CSR bằng 0 chỉ mô tả ba lượt gốc, không bảo đảm mọi lần đo đều bằng 0. Cả chín LHR mới không có runtime error hoặc run warning; bước thu thập bundle không ghi nhận tài nguyên lỗi. Các bảng snapshot gốc được giữ để đối chiếu với artifacts tương ứng. Kết quả mới và đủ chín LHR được lưu riêng tại [performance-rerun/browser.json](../report/figures/thaonguyen/performance-rerun/browser.json).
+
 ## Tái lập
 
 1. Từ thư mục gốc của commit `9f2a737`, chạy `npm ci`. Trong một phiên PowerShell mới, dùng Docker Compose hỗ trợ `!override` để dựng riêng PostgreSQL, API và web. Ba cổng dưới đây phải còn trống. Giữ nguyên phiên này cho các bước sau. File env rỗng để Compose dùng cấu hình development cho dữ liệu demo, tránh đọc `.env` của stack dev.

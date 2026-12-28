@@ -40,23 +40,47 @@ export default function LookupPage({ onRedirectToPayment }) {
   const isCustomerSignedIn = Boolean(auth?.isAuthenticated && auth.user?.role === ROLES.CUSTOMER);
   const omitAuth = Boolean(auth?.isAuthenticated && !isCustomerSignedIn);
   const isAuthInitializing = Boolean(auth?.isInitializing);
+  const authIdentity = auth?.isAuthenticated
+    ? `${auth.user?.id ?? ''}:${auth.user?.role ?? ''}`
+    : 'guest';
 
   const [searchParams, setSearchParams] = useSearchParams();
   const initialBookingCode = (searchParams.get('bookingCode') || '').trim().toUpperCase();
 
-  const [booking, setBooking] = useState(null);
-  const [activeQuery, setActiveQuery] = useState(null);
-  const [handledQueryCode, setHandledQueryCode] = useState('');
-  const [serverError, setServerError] = useState('');
+  const [lookupState, setLookupState] = useState({
+    authIdentity,
+    booking: null,
+    activeQuery: null,
+    handledQueryCode: '',
+    serverError: '',
+  });
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const isSameAuthSession = lookupState.authIdentity === authIdentity;
+  const booking = isSameAuthSession ? lookupState.booking : null;
+  const activeQuery = isSameAuthSession ? lookupState.activeQuery : null;
+  const handledQueryCode = isSameAuthSession ? lookupState.handledQueryCode : '';
+  const serverError = isSameAuthSession ? lookupState.serverError : '';
 
   const autoLookedUpCodeRef = useRef('');
   const lookupRequestIdRef = useRef(0);
   const lookupAbortControllerRef = useRef(null);
+  const prevAuthIdentityRef = useRef(authIdentity);
 
   useEffect(() => () => {
     lookupAbortControllerRef.current?.abort();
   }, []);
+
+  useEffect(() => {
+    if (prevAuthIdentityRef.current === authIdentity) {
+      return;
+    }
+    prevAuthIdentityRef.current = authIdentity;
+    lookupAbortControllerRef.current?.abort();
+    lookupAbortControllerRef.current = null;
+    lookupRequestIdRef.current += 1;
+    autoLookedUpCodeRef.current = '';
+  }, [authIdentity]);
 
   const codeId = useId();
   const contactId = useId();
@@ -95,7 +119,17 @@ export default function LookupPage({ onRedirectToPayment }) {
       lookupRequestIdRef.current = requestId;
 
       if (!silent) {
-        setServerError('');
+        setLookupState((prev) => ({
+          ...(prev.authIdentity === authIdentity
+            ? prev
+            : {
+                authIdentity,
+                booking: null,
+                activeQuery: null,
+                handledQueryCode: '',
+              }),
+          serverError: '',
+        }));
       }
 
       try {
@@ -108,14 +142,17 @@ export default function LookupPage({ onRedirectToPayment }) {
         if (controller.signal.aborted || lookupRequestIdRef.current !== requestId) {
           return;
         }
-        setBooking(result);
-        setActiveQuery({
-          bookingCode: normalizedCode,
-          contact: normalizedContact || undefined,
+        setLookupState({
+          authIdentity,
+          booking: result,
+          activeQuery: {
+            bookingCode: normalizedCode,
+            contact: normalizedContact || undefined,
+          },
+          handledQueryCode: normalizedCode,
+          serverError: '',
         });
-        setServerError('');
 
-        setHandledQueryCode(normalizedCode);
         if (searchParams.get('bookingCode') !== normalizedCode) {
           setSearchParams({ bookingCode: normalizedCode }, { replace: true });
         }
@@ -136,17 +173,30 @@ export default function LookupPage({ onRedirectToPayment }) {
             setError('contact', { type: 'server', message: fieldErrors.contact[0] });
           }
         }
-        if (!silent) {
-          setBooking(null);
-        }
-        setServerError(formatBookingError(err));
+        const message = formatBookingError(err);
+        setLookupState((prev) => {
+          const base =
+            prev.authIdentity === authIdentity
+              ? prev
+              : {
+                  authIdentity,
+                  booking: null,
+                  activeQuery: null,
+                  handledQueryCode: '',
+                };
+          return {
+            ...base,
+            booking: silent ? base.booking : null,
+            serverError: message,
+          };
+        });
       } finally {
         if (lookupAbortControllerRef.current === controller) {
           lookupAbortControllerRef.current = null;
         }
       }
     },
-    [omitAuth, searchParams, setError, setSearchParams],
+    [authIdentity, omitAuth, searchParams, setError, setSearchParams],
   );
 
   // Khi redirect từ Payment về /lookup?bookingCode=..., tự động tra cứu nếu là Customer đã đăng nhập
@@ -306,7 +356,11 @@ export default function LookupPage({ onRedirectToPayment }) {
           booking={booking}
           contact={activeQuery?.contact}
           omitAuth={omitAuth}
-          onBookingUpdated={(updated) => setBooking(updated)}
+          onBookingUpdated={(updated) =>
+            setLookupState((prev) =>
+              prev.authIdentity === authIdentity ? { ...prev, booking: updated } : prev,
+            )
+          }
           onRefresh={handleRefresh}
           isRefreshing={isRefreshing}
           onRedirectToPayment={onRedirectToPayment}
