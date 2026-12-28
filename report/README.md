@@ -3,7 +3,7 @@
 ## 1. Cách biên dịch
 
 - **Overleaf:** Nén toàn bộ thư mục `report/` thành `.zip` và tải lên Overleaf; chọn Compiler là `pdfLaTeX`, TeX Live mới nhất (hỗ trợ `biber`).
-- **VS Code / terminal:** trong thư mục `report/`, chạy lần lượt `pdflatex main`, `bibtex main`, `pdflatex main`, `pdflatex main`.
+- **VS Code / terminal:** trong thư mục `report/`, chạy lần lượt `pdflatex main`, `biber main`, `pdflatex main`, `pdflatex main`.
 
 ## 2. Quy tắc cho tệp thành viên
 
