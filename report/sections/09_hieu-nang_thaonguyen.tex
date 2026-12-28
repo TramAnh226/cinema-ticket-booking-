@@ -67,11 +67,13 @@ Truy vấn ghế vẫn nhắm một suất 55 ghế; truy vấn lịch lấy m�
 Pha sau chạy sau pha trước trên cache đã ấm, không phải thử nghiệm cold-cache
 hay thử nghiệm ngẫu nhiên hóa.
 
-Không có cải thiện đồng nhất: trên bộ tổng hợp, truy vấn ghế tăng từ 0.391
-lên 0.455 ms, truy vấn suất cũng tăng nhẹ. Ba index không tác động trực tiếp
-đến bảng phim; chênh lệch ở truy vấn phim là đối chứng về dao động đo.
-Kết quả dưới 1 ms cho thấy truy vấn được chọn nhẹ trên fixture này, chưa đủ
-để khẳng định lợi ích index ở mọi phân bố dữ liệu.
+Trên bộ tổng hợp, thời gian trung vị giảm ở cả hai truy vấn liên quan: suất
+chiếu theo ngày từ 0.315 xuống 0.204 ms và trạng thái ghế từ 0.646 xuống
+0.485 ms. Đây là kết quả của fixture hiện tại, không đủ để khẳng định lợi
+ích của index ở mọi phân bố dữ liệu. Vì pha sau chạy sau pha trước trên cache
+đã ấm và thứ tự không được ngẫu nhiên hóa, cache và thứ tự đo vẫn có thể ảnh
+hưởng đến chênh lệch; cần thử nghiệm cold-cache hoặc lặp lại đối xứng để kết
+luận chắc hơn.
 
 \subsection{Độ trễ HTTP của API}
 
@@ -101,7 +103,8 @@ về sức chịu tải.
 
 \subsection{Lighthouse Desktop và bundle tải ban đầu}
 
-Lighthouse 13.9.1 dùng Chromium 1223, preset Desktop,
+Lighthouse 13.9.1 chạy trên Playwright Chromium revision 1223; LHR ghi nhận
+phiên bản runtime \texttt{HeadlessChrome/148.0.0.0}. Dùng preset Desktop,
 viewport $1350\times940$, mô phỏng RTT 40 ms, throughput 10.240 Kbps, hệ số
 CPU 1. Mỗi trang chạy ba lần bằng tiến trình trình duyệt mới, chưa đăng nhập.
 Performance là điểm tổng hợp có trọng số và có thể dao động theo môi

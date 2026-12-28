@@ -148,7 +148,8 @@ JS tải ban đầu, kB gzip & 189.939 & 0 \\
 
 HTTP CSR trong phép đo chỉ cộng HTML và API chi tiết phim; không gồm tải
 JS/CSS, render hoặc các request khác của trang. HTML SSR đã có lịch chiếu.
-Do đó 7.97 so với 8.45 ms không có nghĩa CSR hiển thị nhanh hơn SSR.
+Do đó 9.62 so với 17.42 ms không có nghĩa CSR hiển thị nhanh hơn SSR: hai
+đường đo có payload và phạm vi khác nhau.
 Lighthouse đo các trang trong trình duyệt với Desktop simulated throttling;
 FCP/LCP không phải các số HTTP trên được đổi tên. Trong snapshot này, trang
 SSR có LCP thấp hơn và không tải JS, nhưng cũng ít UI/chức năng hơn SPA.

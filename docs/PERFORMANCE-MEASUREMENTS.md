@@ -6,8 +6,8 @@ Snapshot đo ngày **28/12/2026**, mã ứng dụng cuối cùng **`9f2a737`** t
 
 - Windows 10.0.26300; Ryzen 5 6600HS, 12 logical CPUs; hệ điều hành báo ~14 GiB RAM.
 - Docker Compose riêng, PostgreSQL 17, Node 22 Alpine cho services, Vite production build phục vụ bằng Nginx. Node phía máy đo: 24.15.0.
-- Seed từ `main`: 15 phim, 2 rạp, 6 phòng, 320 ghế, 4 suất, 1 booking. Stack đang sử dụng của người dùng không bị thay dữ liệu.
-- Lighthouse 13.9.1, Chrome Launcher 1.2.3, Chromium 1223; Desktop 1350×940, simulated throttling: RTT 40 ms, 10,240 Kbps, CPU slowdown 1. Ba tiến trình Chrome mới/trang, chưa đăng nhập. LHR có cả user-agent host và user-agent giả lập của preset; không nhầm hai giá trị này.
+- Seed từ snapshot cuối: 15 phim, 2 rạp, 6 phòng, 320 ghế, 4 suất, 1 booking. Stack đang sử dụng của người dùng không bị thay dữ liệu.
+- Lighthouse 13.9.1, Chrome Launcher 1.2.3, Playwright Chromium revision 1223; LHR ghi nhận runtime user-agent `HeadlessChrome/148.0.0.0`. Desktop 1350×940, simulated throttling: RTT 40 ms, 10,240 Kbps, CPU slowdown 1. Ba tiến trình Chrome mới/trang, chưa đăng nhập. LHR có cả user-agent host và user-agent giả lập của preset; không nhầm revision của Playwright với phiên bản Chromium.
 - Cổng đo riêng: web 15173, API 14000, PostgreSQL 55434. Riêng phép đo HTTP nâng `GLOBAL_RATE_LIMIT_MAX=10000` trong environment của container benchmark; cấu hình repo không đổi. Lighthouse đo với giới hạn mặc định.
 
 ## Kết quả
@@ -43,7 +43,7 @@ Ba warm-up + 20 mẫu thành công; đọc hết response body. p95 là mẫu th
 
 Ngưỡng đề: API list <200 ms, seat status <100 ms. Đạt trên seed/local/một client này; chưa phải kiểm thử tải đồng thời. Không chạy autocannon trong đợt này.
 
-CSR HTTP chỉ gồm HTML + movie detail API, không gồm tải JS/CSS, render hoặc các request suất chiếu. SSR HTML có cả lịch chiếu; hai đường đi không có payload/chức năng tương đương. Không kết luận CSR render nhanh hơn từ 7.97 ms so với 8.45 ms. Body bytes trong JSON là byte đã giải nén bởi fetch, không phải wire bytes.
+CSR HTTP chỉ gồm HTML + movie detail API, không gồm tải JS/CSS, render hoặc các request suất chiếu. SSR HTML có cả lịch chiếu; hai đường đi không có payload/chức năng tương đương. Với snapshot này, CSR có median 9.62 ms và SSR 17.42 ms; chênh lệch chỉ mô tả hai đường đo khác payload, không phải kết luận CSR render nhanh hơn SSR. Body bytes trong JSON là byte đã giải nén bởi fetch, không phải wire bytes.
 
 ### Lighthouse và bundle
 
