@@ -64,80 +64,87 @@ function validateProductionServiceKey(data, ctx) {
   }
 }
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  CLOUDINARY_URL: z
-    .string()
-    .default('')
-    .refine(
-      (value) =>
-        !value ||
-        new RegExp('^cloudinary://[0-9]+:[a-zA-Z0-9_-]+@' + POSTER_CLOUD_NAME + '$').test(value),
-      'Cấu hình Cloudinary không hợp lệ',
-    ),
-  API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
-  GLOBAL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
-  TRUST_PROXY: z
-    .preprocess(
-      (value) => {
-        if (value === undefined || value === '') return false;
-        if (typeof value === 'boolean' || typeof value === 'number') return value;
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    CLOUDINARY_URL: z
+      .string()
+      .default('')
+      .refine(
+        (value) =>
+          !value ||
+          new RegExp('^cloudinary://[0-9]+:[a-zA-Z0-9_-]+@' + POSTER_CLOUD_NAME + '$').test(value),
+        'Cấu hình Cloudinary không hợp lệ',
+      ),
+    API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
+    GLOBAL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+    TRUST_PROXY: z
+      .preprocess(
+        (value) => {
+          if (value === undefined || value === '') return false;
+          if (typeof value === 'boolean' || typeof value === 'number') return value;
 
-        const normalized = String(value).trim().toLowerCase();
-        if (normalized === 'true') return true;
-        if (normalized === 'false') return false;
-        if (/^\d+$/.test(normalized)) return Number(normalized);
+          const normalized = String(value).trim().toLowerCase();
+          if (normalized === 'true') return true;
+          if (normalized === 'false') return false;
+          if (/^\d+$/.test(normalized)) return Number(normalized);
 
-        return normalized;
-      },
-      z.union([
-        z.boolean(),
-        z.number().int().nonnegative(),
-        z.string().refine(isValidTrustProxyString, {
-          message:
-            'TRUST_PROXY phải là boolean, số nguyên >= 0, hoặc danh sách loopback/linklocal/uniquelocal/IP/CIDR hợp lệ',
-        }),
-      ]),
-    )
-    .default(false),
-  CORE_DATABASE_URL: z.string().min(1),
-  CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
-  PUBLIC_API_URL: z.string().default('http://localhost:4000'),
-  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 ký tự'),
-  JWT_ISSUER: z.string().default('cinema-core-api'),
-  JWT_AUDIENCE: z.string().default('cinema-web-client'),
-  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
-  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
-  GUEST_TOKEN_TTL_SECONDS: z.coerce.number().int().min(600).max(86400).default(1800),
-  GUEST_TOKEN_MIN_REMAINING_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
-  GUEST_SESSION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
-  GUEST_SESSION_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
-  IDEMPOTENCY_TTL_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
-  IDEMPOTENCY_LOCK_TTL_SECONDS: z.coerce.number().int().min(5).max(300).default(60),
-  SEAT_HOLD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
-  SEAT_HOLD_RELEASE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-  SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
-  SEAT_POLLING_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(240),
-  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
-  COOKIE_SECURE: z
-    .string()
-    .optional()
-    .transform((v) => v === 'true'),
-  PAYMENT_SERVICE_URL: z.string().default('http://localhost:4001'),
-  PAYMENT_API_KEY: z.string().min(16),
-  PAYMENT_WEBHOOK_SECRET: z.string().min(16),
-  NOTIFICATION_SERVICE_URL: z.string().default('http://localhost:4002'),
-  SERVICE_TOKEN_PRIVATE_KEY_PEM: z.string().optional().default(''),
-  BOOKING_PAYMENT_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
-  BOOKING_EXPIRY_BUFFER_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
-  BOOKING_EXPIRY_JOB_INTERVAL_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
-  BOOKING_CANCEL_MIN_MINUTES: z.coerce.number().int().min(0).max(1440).default(120),
-  BOOKING_CREATE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
-  BOOKING_PAYMENT_SESSION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-  BOOKING_CANCEL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
-  STAFF_CHECK_IN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
-}).superRefine(validateProductionServiceKey);
+          return normalized;
+        },
+        z.union([
+          z.boolean(),
+          z.number().int().nonnegative(),
+          z.string().refine(isValidTrustProxyString, {
+            message:
+              'TRUST_PROXY phải là boolean, số nguyên >= 0, hoặc danh sách loopback/linklocal/uniquelocal/IP/CIDR hợp lệ',
+          }),
+        ]),
+      )
+      .default(false),
+    CORE_DATABASE_URL: z.string().min(1),
+    CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+    PUBLIC_API_URL: z.string().default('http://localhost:4000'),
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 ký tự'),
+    JWT_ISSUER: z.string().default('cinema-core-api'),
+    JWT_AUDIENCE: z.string().default('cinema-web-client'),
+    ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+    GUEST_TOKEN_TTL_SECONDS: z.coerce.number().int().min(600).max(86400).default(1800),
+    GUEST_TOKEN_MIN_REMAINING_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+    GUEST_SESSION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+    GUEST_SESSION_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+    IDEMPOTENCY_TTL_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
+    IDEMPOTENCY_LOCK_TTL_SECONDS: z.coerce.number().int().min(5).max(300).default(60),
+    SEAT_HOLD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+    SEAT_HOLD_RELEASE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+    SEAT_POLLING_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(240),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+    COOKIE_SECURE: z.preprocess((value) => {
+      if (value === undefined || value === null) return undefined;
+      if (typeof value === 'boolean') return value;
+      const normalized = String(value).trim().toLowerCase();
+      if (normalized === '') return undefined;
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+      return value;
+    }, z.boolean().optional()),
+    PAYMENT_SERVICE_URL: z.string().default('http://localhost:4001'),
+    PAYMENT_API_KEY: z.string().min(16),
+    PAYMENT_WEBHOOK_SECRET: z.string().min(16),
+    NOTIFICATION_SERVICE_URL: z.string().default('http://localhost:4002'),
+    SERVICE_TOKEN_PRIVATE_KEY_PEM: z.string().optional().default(''),
+    BOOKING_PAYMENT_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+    BOOKING_EXPIRY_BUFFER_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
+    BOOKING_EXPIRY_JOB_INTERVAL_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
+    BOOKING_CANCEL_MIN_MINUTES: z.coerce.number().int().min(0).max(1440).default(120),
+    BOOKING_CREATE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+    BOOKING_PAYMENT_SESSION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    BOOKING_CANCEL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+    STAFF_CHECK_IN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+  })
+  .superRefine(validateProductionServiceKey);
 
 const parseEnv = createEnvLoader({
   serviceName: '@cinema/api',
@@ -152,12 +159,11 @@ function isValidPort(value) {
 }
 
 export function loadEnv(rawEnv = process.env) {
-  const hydratedEnv = isValidPort(rawEnv.PORT)
-    ? { ...rawEnv, API_PORT: rawEnv.PORT }
-    : rawEnv;
+  const hydratedEnv = isValidPort(rawEnv.PORT) ? { ...rawEnv, API_PORT: rawEnv.PORT } : rawEnv;
   const data = parseEnv(hydratedEnv);
   return {
     ...data,
+    COOKIE_SECURE: data.COOKIE_SECURE ?? data.NODE_ENV === 'production',
     allowedOrigins: data.CLIENT_ORIGIN.split(',')
       .map((s) => s.trim())
       .filter(Boolean),
