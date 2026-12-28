@@ -8,7 +8,8 @@ Hệ thống gồm một SPA React và ba dịch vụ Express: Core API, Payment
 Notification. Hình~\ref{fig:thaonguyen:soa} mô tả các đường gọi chính; mũi tên
 chỉ hướng khởi tạo yêu cầu, không vẽ riêng mọi phản hồi HTTP. Mã nguồn nằm
 trong một monorepo nhưng các dịch vụ có tiến trình, cấu hình và migration
-riêng. Sơ đồ phản ánh commit ứng dụng \texttt{c4f3e14}; không giả định các
+riêng. Sơ đồ phản ánh commit ứng dụng \texttt{9f2a737} trên \texttt{main}
+sau khi PR \#106 được tích hợp; không giả định các
 nhánh đang review đã được triển khai.
 
 \begin{figure}[htbp]
@@ -122,7 +123,8 @@ sang SPA. Đây là HTML dựng bởi Express, không phải React SSR/hydration
 toàn bộ ứng dụng. Nội dung HTML sẵn có giúp phía đọc link xem metadata mà
 không phải thực thi SPA. Trang share không thay thế luồng đặt vé tương tác.
 
-Đo cùng phim \texttt{bat-ca-ba-tay-2026}, cùng stack/commit. Môi trường,
+Đo cùng phim \texttt{bat-ca-ba-tay-2026}, cùng stack/commit \texttt{9f2a737}.
+Môi trường,
 raw samples và phương pháp đầy đủ ở mục~\ref{sec:thaonguyen:hieu-nang} và
 \path{docs/PERFORMANCE-MEASUREMENTS.md}.
 
@@ -132,14 +134,14 @@ raw samples và phương pháp đầy đủ ở mục~\ref{sec:thaonguyen:hieu-n
 \toprule
 Chỉ số & Trang phim CSR & Trang share SSR \\
 \midrule
-HTTP trung vị (ms), 20 mẫu & 7.97 & 8.45 \\
-HTTP p95 (ms), 20 mẫu & 9.77 & 11.51 \\
-Lighthouse Desktop, trung vị 3 lượt & 92 & 100 \\
-FCP trung vị (ms) & 258 & 190 \\
-LCP trung vị (ms) & 578 & 222 \\
-TBT trung vị (ms) & 8 & 0 \\
-CLS trung vị & 0.174 & 0 \\
-JS tải ban đầu, kB gzip & 201.348 & 0 \\
+HTTP trung vị (ms), 20 mẫu & 9.62 & 17.42 \\
+HTTP p95 (ms), 20 mẫu & 13.85 & 27.93 \\
+Lighthouse Desktop, trung vị 3 lượt & 94 (76--97) & 100 (93--100) \\
+FCP trung vị (ms) & 244 & 231 \\
+LCP trung vị (ms) & 542 & 329 \\
+TBT trung vị (ms) & 197 & 11 \\
+CLS trung vị & 0 & 0 \\
+JS tải ban đầu, kB gzip & 189.939 & 0 \\
 \bottomrule
 \end{tabular}
 \caption{Hai trang hiện hữu trên snapshot local; không coi chúng có chức năng tương đương.}
@@ -154,5 +156,8 @@ FCP/LCP không phải các số HTTP trên được đổi tên. Trong snapshot 
 SSR có LCP thấp hơn và không tải JS, nhưng cũng ít UI/chức năng hơn SPA.
 Không suy rộng thành kết luận SSR luôn nhanh hơn cho mọi ứng dụng.
 
-Hệ thống kết hợp SPA cho đặt vé/quản trị và SSR cho chia sẻ phim. Các việc
-còn lại gồm cải thiện CLS, đo Cloud/tải đồng thời và bổ sung queue bền vững.
+Sau khi PR \#106 được merge, CLS của Movie CSR trong snapshot này giảm còn 0
+qua ba lượt đo; kết quả vẫn phụ thuộc môi trường và không thay thế phép đo
+Cloud/tải đồng thời. Hệ thống kết hợp SPA cho đặt vé/quản trị và SSR cho
+chia sẻ phim. Các việc còn lại gồm đo Cloud/tải đồng thời và bổ sung queue
+bền vững.

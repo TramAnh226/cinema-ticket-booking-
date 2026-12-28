@@ -4,8 +4,8 @@
 
 \subsection{Môi trường và phương pháp đo}
 
-Số liệu được đo ngày 26/12/2026 trên commit \texttt{c4f3e14} của
-\texttt{main}. Stack Docker Compose riêng gồm PostgreSQL 17, Core API chạy
+Số liệu được đo ngày 28/12/2026 trên commit \texttt{9f2a737} của
+\texttt{main}, sau khi PR \#106 được tích hợp. Stack Docker Compose riêng gồm PostgreSQL 17, Core API chạy
 Node.js 22 và SPA build bằng Vite, phục vụ bằng Nginx. Máy đo chạy Windows,
 AMD Ryzen 5 6600HS (12 luồng logic), hệ điều hành báo khoảng 14 GiB RAM;
 Node.js phía máy đo là 24.15.0. Đây là phép đo local, không phải trên Cloud.
@@ -47,13 +47,13 @@ Các khóa chính, unique index và index có trước vẫn giữ nguyên. Tran
 \toprule
 Bộ dữ liệu & SQL chính & Trước (ms) & Sau (ms) \\
 \midrule
-Seed demo & Danh sách phim (10 dòng) & 0.084 & 0.072 \\
-Seed demo & Suất chiếu theo ngày & 0.144 & 0.171 \\
-Seed demo & Trạng thái 55 ghế & 0.431 & 0.398 \\
+Seed demo & Danh sách phim (10 dòng) & 0.116 & 0.142 \\
+Seed demo & Suất chiếu theo ngày & 0.307 & 0.237 \\
+Seed demo & Trạng thái 55 ghế & 0.653 & 0.555 \\
 \midrule
-Thêm 5.000 booking & Danh sách phim & 0.085 & 0.078 \\
-Thêm 5.000 booking & Suất chiếu theo ngày & 0.134 & 0.140 \\
-Thêm 5.000 booking & Trạng thái 55 ghế & 0.391 & 0.455 \\
+Thêm 5.000 booking & Danh sách phim & 0.152 & 0.104 \\
+Thêm 5.000 booking & Suất chiếu theo ngày & 0.315 & 0.204 \\
+Thêm 5.000 booking & Trạng thái 55 ghế & 0.646 & 0.485 \\
 \bottomrule
 \end{tabular}
 \caption{Trung vị SQL; hai pha chỉ khác ba index nêu trên.}
@@ -86,9 +86,9 @@ lên 10.000/phút để tránh quota; không đổi cấu hình mặc định c�
 \toprule
 Endpoint & Trung vị (ms) & p95 (ms) & Ngưỡng đề (ms) \\
 \midrule
-Danh sách phim & 8.35 & 10.33 & $<200$ \\
-Suất chiếu theo ngày & 6.27 & 7.45 & $<200$ \\
-Trạng thái ghế & 9.40 & 12.22 & $<100$ \\
+Danh sách phim & 8.54 & 80.24 & $<200$ \\
+Suất chiếu theo ngày & 9.21 & 160.21 & $<200$ \\
+Trạng thái ghế & 10.04 & 17.92 & $<100$ \\
 \bottomrule
 \end{tabular}
 \caption{HTTP đọc hết phản hồi trên Docker local với seed demo.}
@@ -101,7 +101,7 @@ về sức chịu tải.
 
 \subsection{Lighthouse Desktop và bundle tải ban đầu}
 
-Lighthouse 13.9.1 dùng Headless Chromium 161.0.8219.4, preset Desktop,
+Lighthouse 13.9.1 dùng Chromium 1223, preset Desktop,
 viewport $1350\times940$, mô phỏng RTT 40 ms, throughput 10.240 Kbps, hệ số
 CPU 1. Mỗi trang chạy ba lần bằng tiến trình trình duyệt mới, chưa đăng nhập.
 Performance là điểm tổng hợp có trọng số và có thể dao động theo môi
@@ -113,25 +113,24 @@ trường\cite{thaonguyen-lighthouse-scoring}.
 \toprule
 Trang & Điểm (min--max) & FCP (ms) & LCP (ms) & TBT (ms) & CLS \\
 \midrule
-Trang chủ CSR & 100 (87--100) & 249 & 610 & 4 & 0.025 \\
-Phim CSR & 92 (92--92) & 258 & 578 & 8 & 0.174 \\
-Chia sẻ SSR & 100 (100--100) & 190 & 222 & 0 & 0 \\
+Trang chủ CSR & 71 (70--83) & 289 & 842 & 800 & 0.000212 \\
+Phim CSR & 94 (76--97) & 244 & 542 & 197 & 0 \\
+Chia sẻ SSR & 100 (93--100) & 231 & 329 & 11 & 0 \\
 \bottomrule
 \end{tabular}
 \caption{Trung vị riêng từng chỉ số qua ba lượt; CLS không có đơn vị.}
 \label{tab:thaonguyen:lighthouse}
 \end{table}
 
-Ba trang đạt mục tiêu Desktop $\ge80$ ở cả ba lượt. Trang phim CSR vẫn có
-CLS khoảng 0.174, cần cải thiện dù tổng điểm đạt yêu cầu. Trang chủ có lượt
-đầu 87 điểm với TBT khoảng 296 ms, hai lượt sau đạt 100; lượt đầu vẫn được
-giữ trong thống kê. Ảnh minh chứng chọn lượt có điểm trung vị; metric trong
-ảnh có thể khác trung vị riêng của bảng.
+Trang chủ có điểm dao động 70--83 và Phim CSR dao động 76--97 trong ba lượt
+đo; SSR dao động 93--100. Sau khi PR \#106 được tích hợp, Phim CSR có CLS
+trung vị 0 qua ba lượt đo. Ảnh minh chứng chọn lượt có điểm trung vị; metric
+trong ảnh có thể khác trung vị riêng của bảng.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.92\textwidth]{figures/thaonguyen/performance/movie-csr-lighthouse.png}
-\caption{Lighthouse phim CSR, lượt 2: 92 điểm; báo cáo gốc ở tệp LHR nén.}
+\caption{Lighthouse phim CSR, lượt có điểm trung vị: 94 điểm; báo cáo gốc ở tệp LHR nén.}
 \end{figure}
 
 Mỗi tệp JavaScript thực tải được nén gzip mức 9 rồi cộng dung lượng.
@@ -147,8 +146,8 @@ header, HTML, ảnh và font không nằm trong ngân sách JS này.
 \toprule
 Trang mở trực tiếp & JS gzip (kB) & CSS ngoài gzip (kB) \\
 \midrule
-Trang chủ & 201.709 & 17.730 \\
-Chi tiết phim & 201.348 & 17.730 \\
+Trang chủ & 192.550 & 18.130 \\
+Chi tiết phim & 189.939 & 18.130 \\
 SSR chia sẻ & 0 & 0 \\
 \bottomrule
 \end{tabular}
