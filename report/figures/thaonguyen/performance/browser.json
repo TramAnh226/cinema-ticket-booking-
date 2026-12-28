@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2026-12-26T12:51:06.676Z",
-  "sourceCommit": "c4f3e14",
+  "measuredAt": "2026-12-28T07:19:59.345Z",
+  "sourceCommit": "9f2a737",
   "host": {
     "os": "win32 10.0.26300",
     "cpu": "AMD Ryzen 5 6600HS Creator Edition             ",
@@ -15,43 +15,43 @@
       "runs": [
         {
           "run": 1,
-          "performance": 87,
-          "fcpMs": 250.96800000000005,
-          "lcpMs": 775.518,
-          "tbtMs": 296.258,
-          "cls": 0.025238630765899543,
-          "speedIndexMs": 663.5890990037783,
+          "performance": 83,
+          "fcpMs": 268.512,
+          "lcpMs": 753.905,
+          "tbtMs": 366.7440000000001,
+          "cls": 0.000212,
+          "speedIndexMs": 970.1625303972771,
           "warnings": []
         },
         {
           "run": 2,
-          "performance": 100,
-          "fcpMs": 247.384,
-          "lcpMs": 606.472,
-          "tbtMs": 0,
-          "cls": 0.025238630765899543,
-          "speedIndexMs": 359.385666303123,
+          "performance": 71,
+          "fcpMs": 342,
+          "lcpMs": 842.346,
+          "tbtMs": 947.5,
+          "cls": 0.000212,
+          "speedIndexMs": 658.8799351402913,
           "warnings": []
         },
         {
           "run": 3,
-          "performance": 100,
-          "fcpMs": 248.539,
-          "lcpMs": 610.3315,
-          "tbtMs": 4,
-          "cls": 0.025238630765899543,
-          "speedIndexMs": 334.26711191489517,
+          "performance": 70,
+          "fcpMs": 289.352,
+          "lcpMs": 855.7639999999999,
+          "tbtMs": 800,
+          "cls": 0.000212,
+          "speedIndexMs": 1547.590346899052,
           "warnings": []
         }
       ],
       "representativeRun": 2,
-      "medianPerformance": 100,
+      "medianPerformance": 71,
       "assets": [
         {
-          "path": "/assets/index-CTANz_V6.css",
+          "path": "/assets/index-C9APVhmL.css",
           "type": "stylesheet",
-          "bytes": 104102,
-          "gzipBytes": 17730
+          "bytes": 106554,
+          "gzipBytes": 18130
         },
         {
           "path": "/assets/rolldown-runtime-BLXQ4ufn.js",
@@ -66,110 +66,110 @@
           "gzipBytes": 67254
         },
         {
-          "path": "/assets/index-DdV2Gu2X.js",
+          "path": "/assets/index-B3QNgx9C.js",
           "type": "script",
-          "bytes": 351586,
-          "gzipBytes": 108487
+          "bytes": 357584,
+          "gzipBytes": 109627
         },
         {
-          "path": "/assets/useQuery-CvkLXPsy.js",
+          "path": "/assets/HomePage-J8OfaVFg.js",
+          "type": "script",
+          "bytes": 6799,
+          "gzipBytes": 2430
+        },
+        {
+          "path": "/assets/useQuery-DB63znhj.js",
           "type": "script",
           "bytes": 8092,
-          "gzipBytes": 2978
+          "gzipBytes": 2980
         },
         {
-          "path": "/assets/HomePage-DbJTBkZV.js",
-          "type": "script",
-          "bytes": 6633,
-          "gzipBytes": 2370
-        },
-        {
-          "path": "/assets/arrow-right-B1BvtqGb.js",
+          "path": "/assets/arrow-right-CsjEXtA_.js",
           "type": "script",
           "bytes": 194,
-          "gzipBytes": 178
+          "gzipBytes": 179
         },
         {
-          "path": "/assets/search-DewZpr5n.js",
-          "type": "script",
-          "bytes": 203,
-          "gzipBytes": 185
-        },
-        {
-          "path": "/assets/label-D1eVhH8H.js",
-          "type": "script",
-          "bytes": 813,
-          "gzipBytes": 504
-        },
-        {
-          "path": "/assets/input-UYyWgZlJ.js",
-          "type": "script",
-          "bytes": 853,
-          "gzipBytes": 454
-        },
-        {
-          "path": "/assets/dist-BjJKJuoS.js",
-          "type": "script",
-          "bytes": 706,
-          "gzipBytes": 487
-        },
-        {
-          "path": "/assets/MovieSearch-DCwNtoWZ.js",
-          "type": "script",
-          "bytes": 4135,
-          "gzipBytes": 2002
-        },
-        {
-          "path": "/assets/chevron-right-BhGP2J_2.js",
+          "path": "/assets/chevron-right-F1laPyOR.js",
           "type": "script",
           "bytes": 261,
           "gzipBytes": 196
         },
         {
-          "path": "/assets/clock-BKyXld7e.js",
+          "path": "/assets/clock-D_BhxEqm.js",
           "type": "script",
           "bytes": 198,
-          "gzipBytes": 184
+          "gzipBytes": 185
         },
         {
-          "path": "/assets/catalogApi-AOeZMImE.js",
+          "path": "/assets/badge-BeBCdBbO.js",
           "type": "script",
-          "bytes": 1455,
-          "gzipBytes": 752
+          "bytes": 1389,
+          "gzipBytes": 661
         },
         {
-          "path": "/assets/dialog-xtOgkskM.js",
+          "path": "/assets/MovieSearch-Dfe9fimg.js",
           "type": "script",
-          "bytes": 2323,
-          "gzipBytes": 903
+          "bytes": 4214,
+          "gzipBytes": 2035
         },
         {
-          "path": "/assets/TrailerButton-CvSNnzB3.js",
+          "path": "/assets/search-fnjcFDC2.js",
           "type": "script",
-          "bytes": 1866,
-          "gzipBytes": 1069
+          "bytes": 203,
+          "gzipBytes": 186
         },
         {
-          "path": "/assets/x-D_sPZZui.js",
+          "path": "/assets/input-BY6XBcmk.js",
           "type": "script",
-          "bytes": 183,
-          "gzipBytes": 169
+          "bytes": 853,
+          "gzipBytes": 451
         },
         {
-          "path": "/assets/dist-Bs0w3ry8.js",
+          "path": "/assets/MoviePoster-BLLC0pqW.js",
           "type": "script",
-          "bytes": 5734,
-          "gzipBytes": 2175
+          "bytes": 844,
+          "gzipBytes": 557
         },
         {
-          "path": "/assets/aria-hidden-Bx9HAoI_.js",
+          "path": "/assets/catalogApi-I6MlUyOI.js",
           "type": "script",
-          "bytes": 31253,
-          "gzipBytes": 10914
+          "bytes": 1456,
+          "gzipBytes": 745
+        },
+        {
+          "path": "/assets/MovieGrid-CG_dNrz8.js",
+          "type": "script",
+          "bytes": 3530,
+          "gzipBytes": 1443
+        },
+        {
+          "path": "/assets/dist-BjxAhkTO.js",
+          "type": "script",
+          "bytes": 706,
+          "gzipBytes": 487
+        },
+        {
+          "path": "/assets/TrailerButton-Dp3DyFJG.js",
+          "type": "script",
+          "bytes": 2913,
+          "gzipBytes": 1545
+        },
+        {
+          "path": "/assets/movieFilters-tPxSMf7y.js",
+          "type": "script",
+          "bytes": 1058,
+          "gzipBytes": 635
+        },
+        {
+          "path": "/assets/label-CQIpCYjF.js",
+          "type": "script",
+          "bytes": 813,
+          "gzipBytes": 506
         }
       ],
-      "jsGzipBytes": 201709,
-      "cssGzipBytes": 17730,
+      "jsGzipBytes": 192550,
+      "cssGzipBytes": 18130,
       "failedResources": []
     },
     {
@@ -178,49 +178,49 @@
       "runs": [
         {
           "run": 1,
-          "performance": 92,
-          "fcpMs": 259.03,
-          "lcpMs": 578.4955,
-          "tbtMs": 7,
-          "cls": 0.17399554209784376,
-          "speedIndexMs": 259.03,
+          "performance": 94,
+          "fcpMs": 305.524,
+          "lcpMs": 647.981,
+          "tbtMs": 196.99999999999994,
+          "cls": 0,
+          "speedIndexMs": 676.1842329971748,
           "warnings": []
         },
         {
           "run": 2,
-          "performance": 92,
-          "fcpMs": 258.442,
-          "lcpMs": 594.528,
-          "tbtMs": 11.5,
-          "cls": 0.17399554209784376,
-          "speedIndexMs": 272.42805100492194,
+          "performance": 97,
+          "fcpMs": 240.64999999999998,
+          "lcpMs": 529.305,
+          "tbtMs": 141,
+          "cls": 0,
+          "speedIndexMs": 658.1242973288248,
           "warnings": []
         },
         {
           "run": 3,
-          "performance": 92,
-          "fcpMs": 251.00599999999997,
-          "lcpMs": 570.8035,
-          "tbtMs": 8,
-          "cls": 0.17399554209784376,
-          "speedIndexMs": 262.7978898627292,
+          "performance": 76,
+          "fcpMs": 243.933,
+          "lcpMs": 541.9869999999999,
+          "tbtMs": 604.5,
+          "cls": 0,
+          "speedIndexMs": 896.3385212197754,
           "warnings": []
         }
       ],
-      "representativeRun": 2,
-      "medianPerformance": 92,
+      "representativeRun": 1,
+      "medianPerformance": 94,
       "assets": [
-        {
-          "path": "/assets/index-CTANz_V6.css",
-          "type": "stylesheet",
-          "bytes": 104102,
-          "gzipBytes": 17730
-        },
         {
           "path": "/assets/rolldown-runtime-BLXQ4ufn.js",
           "type": "script",
           "bytes": 779,
           "gzipBytes": 448
+        },
+        {
+          "path": "/assets/index-C9APVhmL.css",
+          "type": "stylesheet",
+          "bytes": 106554,
+          "gzipBytes": 18130
         },
         {
           "path": "/assets/vendor-react-BvjANnJ_.js",
@@ -229,86 +229,74 @@
           "gzipBytes": 67254
         },
         {
-          "path": "/assets/index-DdV2Gu2X.js",
+          "path": "/assets/index-B3QNgx9C.js",
           "type": "script",
-          "bytes": 351586,
-          "gzipBytes": 108487
+          "bytes": 357584,
+          "gzipBytes": 109627
         },
         {
-          "path": "/assets/arrow-left-BU0ynNPZ.js",
+          "path": "/assets/arrow-left-i9COxpgy.js",
           "type": "script",
           "bytes": 194,
-          "gzipBytes": 178
+          "gzipBytes": 180
         },
         {
-          "path": "/assets/map-pin-TIagumgo.js",
+          "path": "/assets/MovieOverviewPage-BH2VMeAd.js",
+          "type": "script",
+          "bytes": 14417,
+          "gzipBytes": 4721
+        },
+        {
+          "path": "/assets/map-pin-BmYOwF-0.js",
           "type": "script",
           "bytes": 752,
           "gzipBytes": 401
         },
         {
-          "path": "/assets/MovieOverviewPage-rG-bSjHE.js",
-          "type": "script",
-          "bytes": 16088,
-          "gzipBytes": 4949
-        },
-        {
-          "path": "/assets/useQuery-CvkLXPsy.js",
+          "path": "/assets/useQuery-DB63znhj.js",
           "type": "script",
           "bytes": 8092,
-          "gzipBytes": 2978
+          "gzipBytes": 2980
         },
         {
-          "path": "/assets/clock-BKyXld7e.js",
+          "path": "/assets/TrailerButton-Dp3DyFJG.js",
+          "type": "script",
+          "bytes": 2913,
+          "gzipBytes": 1545
+        },
+        {
+          "path": "/assets/badge-BeBCdBbO.js",
+          "type": "script",
+          "bytes": 1389,
+          "gzipBytes": 661
+        },
+        {
+          "path": "/assets/catalogApi-I6MlUyOI.js",
+          "type": "script",
+          "bytes": 1456,
+          "gzipBytes": 745
+        },
+        {
+          "path": "/assets/movieFilters-tPxSMf7y.js",
+          "type": "script",
+          "bytes": 1058,
+          "gzipBytes": 635
+        },
+        {
+          "path": "/assets/MoviePoster-BLLC0pqW.js",
+          "type": "script",
+          "bytes": 844,
+          "gzipBytes": 557
+        },
+        {
+          "path": "/assets/clock-D_BhxEqm.js",
           "type": "script",
           "bytes": 198,
-          "gzipBytes": 184
-        },
-        {
-          "path": "/assets/TrailerButton-CvSNnzB3.js",
-          "type": "script",
-          "bytes": 1866,
-          "gzipBytes": 1069
-        },
-        {
-          "path": "/assets/dialog-xtOgkskM.js",
-          "type": "script",
-          "bytes": 2323,
-          "gzipBytes": 903
-        },
-        {
-          "path": "/assets/dist-BjJKJuoS.js",
-          "type": "script",
-          "bytes": 706,
-          "gzipBytes": 487
-        },
-        {
-          "path": "/assets/dist-Bs0w3ry8.js",
-          "type": "script",
-          "bytes": 5734,
-          "gzipBytes": 2175
-        },
-        {
-          "path": "/assets/x-D_sPZZui.js",
-          "type": "script",
-          "bytes": 183,
-          "gzipBytes": 169
-        },
-        {
-          "path": "/assets/catalogApi-AOeZMImE.js",
-          "type": "script",
-          "bytes": 1455,
-          "gzipBytes": 752
-        },
-        {
-          "path": "/assets/aria-hidden-Bx9HAoI_.js",
-          "type": "script",
-          "bytes": 31253,
-          "gzipBytes": 10914
+          "gzipBytes": 185
         }
       ],
-      "jsGzipBytes": 201348,
-      "cssGzipBytes": 17730,
+      "jsGzipBytes": 189939,
+      "cssGzipBytes": 18130,
       "failedResources": []
     },
     {
@@ -318,35 +306,35 @@
         {
           "run": 1,
           "performance": 100,
-          "fcpMs": 189.76999999999998,
-          "lcpMs": 221.96549999999996,
+          "fcpMs": 230.6095,
+          "lcpMs": 329.30724999999995,
           "tbtMs": 0,
           "cls": 0,
-          "speedIndexMs": 206.63783833330248,
+          "speedIndexMs": 1008.2471416666311,
           "warnings": []
         },
         {
           "run": 2,
-          "performance": 100,
-          "fcpMs": 190.12400000000002,
-          "lcpMs": 222.62250000000003,
-          "tbtMs": 0,
+          "performance": 93,
+          "fcpMs": 222.049,
+          "lcpMs": 262.845,
+          "tbtMs": 210.49999999999994,
           "cls": 0,
-          "speedIndexMs": 229.84309233355202,
+          "speedIndexMs": 684.2888366129235,
           "warnings": []
         },
         {
           "run": 3,
           "performance": 100,
-          "fcpMs": 182.24800000000002,
-          "lcpMs": 215.80100000000002,
-          "tbtMs": 0,
+          "fcpMs": 506.204,
+          "lcpMs": 528.704,
+          "tbtMs": 10.999999999999943,
           "cls": 0,
-          "speedIndexMs": 195.8943386668908,
+          "speedIndexMs": 855.8846602656452,
           "warnings": []
         }
       ],
-      "representativeRun": 2,
+      "representativeRun": 1,
       "medianPerformance": 100,
       "assets": [],
       "jsGzipBytes": 0,
@@ -355,7 +343,7 @@
     }
   ],
   "lighthouseVersion": "13.9.1",
-  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/161.0.8219.4 Safari/537.36",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/148.0.0.0 Safari/537.36",
   "config": {
     "output": [
       "json",
