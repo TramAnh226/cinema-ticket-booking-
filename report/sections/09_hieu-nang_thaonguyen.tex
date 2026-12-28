@@ -4,8 +4,8 @@
 
 \subsection{Môi trường và phương pháp đo}
 
-Số liệu được đo ngày 28/12/2026 trên commit \texttt{9f2a737} của
-\texttt{main}, sau khi PR \#106 được tích hợp. Stack Docker Compose riêng gồm PostgreSQL 17, Core API chạy
+Số liệu được đo ngày 28/12/2026 trên commit cuối cùng \texttt{9f2a737} của
+\texttt{main}. Stack Docker Compose riêng gồm PostgreSQL 17, Core API chạy
 Node.js 22 và SPA build bằng Vite, phục vụ bằng Nginx. Máy đo chạy Windows,
 AMD Ryzen 5 6600HS (12 luồng logic), hệ điều hành báo khoảng 14 GiB RAM;
 Node.js phía máy đo là 24.15.0. Đây là phép đo local, không phải trên Cloud.
@@ -17,8 +17,8 @@ thời gian SQL để kết luận trực tiếp toàn bộ API đạt ngưỡng
 
 Dữ liệu gốc nằm tại \path{report/figures/thaonguyen/performance/}; cách tái lập
 nằm tại \path{docs/PERFORMANCE-MEASUREMENTS.md}. Seed khi đo có 15 phim,
-2 rạp, 6 phòng, 320 ghế, 4 suất chiếu và 1 booking; chưa bao gồm các seed
-đang review ở PR \#110 và \#112. Không chọn riêng lượt nhanh nhất.
+2 rạp, 6 phòng, 320 ghế, 4 suất chiếu và 1 booking. Không chọn riêng lượt
+nhanh nhất.
 
 \subsection{EXPLAIN ANALYZE trước và sau index}
 
@@ -123,8 +123,8 @@ Chia sẻ SSR & 100 (93--100) & 231 & 329 & 11 & 0 \\
 \end{table}
 
 Trang chủ có điểm dao động 70--83 và Phim CSR dao động 76--97 trong ba lượt
-đo; SSR dao động 93--100. Sau khi PR \#106 được tích hợp, Phim CSR có CLS
-trung vị 0 qua ba lượt đo. Ảnh minh chứng chọn lượt có điểm trung vị; metric
+đo; SSR dao động 93--100. Phim CSR có CLS trung vị 0 qua ba lượt đo.
+Ảnh minh chứng chọn lượt có điểm trung vị; metric
 trong ảnh có thể khác trung vị riêng của bảng.
 
 \begin{figure}[htbp]
