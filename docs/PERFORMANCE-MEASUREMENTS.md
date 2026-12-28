@@ -27,7 +27,7 @@ Một warm-up + 10 mẫu/câu lệnh, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`.
 
 Chỉ bỏ/tạo lại ba index trong migration `202612240001_add_dashboard_query_indexes.js`. Giữ PK/unique và index khác. Thực hiện trong transaction trên schema test ngẫu nhiên; rollback và dọn schema kể cả khi lỗi. Không chạy `DROP INDEX` trên DB ứng dụng.
 
-Bộ tổng hợp có 5.004 suất, 5.001 booking/booking-seat; số phim/phòng/ghế vật lý không tăng. Dữ liệu thêm là lịch sử tổng hợp, không mô phỏng phân bố production. Câu danh sách suất vẫn chọn một ngày tương lai; câu ghế chọn một suất 55 ghế. Pha trước chạy trước pha sau, cache ấm; không ngẫu nhiên hóa thứ tự pha, không đo cold-cache. Kết quả **không chứng minh cả ba index luôn tăng tốc**. Movie list là đối chứng không bị ba index này tác động trực tiếp; chênh lệch nhỏ phản ánh dao động đo. Truy vấn ghế ở bộ tổng hợp còn chậm hơn sau index.
+Bộ tổng hợp có 5.004 suất, 5.001 booking/booking-seat; số phim/phòng/ghế vật lý không tăng. Dữ liệu thêm là lịch sử tổng hợp, không mô phỏng phân bố production. Câu danh sách suất vẫn chọn một ngày tương lai; câu ghế chọn một suất 55 ghế. Pha trước chạy trước pha sau, cache ấm; không ngẫu nhiên hóa thứ tự pha, không đo cold-cache. Kết quả **không chứng minh cả ba index luôn tăng tốc**. Movie list là đối chứng không bị ba index này tác động trực tiếp; chênh lệch nhỏ phản ánh dao động đo. Truy vấn ghế ở bộ tổng hợp có trung vị giảm từ 0.646 xuống 0.485 ms sau khi tạo index.
 
 ### HTTP một client tuần tự
 
@@ -53,27 +53,74 @@ CSR HTTP chỉ gồm HTML + movie detail API, không gồm tải JS/CSS, render 
 | Movie CSR | 94 (76–97) | 244 | 542 | 197 | 0 | 189939 | 18130 |
 | Movie SSR | 100 (93–100) | 231 | 329 | 11 | 0 | 0 | 0 |
 
-Metric lấy trung vị riêng từng cột. Screenshot là lượt có **điểm** trung vị, nên metric trong ảnh có thể khác median riêng của bảng. Giữ đủ ba lượt; Home dao động 70–83 điểm và Movie CSR dao động 76–97 điểm trong môi trường đo này. Movie CSR có CLS trung vị 0 qua ba lượt. SSR có ít UI/chức năng hơn SPA, không có React hydration; so sánh này chỉ áp dụng hai trang hiện hữu.
+Metric lấy trung vị riêng từng cột. Screenshot là lượt có **điểm** trung vị, nên metric trong ảnh có thể khác median riêng của bảng. Giữ đủ ba lượt; Home dao động 70–83 điểm và Movie CSR dao động 76–97 điểm trong môi trường đo này. Cả ba LHR Movie CSR trong snapshot này đều ghi CLS bằng 0. Giá trị này có thể thay đổi giữa các lần đo, kể cả khi dùng cùng phiên bản trình duyệt. SSR có ít UI/chức năng hơn SPA, không có React hydration; so sánh này chỉ áp dụng hai trang hiện hữu.
 
 Bundle đo các script/stylesheet thực tải đến `networkidle` trong browser context mới, không tương tác; gzip mức 9 từng tài nguyên rồi cộng. Gồm entry, vendor và lazy chunk của route đang mở. Không cộng toàn bộ `dist/assets/*.js`. Không gồm HTML/header/ảnh/font. 1 kB = 1000 byte; hai route được đo dưới 250 kB kể cả cộng CSS ngoài. SSR có CSS inline trong HTML, nên CSS ngoài = 0. Không mở rộng kết luận sang mọi route admin/checkout.
 
 ## Tái lập
 
-1. Checkout commit ứng dụng đã ghi, `npm ci`, dựng stack demo riêng với khóa service hợp lệ; build SPA production. Nếu chạy song song stack khác, đổi cả Compose project, container names, ports, frontend build args, `CLIENT_ORIGIN` và `PUBLIC_API_URL`. Không dùng volume của stack thật. Lưu cấu hình khác mặc định cùng số đo.
-2. Cài công cụ đo bên ngoài dependency ứng dụng:
+1. Từ thư mục gốc của commit `9f2a737`, chạy `npm ci`. Trong một phiên PowerShell mới, dùng Docker Compose hỗ trợ `!override` để dựng riêng PostgreSQL, API và web. Ba cổng dưới đây phải còn trống. Giữ nguyên phiên này cho các bước sau. File env rỗng để Compose dùng cấu hình development cho dữ liệu demo, tránh đọc `.env` của stack dev.
+
+```powershell
+$project = "cinema-perf-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+$emptyEnv = New-TemporaryFile
+$override = New-TemporaryFile
+@'
+services:
+  postgres:
+    container_name: ${COMPOSE_PROJECT_NAME}-postgres
+    ports: !override ["127.0.0.1:55434:5432"]
+  api-migrate:
+    environment: &origins
+      CLIENT_ORIGIN: http://localhost:15173
+      PUBLIC_API_URL: http://localhost:14000
+  api:
+    container_name: ${COMPOSE_PROJECT_NAME}-api
+    ports: !override ["127.0.0.1:14000:4000"]
+    environment: *origins
+  web:
+    container_name: ${COMPOSE_PROJECT_NAME}-web
+    ports: !override ["127.0.0.1:15173:8080"]
+    build:
+      args:
+        VITE_API_BASE_URL: http://localhost:14000/api/v1
+'@ | Set-Content $override.FullName -Encoding ascii
+$dc = @('compose', '-p', $project, '--env-file', $emptyEnv.FullName,
+        '-f', 'docker-compose.yml', '-f', $override.FullName)
+docker @dc up -d --build --wait web
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra docker @dc ps -a và docker @dc logs web api' }
+```
+
+2. Cài công cụ đo bên ngoài dependency ứng dụng. Để đối chiếu snapshot trên Windows, dùng `chrome.exe` của Playwright Chromium 1223. Nếu chưa có bản đó, dùng hai dòng thay thế bên dưới và ghi lại phiên bản thực tế trong `browser.json`. Lệnh cài Chromium theo lockfile của repo có thể tải revision khác.
 
 ```powershell
 npm.cmd install --prefix ../perf-tools --no-audit --no-fund lighthouse@13.9.1 chrome-launcher@1.2.3
-npx.cmd playwright install chromium
+$env:CHROME_PATH = "$env:LOCALAPPDATA/ms-playwright/chromium-1223/chrome-win64/chrome.exe"
+# Thay cho dòng CHROME_PATH ở trên nếu dùng Chromium theo lockfile:
+# npx.cmd playwright install chromium
+# $env:CHROME_PATH = node -p "require('playwright').chromium.executablePath()"
+if (!(Test-Path -LiteralPath $env:CHROME_PATH -PathType Leaf)) { throw 'Kiểm tra CHROME_PATH' }
 $env:PERF_TOOLS_DIR = '../perf-tools'
-$env:CHROME_PATH = '<đường dẫn chrome hoặc chrome-headless-shell executable>'
-$env:PERF_COMMIT = '9f2a737' # Đổi thành đúng commit ứng dụng nếu đo lại.
-$env:PERF_OUTPUT_DIR = 'tmp/performance' # Tránh ghi đè snapshot đã review.
+$env:PERF_COMMIT = '9f2a737' # Đổi theo commit ứng dụng nếu đo bản khác.
+$env:PERF_OUTPUT_DIR = "tmp/$project"
 $env:MOVIE_SLUG = 'bat-ca-ba-tay-2026'
 $env:WEB_ORIGIN = 'http://localhost:15173'
 $env:API_ORIGIN = 'http://localhost:14000'
+
+foreach ($url in @(
+  "$env:WEB_ORIGIN/"
+  "$env:WEB_ORIGIN/movies/$env:MOVIE_SLUG"
+  "$env:API_ORIGIN/api/v1/movies/by-slug/$env:MOVIE_SLUG"
+  "$env:API_ORIGIN/share/movies/$env:MOVIE_SLUG"
+)) {
+  $status = curl.exe --silent --show-error --max-time 10 -o NUL -w '%{http_code}' $url
+  if ($LASTEXITCODE -ne 0 -or $status -ne '200') { throw "$url (HTTP $status)" }
+  Write-Host "$status $url"
+}
 node scripts/benchmark-browser.mjs
 ```
+
+**Nếu gặp `CHROME_INTERSTITIAL_ERROR`**, Chrome đã hiển thị trang lỗi. Loại lượt đó khỏi báo cáo và chạy lại đủ ba lượt/trang sau khi xử lý. Kiểm tra bốn URL trên từ máy chạy Chrome. HTTP `000` nghĩa là curl chưa nhận được mã HTTP. Dùng `docker @dc ps -a` để kiểm tra stack còn chạy và mapping `15173 → 8080`, `14000 → 4000`. Sau khi dọn stack phải dựng lại từ bước 1. Nếu cả bốn URL trả 200, mở URL gặp lỗi trong Chrome để xem mã lỗi cụ thể. Kiểm tra request API trong LHR vì Nginx có thể trả HTML SPA thành công ngay cả khi API lỗi.
 
 3. Chạy SQL trên DB riêng đã tạo, có tên kết thúc `_test`. Tài khoản test phải tạo được schema/extension cần cho migration. Script tự migrate/seed schema ngẫu nhiên, thêm dữ liệu tổng hợp và dọn schema. Không dùng URL DB dev/production:
 
@@ -89,6 +136,13 @@ node scripts/benchmark-http.mjs
 ```
 
 Giữ Lighthouse, SQL và HTTP chạy lần lượt; không build/chạy test CPU nặng cùng lúc. Seed/current date, phiên bản trình duyệt, tải nền, cache và Docker đều có thể làm kết quả thay đổi. Pin đúng browser version nếu cần so sánh sát snapshot.
+
+Sau khi đo xong, kiểm tra `$project` đúng là project tạm vừa tạo rồi dọn cả volume dữ liệu demo của project này. Giữ thư mục kết quả ngoài Git khi chỉ chạy đối chiếu.
+
+```powershell
+docker @dc down -v
+Remove-Item -LiteralPath $override.FullName, $emptyEnv.FullName
+```
 
 ## Minh chứng lưu kèm snapshot
 
