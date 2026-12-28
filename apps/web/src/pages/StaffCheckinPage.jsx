@@ -65,7 +65,10 @@ export default function StaffCheckinPage() {
         await loadAudience(selectedShowtime);
       }
     } catch (error) {
-      setCheckinError(error.message);
+      const bookingCodeError = error.code === 'VALIDATION_ERROR'
+        ? error.details?.fieldErrors?.bookingCode?.[0]
+        : null;
+      setCheckinError(bookingCodeError || error.message);
     } finally {
       setBusy(false);
     }
@@ -107,12 +110,14 @@ export default function StaffCheckinPage() {
                 onChange={(event) => setBookingCode(event.target.value.toUpperCase())}
                 maxLength={16}
                 required
+                aria-invalid={Boolean(checkinError)}
+                aria-describedby={checkinError ? 'booking-code-error' : undefined}
               />
               <Button type="submit" disabled={busy || !bookingCode.trim()} className="w-full">
                 {busy ? 'Đang kiểm tra…' : 'Xác nhận vé'}
               </Button>
             </form>
-            {checkinError && <p role="alert" className="mt-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{checkinError}</p>}
+            {checkinError && <p id="booking-code-error" role="alert" className="mt-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{checkinError}</p>}
             {checkinResult && (
               <div role="status" className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
                 <p className="font-semibold">Vé hợp lệ — đã check-in</p>

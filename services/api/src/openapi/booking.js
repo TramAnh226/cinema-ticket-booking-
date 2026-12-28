@@ -19,6 +19,26 @@ import {
   staffShowtimeParamsSchema,
 } from '@cinema/shared';
 
+const apiErrorResponse = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.unknown().optional(),
+    requestId: z.string(),
+  }),
+});
+
+function errorResponse(description) {
+  return {
+    description,
+    content: {
+      'application/json': {
+        schema: apiErrorResponse,
+      },
+    },
+  };
+}
+
 export function registerBookingPaths(registry) {
   const BookingCreatedData = registry.register('BookingCreatedData', bookingCreatedDataSchema);
   const BookingPaymentSessionData = registry.register(
@@ -90,8 +110,10 @@ export function registerBookingPaths(registry) {
     security: [{ bearerAuth: [] }],
     responses: {
       200: { description: 'Các suất đang mở bán', content: { 'application/json': { schema: z.object({ data: z.array(StaffShowtimeData) }) } } },
-      401: { description: 'Access token không hợp lệ' },
-      403: { description: 'Vai trò không được phép' },
+      401: errorResponse('Access token không hợp lệ'),
+      403: errorResponse('Vai trò không được phép'),
+      429: errorResponse('Vượt giới hạn yêu cầu'),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -101,19 +123,21 @@ export function registerBookingPaths(registry) {
     operationId: 'checkInBooking',
     tags: ['Staff'],
     summary: 'Soát vé theo mã đặt chỗ hoặc nội dung QR',
-    description: 'Chỉ đơn confirmed được chuyển sang checked_in. Cụm rạp lấy từ suất chiếu và được đối chiếu với cinemaIds trong JWT; đơn thuộc cụm khác trả 404. Thay đổi phân công nhân viên có hiệu lực khi JWT được làm mới, tối đa 15 phút.',
+    description: 'Chỉ đơn confirmed được chuyển sang checked_in. Cụm rạp lấy từ suất chiếu và được đối chiếu với phân công cụm rạp hiện tại trong cơ sở dữ liệu; thay đổi phân công có hiệu lực ngay. Đơn thuộc cụm khác trả 404.',
     security: [{ bearerAuth: [] }],
     request: {
       body: { required: true, content: { 'application/json': { schema: staffCheckInRequestSchema } } },
     },
     responses: {
       200: { description: 'Đã soát vé', content: { 'application/json': { schema: z.object({ data: StaffCheckInData }) } } },
-      401: { description: 'Access token không hợp lệ' },
-      403: { description: 'Vai trò không được phép soát vé' },
-      404: { description: 'Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác' },
-      409: { description: 'Đơn chưa confirmed hoặc đã được xử lý' },
-      422: { description: 'Mã đặt chỗ không hợp lệ' },
-      429: { description: 'Vượt giới hạn tần suất soát vé (kèm header Retry-After)' },
+      400: errorResponse('JSON không đúng cú pháp hoặc tham số không hợp lệ'),
+      401: errorResponse('Access token không hợp lệ'),
+      403: errorResponse('Vai trò không được phép soát vé'),
+      404: errorResponse('Không tìm thấy đơn hoặc đơn thuộc cụm rạp khác'),
+      409: errorResponse('Đơn chưa confirmed hoặc đã được xử lý'),
+      422: errorResponse('Mã đặt chỗ không hợp lệ'),
+      429: errorResponse('Vượt giới hạn tần suất soát vé (kèm header Retry-After)'),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
@@ -123,14 +147,17 @@ export function registerBookingPaths(registry) {
     operationId: 'listShowtimeAudienceForStaff',
     tags: ['Staff'],
     summary: 'Danh sách khán giả của suất chiếu trong cụm rạp được gán',
-    description: 'Chỉ trả các đơn confirmed/checked_in. Cụm rạp được lấy từ suất chiếu và đối chiếu với cinemaIds trong JWT; yêu cầu ngoài phạm vi trả 404. Thay đổi phân công có hiệu lực khi JWT được làm mới, tối đa 15 phút.',
+    description: 'Chỉ trả các đơn confirmed/checked_in. Cụm rạp được lấy từ suất chiếu và được đối chiếu với phân công cụm rạp hiện tại trong cơ sở dữ liệu; thay đổi phân công có hiệu lực ngay. Yêu cầu ngoài phạm vi trả 404.',
     security: [{ bearerAuth: [] }],
     request: { params: staffShowtimeParamsSchema },
     responses: {
       200: { description: 'Danh sách khán giả', content: { 'application/json': { schema: z.object({ data: StaffAudienceData }) } } },
-      401: { description: 'Access token không hợp lệ' },
-      403: { description: 'Vai trò không được phép xem danh sách' },
-      404: { description: 'Không tìm thấy suất chiếu hoặc suất thuộc cụm rạp khác' },
+      400: errorResponse('ID suất chiếu không hợp lệ'),
+      401: errorResponse('Access token không hợp lệ'),
+      403: errorResponse('Vai trò không được phép xem danh sách'),
+      404: errorResponse('Không tìm thấy suất chiếu hoặc suất thuộc cụm rạp khác'),
+      429: errorResponse('Vượt giới hạn yêu cầu'),
+      500: errorResponse('Lỗi hệ thống; không trả chi tiết SQL'),
     },
   });
 
