@@ -1,16 +1,471 @@
-% Người phụ trách: Anh Thư (anhthu)
-% Mục đề 4.1: Kiến trúc front-end: cây route, sơ đồ component chính, luồng dữ liệu Flux của luồng đặt vé, nơi lưu từng loại state
-% Việc phải viết: Cây route React Router 8, sơ đồ component, luồng Flux (BookingContext + useReducer), bảng phân loại state.
-% Checklist tự kiểm: Không dùng \documentclass hay \usepackage; ảnh lưu tại figures/anhthu/.
-
+% Nguyễn Anh Thư (24120145) -- CSC13008-WAD, mục 4.1.
+% Mã nguồn đối chiếu: main bc46ee1.
 \section{Kiến trúc Front-end}
 \label{sec:anhthu:kien-truc-frontend}
 
-\subsection{Cây route và sơ đồ component chính}
-% TODO(anhthu): Trình bày cây route Data Router (lazy loading) và phân cấp component chính.
+CineVN là ứng dụng trang đơn (SPA) sử dụng React 19 và React Router 8.
+Các trang dùng chung bố cục và các thành phần giao diện. Trong quy trình
+đặt vé, các trang còn chia sẻ danh sách ghế đã chọn để duy trì lựa chọn
+khi chuyển bước và đối chiếu với tình trạng ghế trên máy chủ.
 
-\subsection{Luồng dữ liệu Flux cho quy trình đặt vé}
-% TODO(anhthu): Mô tả luồng dữ liệu một chiều qua BookingContext và bookingReducer.
+\begingroup
+\setlength{\emergencystretch}{2em}
+\definecolor{anhthuInk}{HTML}{18324B}
+\definecolor{anhthuLine}{HTML}{65839A}
+\definecolor{anhthuWash}{HTML}{EFF4F8}
+\definecolor{anhthuTeal}{HTML}{006B65}
+\definecolor{anhthuMint}{HTML}{E5F5F2}
+\tikzset{
+  atbase/.style={font=\sffamily\small,text=anhthuInk,
+    every node/.style={inner sep=0pt,outer sep=0pt,align=center}},
+  atline/.style={draw=anhthuLine,line width=.85pt,rounded corners=4pt},
+  atvia/.style={atline,line cap=round,dash pattern=on .6pt off 2.3pt},
+  atflow/.style={atline,draw=anhthuInk,->,>=stealth,line width=1pt},
+  atcall/.style={atflow,draw=anhthuTeal,dash pattern=on 4pt off 2pt},
+  athead/.style={fill=anhthuInk,text=white,rounded corners=4pt,
+    inner xsep=10pt,inner ysep=6pt,font=\sffamily\small\bfseries},
+  atlabel/.style={font=\sffamily\small\bfseries,anchor=west},
+  atcode/.style={font=\ttfamily\small,anchor=west,align=left}
+}
 
-\subsection{Quản lý và phân loại State}
-% TODO(anhthu): Bảng phân loại nơi lưu trữ (TanStack Query, URL state, BookingContext, AuthContext RAM, useState).
+\subsection{Tổ chức định tuyến}
+\label{subsec:anhthu:route}
+
+\subsubsection{Cây định tuyến và bố cục dùng chung}
+% Slide tuần 8, tr. 41–42 — Đối tượng cấu hình route và khởi tạo Data Router.
+% Slide tuần 8, tr. 51–54 — Bố cục lồng nhau, Outlet và route không có path.
+Với Data Router, CineVN khai báo giao diện và cách nạp dữ liệu theo từng tuyến (route).
+Các tuyến lồng nhau dùng chung bố cục (Hình~\ref{fig:anhthu:routes}).
+Khi chuyển từ quản lý phim sang quản lý thể loại, \texttt{AdminLayout}
+giữ nguyên, chỉ nội dung tuyến con trong \texttt{Outlet} thay đổi.
+
+Trang chia sẻ phim do máy chủ nghiệp vụ (Core API) kết xuất thành HTML,
+còn trang thanh toán do dịch vụ thanh toán cung cấp. Cả hai nằm ngoài
+cây định tuyến của ứng dụng.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[atbase]
+  \node[athead,minimum width=7.2cm] (root) at (0,0)
+    {\texttt{/}\quad RootLayout chứa \texttt{<Outlet />}};
+  \draw[atline] (root.south) -- (0,-.85);
+  \draw[atline] (-4,-1.32) |- (0,-.85) -| (4,-1.32);
+  % Tiêu đề nhóm chỉ để đọc sơ đồ, không phải segment của URL.
+  \foreach \x/\tone/\tint in {-4/anhthuInk/anhthuWash,4/anhthuTeal/anhthuMint}{
+    \begin{scope}[shift={(\x,0)}]
+      \fill[\tint,rounded corners=4pt] (-3.8,-1.28) rectangle (3.8,-2.73);
+      \draw[atline,draw=\tone!60!white] (-3.38,-2.73) -- (-3.38,-10.87);
+      \foreach \y in {-3.45,-5.92,-8.39,-10.87}{
+        \draw[atline,draw=\tone!60!white] (-3.38,\y) -- (-2.89,\y);
+        \fill[\tone] (-3.38,\y) circle (2.4pt);
+      }
+    \end{scope}
+  }
+  \node at (-4,-1.98)
+    {\textbf{Các tuyến trực thuộc \texttt{/}}\\[3pt]Ngoài khu vực quản trị};
+  \node[text=anhthuTeal] at (4,-1.98)
+    {\textbf{\texttt{admin}\quad AdminLayout chứa \texttt{<Outlet />}}\\[3pt]
+     RequireAdmin (Staff, Manager, Admin)};
+  \begin{scope}[shift={(-6.7,0)}]
+    \node[atlabel] at (0,-3.45) {Trang chủ, phim, đặt vé và tra cứu};
+    \node[atcode] at (0,-4.69)
+      {\textsf{(index)}\enspace movies\enspace movies/:slug\enspace lookup\\[3pt]
+       showtimes/:showtimeId/seats\\[3pt]
+       showtimes/:showtimeId/checkout};
+    \node[atlabel] at (0,-5.92) {Xác thực};
+    \node[atcode] at (0,-6.91)
+      {login\quad register\quad verify-email\\[3pt]
+       forgot-password\quad reset-password};
+    \node[atlabel] at (0,-8.39) {Kiểm tra quyền trong trang};
+    \node[anchor=west,align=left] at (0,-9.39)
+      {\texttt{profile}\enspace (đã đăng nhập)\\[3pt]
+       \texttt{staff/check-in}\enspace (Staff, Manager, Admin)};
+    \node[atlabel] at (0,-10.87) {RequireCustomer (Customer)};
+    \node[atcode] at (0,-11.87) {my-bookings\\[3pt]my-bookings/:id};
+  \end{scope}
+  \begin{scope}[shift={(1.3,0)}]
+    \node[atlabel,text=anhthuTeal] at (0,-3.45) {Bảng điều khiển (index)};
+    \node[anchor=west,align=left] at (0,-4.45)
+      {Staff có liên kết đến trang soát vé.\\[3pt]Manager và Admin xem thống kê.};
+    \node[atlabel,text=anhthuTeal] at (0,-5.92) {RequireAdmin (Manager, Admin)};
+    \node[atcode] at (0,-6.91) {showtimes\enspace\textsf{(Suất chiếu)}\\[3pt]bookings\enspace\textsf{(Đặt chỗ)}};
+    \node[atlabel,text=anhthuTeal] at (0,-8.39) {RequireAdmin (chỉ Admin)};
+    \node[atcode] at (0,-9.39)
+      {cinemas\quad screens\quad seats\\[3pt]combos\quad pricing\quad users};
+    \node[atlabel,text=anhthuTeal] at (0,-10.87) {Tuyến cha không có đường dẫn};
+    \node[anchor=west] at (0,-11.49) {RequireAdmin (chỉ Admin)};
+    \draw[atline,draw=anhthuTeal!70!white] (.16,-11.79) |- (.55,-12.69);
+    \draw[atline,draw=anhthuTeal!70!white] (.16,-12.12) -- (.55,-12.12);
+    \node[atcode] at (.69,-12.12) {genres\quad movies\quad movies/new};
+    \node[atcode] at (.69,-12.69) {movies/:id/edit};
+  \end{scope}
+\end{tikzpicture}
+\caption[Cây định tuyến theo nhóm chức năng]{Cây định tuyến. Đường dẫn con được viết
+tương đối theo tuyến cha. Ký hiệu \texttt{(index)} chỉ trang mặc định,
+dấu hai chấm chỉ tham số động.}
+\label{fig:anhthu:routes}
+\end{figure}
+
+\clearpage
+\subsubsection{Tham số đường dẫn và điều kiện tra cứu}
+% Slide tuần 8, tr. 34 — Tham số động và useParams.
+Tham số đường dẫn xác định tài nguyên. Trang chọn ghế dùng \texttt{useParams}
+để đọc mã suất từ \texttt{/showtimes/:showtimeId/seats}, còn trang chi tiết
+phim đọc định danh phim từ \texttt{/movies/:slug}.
+
+% Slide tuần 8, tr. 37–38 — Chuỗi truy vấn và trạng thái lưu trên URL.
+Với \texttt{/movies?status=coming\_soon\&page=2}, \texttt{useSearchParams}
+đọc bộ lọc và số trang từ URL. Khi quay lại hoặc mở liên kết được chia sẻ,
+người dùng vẫn thấy trang thứ hai của danh sách phim sắp chiếu.
+
+\subsubsection{Kiểm soát truy cập theo vai trò}
+Tại \texttt{/admin}, \texttt{RequireAdmin} cho phép nhân viên (Staff),
+quản lý rạp (Manager) và quản trị viên (Admin) vào khu vực quản trị.
+Riêng các trang quản lý phim và thể loại dùng chung một tuyến cha
+không thêm đoạn nào vào URL và chỉ cho phép Admin truy cập.
+
+Trên trang quản lý suất chiếu, Manager chỉ thấy các cụm rạp mình phụ trách.
+Core API kiểm tra quyền trên từng yêu cầu, độc lập với giao diện.
+Khi tra cứu, Manager chỉ xem được đơn tại các rạp mình phụ trách,
+còn Admin có thể xem đơn toàn hệ thống và hủy đơn đủ điều kiện.
+
+Khách vãng lai (Guest) và khách hàng đã đăng nhập (Customer) đều có
+thể đặt vé. Riêng hai trang lịch sử đặt vé và chi tiết đơn sử dụng
+\texttt{RequireCustomer}. Nếu khách chưa đăng nhập, ứng dụng lưu địa chỉ
+trang đang yêu cầu để đưa khách trở lại sau khi xác thực.
+
+\subsubsection{Tải giao diện và đồng bộ dữ liệu theo tuyến}
+% Slide tuần 8, tr. 39 — Tách mã theo route với React.lazy và Suspense.
+Phần lớn các trang dùng \texttt{React.lazy} để tải mã khi cần, giảm lượng
+mã tải lúc khởi động. Trong lúc chờ, \texttt{Suspense} hiển thị giao diện
+thay thế, chẳng hạn khung chờ dành sẵn chỗ cho từng thẻ phim.
+
+Trang quản lý thể loại dùng \texttt{route.lazy} để tải giao diện và hàm
+ghi dữ liệu (\texttt{action}). Hàm \texttt{loader} được khai báo sẵn nên
+có thể nạp danh sách song song với giao diện. Cả hai hàm chạy trên trình
+duyệt và gọi Core API. Trang và \texttt{loader} dùng chung bộ nhớ đệm
+TanStack Query~5 để tái sử dụng dữ liệu còn mới khi số trang và số mục
+mỗi trang trùng khớp.
+
+Các hộp thoại dùng \texttt{useFetcher} để gửi yêu cầu thêm, sửa hoặc xóa
+đến \texttt{action} mà không chuyển trang. Sau khi ghi thành công, ứng dụng
+làm mới danh sách thể loại. Khi sửa hoặc xóa, ứng dụng còn đánh dấu các
+truy vấn cần làm mới (danh sách và chi tiết phim).
+
+Nếu truy vấn thất bại, người dùng có thể thử lại ngay trên trang.
+Nếu trình duyệt không tải được mã giao diện, ứng dụng đề nghị tải lại trang.
+
+\clearpage
+\subsection{Tổ chức và tái sử dụng thành phần giao diện}
+\label{subsec:anhthu:component}
+
+\subsubsection{Phân cấp và vai trò của từng thành phần}
+Bên trong bố cục chung, mỗi trang gồm các thành phần giao diện (component)
+lồng nhau. Hình~\ref{fig:anhthu:components} trình bày ba nhánh tiêu biểu của cây thành phần.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[atbase]
+  % Các provider lồng nhau từ trái sang phải trong StrictMode.
+  \node[fill=anhthuWash,minimum width=15.65cm,minimum height=1.18cm,
+    font=\sffamily\fontsize{10}{12}\selectfont,rounded corners=4pt] (wrap) at (0,0)
+    {\textbf{Các thành phần cung cấp dữ liệu và chức năng chung (từ ngoài vào trong)}\\[4pt]
+     ThemeProvider \enspace\textbar\enspace QueryClientProvider \enspace\textbar\enspace
+     AuthProvider \enspace\textbar\enspace BookingProvider \enspace\textbar\enspace RouterProvider};
+  \node[athead,minimum width=5.8cm,minimum height=.8cm] (shell) at (0,-1.46)
+    {RootLayout chứa \texttt{<Outlet />}};
+  \draw[atvia] (wrap.south) -- (shell.north);
+  \draw[atvia] (shell.south) -- (0,-2.62);
+  \draw[atvia] (-5.3,-2.62) |- (0,-2.22) -| (5.3,-2.62);
+  % Quan hệ khi hiển thị thành công, bỏ qua phần tử HTML thuần.
+  \foreach \x/\title/\page/\atChilda/\atChildb/\atChildc/\atChildd/\ea/\eb/\ec/\ed in {
+    -5.3/Danh mục phim/MovieListPage/MovieGrid/MovieCard/MoviePoster/{}/atline/atline/atvia/atline,
+    0/Chọn ghế/SeatMapPage/SeatSession/SeatHoldBoundary/SeatPicker/SeatMap/atvia/atline/atvia/atline,
+    5.3/Hoàn tất đặt vé/CheckoutShowtimePage/CheckoutBooking/CheckoutHoldBoundary/CheckoutPage/CheckoutSummary/atline/atline/atvia/atvia}{
+    \begin{scope}[shift={(\x,0)}]
+      \node[fill=anhthuMint,text=anhthuTeal,minimum width=5.02cm,
+        minimum height=1.08cm,rounded corners=3pt] at (0,-3.16)
+        {\textbf{\page}\\[2pt]\title};
+      \draw[\ea] (-2.08,-3.7) |- (-1.72,-4.18);
+      \draw[\eb] (-1.78,-4.47) |- (-1.42,-4.91);
+      \draw[\ec] (-1.48,-5.2) |- (-1.12,-5.64);
+      \node[anchor=west] at (-1.59,-4.18) {\atChilda};
+      \node[anchor=west] at (-1.29,-4.91) {\atChildb};
+      \node[anchor=west] at (-.99,-5.64) {\atChildc};
+      \ifdim\x pt>-1pt
+        \draw[\ed] (-1.18,-5.93) |- (-.82,-6.37);
+        \node[anchor=west,text=anhthuTeal,font=\sffamily\small\bfseries]
+          at (-.69,-6.37) {\atChildd};
+      \fi
+    \end{scope}
+  }
+  \draw[anhthuLine!60,line width=.6pt] (-7.75,-7) -- (7.75,-7);
+  \node[fill=white,inner xsep=9pt] at (0,-7) {\textbf{Các mô-đun hỗ trợ giao diện}};
+  \foreach \x/\title/\detail in {
+    -5.3/Giao diện/{Button, Dialog, DataTable},
+    0/Hook xử lý đặt vé/{useBooking, useSeatHold},
+    5.3/Giao tiếp với API/{catalogApi, seatHoldApi}}{
+    \node at (\x,-7.83) {\textbf{\title}\\[3pt]\detail};
+  }
+  \node[fill=anhthuWash,minimum width=15.65cm,minimum height=.77cm,
+    rounded corners=3pt] at (0,-8.81)
+    {\textbf{packages/shared}\qquad Kiểm tra dữ liệu, quy tắc chọn ghế, tính giá và định dạng};
+\end{tikzpicture}
+\caption[Cây component trong quy trình đặt vé]{Các nhánh tiêu biểu của cây
+component. Nét liền biểu thị quan hệ cha con trực tiếp. Nét chấm cho biết
+sơ đồ đã lược bớt các thành phần trung gian.}
+\label{fig:anhthu:components}
+\end{figure}
+
+\texttt{SeatSession} điều phối việc giữ ghế. Qua \texttt{SeatHoldBoundary},
+khách có thể tiếp tục lượt giữ hiện có. Khi khách chọn ghế mới,
+\texttt{SeatPicker} lấy dữ liệu của suất chiếu để \texttt{SeatMap} hiển thị
+sơ đồ và phần tóm tắt.
+
+Ở bước xác nhận, \texttt{CheckoutHoldBoundary} kiểm tra hoặc khôi phục
+lượt giữ theo suất chiếu. \texttt{CheckoutSummary} hiển thị chi phí, còn
+\texttt{CheckoutBooking} xử lý yêu cầu tạo đơn.
+
+\subsubsection{Tái sử dụng thành phần thông qua props}
+% Slide tuần 5, tr. 33, 47 — Props chỉ đọc, hàm xử lý sự kiện và tái sử dụng component.
+Thành phần cha truyền dữ liệu và hàm xử lý sự kiện qua props. Chẳng hạn,
+\texttt{SeatButton} nhận trạng thái ghế và hàm xử lý từ \texttt{BookingSeat}
+nên có thể hiển thị độc lập với phiên đặt vé.
+
+Cùng một ô tìm kiếm nhận hàm xử lý khác nhau tùy trang. Khi người dùng
+chọn gợi ý, trang chủ mở chi tiết phim, còn trang quản lý lọc danh sách phim.
+
+\subsubsection{Bố cục thích ứng và chủ đề giao diện}
+% Slide tuần 2, tr. 49, 57 — Bố cục thích ứng và CSS Grid.
+Danh mục phim dùng CSS Grid theo hướng mobile-first. Với Tailwind CSS~4,
+bố cục mặc định có hai cột, tăng lên ba ở \texttt{md} và bốn ở \texttt{xl}.
+Thanh điều hướng dùng Flexbox để xuống dòng khi cần. Các thành phần
+shadcn/ui dùng chung biến màu CSS cho hai chế độ sáng và tối.
+
+\clearpage
+\subsection{Luồng dữ liệu Flux trong quy trình đặt vé}
+\label{subsec:anhthu:flux}
+
+\subsubsection{Chia sẻ trạng thái giữa các bước đặt vé}
+Trang xác nhận vẫn cần danh sách ghế sau khi khách rời trang chọn ghế.
+Để hai trang dùng chung lựa chọn, CineVN đặt \texttt{BookingProvider}
+bên ngoài \texttt{RouterProvider} (Hình~\ref{fig:anhthu:components}).
+
+% Slide tuần 7, tr. 10, 23, 29 — Ánh xạ Flux sang useReducer, reducer thuần và Context.
+CineVN vận dụng luồng dữ liệu một chiều của Flux~\cite{anhthu-csc13008}
+(Hình~\ref{fig:anhthu:flux}). \texttt{BookingProvider} và \texttt{bookingReducer}
+cùng đảm nhiệm vai trò Store. \texttt{BookingProvider} dùng \texttt{useReducer} để lưu trạng
+thái và cập nhật theo quy tắc của reducer. Qua \texttt{useBooking}, giao diện
+nhận trạng thái và hàm \texttt{dispatch} từ \texttt{BookingContext}.
+
+Trong Flux nguyên bản, Dispatcher trung tâm điều phối nhiều Store.
+Ở CineVN, \texttt{dispatch} gửi hành động đến một reducer. Hành động đặt vé
+là đối tượng mô tả sự kiện, khác với hàm \texttt{action} của tuyến.
+Hook và thành phần giao diện phụ trách gọi API.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[atbase,
+  stage/.style={fill=anhthuWash,rounded corners=4pt,
+    minimum width=4.42cm,minimum height=1.22cm},
+  cluster/.style={stage,minimum height=2.76cm},
+  remote/.style={cluster,fill=anhthuMint,text=anhthuTeal}]
+  % Chu trình đọc và cập nhật trạng thái của giao diện.
+  \node[stage] (read) at (-5.05,0)
+    {\textbf{useBooking}\\[2pt]Đọc trạng thái chung};
+  \node[stage] (ctx) at (.29,0)
+    {\textbf{BookingContext}\\[2pt]Chia sẻ dữ liệu đặt vé};
+  \node[stage] (provider) at (5.61,0)
+    {\textbf{BookingProvider}\\[2pt]Quản lý trạng thái};
+  \node[stage,minimum height=1.63cm] (edit) at (-5.05,-2.26)
+    {\textbf{Thao tác tại trang}\\[2pt]Chọn ghế, bắp nước,\\[1pt]nhập thông tin liên hệ};
+  \node[athead,minimum width=4.42cm,minimum height=1.22cm] (send) at (.29,-2.26)
+    {\textbf{dispatch}\\[2pt]Gửi \texttt{\{type, payload\}}};
+  \node[stage] (reduce) at (5.61,-2.26)
+    {\textbf{bookingReducer}\\[2pt]Tính trạng thái mới};
+  \draw[atflow] (provider) -- (ctx);
+  \draw[atflow] (ctx) -- (read);
+  \draw[atflow] (edit) -- (send);
+  \draw[atflow] (send) -- (reduce);
+  \draw[atflow] (reduce) -- node[left=4pt]{Trạng thái mới} (provider);
+  % Ba cặp yêu cầu và phản hồi, cùng phát hành động qua dispatch.
+  % Hàng cuối là trường hợp thử lại, không phải mọi lần chuyển sang thanh toán.
+  \node[cluster] (events) at (-5.05,-5.44) {};
+  \node[remote] (handlers) at (.29,-5.44) {};
+  \node[remote] (server) at (5.61,-5.44) {};
+  \foreach \x/\heading/\tone in {
+    -5.05/Bước đặt vé/anhthuInk,.29/Xử lý tại trình duyệt/anhthuTeal,5.61/Core API/anhthuTeal}{
+    \node[text=\tone] at (\x,-4.46) {\textbf{\heading}};
+    \draw[draw=\tone!30!white] (\x-1.96,-4.79) -- (\x+1.96,-4.79);
+  }
+  \foreach \y/\eventname/\handler/\task in {
+    -5.16/Xác nhận giữ ghế/useSeatHold/Kiểm tra và giữ ghế,
+    -5.80/Xác nhận đặt vé/CheckoutBooking/Tạo đơn đặt vé,
+    -6.44/Thử lại thanh toán/CheckoutPayment/Cấp liên kết thanh toán}{
+    \node at (-5.05,\y) {\eventname};
+    \node[text=anhthuTeal] at (.29,\y) {\handler};
+    \node[text=anhthuTeal] at (5.61,\y) {\task};
+    \draw[atflow] (-2.84,\y) -- (-1.92,\y);
+    \draw[atcall] (2.50,\y+.095) -- (3.40,\y+.095);
+    \draw[atcall] (3.40,\y-.095) -- (2.50,\y-.095);
+  }
+  \draw[atflow] (read.west) -- (-7.86,0) |- (events.west);
+  \draw[atflow] (-7.86,-2.26) -- (edit.west);
+  \fill[anhthuInk] (-7.86,-2.26) circle (2.4pt);
+  \draw[atflow] (handlers) -- node[right=4pt]{Cập nhật trạng thái} (send);
+\end{tikzpicture}
+\caption[Luồng dữ liệu trong quy trình đặt vé]{Luồng dữ liệu trong quy trình
+đặt vé. Mũi tên liền biểu thị xử lý trong trình duyệt. Mũi tên đứt biểu thị
+yêu cầu gửi đến Core API và phản hồi tương ứng trên từng hàng.}
+\label{fig:anhthu:flux}
+\end{figure}
+
+\subsubsection{Cập nhật lựa chọn trong trình duyệt}
+Khi khách chọn hoặc bỏ chọn ghế, \texttt{BookingSeat} gửi hành động
+\texttt{TOGGLE\_SEAT}. Reducer cập nhật danh sách ghế để sơ đồ đánh dấu
+lựa chọn và phần tóm tắt tính lại tiền vé theo bảng giá.
+
+Mỗi đơn được chọn tối đa tám ghế. Khi đạt giới hạn, khách vẫn có thể bỏ chọn.
+Vì reducer là hàm thuần, chỉ cần trạng thái ban đầu và hành động đầu vào
+để kiểm thử quy tắc này.
+
+Trước khi gửi yêu cầu giữ ghế, phần tóm tắt đối chiếu lựa chọn với sơ đồ
+để phát hiện ghế lẻ. Ví dụ, nếu giữa hai ghế đã bán còn hai ghế trống
+liền nhau, chọn một ghế sẽ khiến ghế còn lại bị cô lập.
+
+\clearpage
+\subsubsection{Đồng bộ tình trạng ghế và xác nhận lượt giữ}
+Trước khi máy chủ xác nhận lượt giữ, nhiều khách có thể chọn cùng một ghế.
+Vì vậy, \texttt{useQuery} thường cập nhật sơ đồ theo suất chiếu mỗi 5 giây
+khi thẻ trình duyệt đang hiển thị và khách còn có thể đổi lựa chọn.
+
+Sau khi nhận dữ liệu mới, nếu được phép cập nhật lựa chọn, \texttt{useEffect}
+gọi \texttt{dispatch} với hành động \texttt{SYNC\_SEAT\_AVAILABILITY}.
+Reducer đối chiếu theo ID, loại ghế không còn trống và lưu nhãn ghế
+để thông báo. Reducer bỏ qua kết quả của suất khác hoặc khi đã có lượt giữ.
+
+Khi \texttt{useSeatHold} gửi yêu cầu giữ ghế, giao diện tạm khóa lựa chọn
+và dừng cập nhật định kỳ. Máy chủ kiểm tra lại suất chiếu, tình trạng ghế
+và quy tắc ghế lẻ. Nếu có xung đột, giao diện tải lại sơ đồ để khách chọn lại.
+
+Khi giữ ghế thành công, \texttt{useSeatHold} gửi hành động \texttt{SET\_HOLD}.
+Reducer chỉ ghi nhận lượt giữ nếu suất chiếu và danh sách ghế khớp với
+lựa chọn hiện tại. Ứng dụng chuyển bước khi mã lượt giữ đã ghi nhận
+trùng với mã máy chủ trả về. Nếu mất phản hồi, ứng dụng truy vấn lượt giữ
+của phiên hiện tại vì sơ đồ ghế chưa cho biết ai đang giữ ghế.
+
+\subsubsection{Thời hạn và quyền sở hữu lượt giữ}
+% Slide tuần 6, tr. 41–43 — Đồng bộ hóa và dọn dẹp trong useEffect.
+Mỗi lượt giữ có hiệu lực trong 10 phút. Khi khách quay lại thẻ trình duyệt,
+đồng hồ tính lại thời gian còn lại từ mốc hết hạn do máy chủ trả về và
+giờ trên thiết bị. Ứng dụng dọn bộ hẹn giờ và gỡ các hàm xử lý sự kiện
+khi ngừng theo dõi. Máy chủ kiểm tra hạn giữ ghế khi tạo đơn.
+
+Khi khách vãng lai đăng nhập bằng tài khoản khách hàng, hệ thống chuyển
+lượt giữ ghế còn hiệu lực sang tài khoản đó và giữ nguyên thời điểm hết hạn.
+Nếu tài khoản đã có lượt giữ khác, khách chọn một trong hai lượt và
+phải xác nhận nếu muốn nhả ghế đang giữ bằng tài khoản.
+Ứng dụng chỉ trở về sơ đồ đổi ghế khi lượt giữ cũ kết thúc.
+
+\subsubsection{Tạo đơn và chuyển sang thanh toán}
+Khi khách đổi số lượng combo, giao diện gửi \texttt{SET\_COMBO\_QTY} và
+tính lại tổng tiền. Với khách vãng lai, React Hook Form quản lý biểu mẫu,
+Zod kiểm tra thông tin liên hệ và ứng dụng giữ bản nháp qua các bước.
+
+\texttt{CheckoutBooking} ghi nhận mã yêu cầu trước khi gửi đơn. Core API
+tính lại tổng tiền và yêu cầu khách xác nhận lại nếu giá thay đổi.
+Khi nhận \texttt{BOOKING\_SETTLED}, reducer chỉ cập nhật đơn nếu mã
+yêu cầu khớp với yêu cầu đang chờ.
+
+Nếu chưa rõ kết quả, ứng dụng có thể gửi lại cùng nội dung và
+\texttt{Idempotency-Key} khi tài khoản hoặc phiên khách vãng lai vẫn như cũ.
+Yêu cầu gốc chỉ lưu trong RAM, mất khi tải lại trang và chỉ được gửi lại
+trong 24 giờ từ lúc chuẩn bị. Core API nhận diện yêu cầu trùng theo chủ
+sở hữu, thao tác và khóa trong thời hạn cấu hình, mặc định 24 giờ.
+
+Khi khách thử thanh toán lại, \texttt{CheckoutPayment} yêu cầu liên kết
+cho cùng đơn. Nếu đơn đủ điều kiện, Core API dùng lại phiên còn hạn hoặc
+tạo phiên mới. Dịch vụ thanh toán báo kết quả qua webhook. Khi khách
+trở về, ứng dụng tra cứu đơn theo mã đặt chỗ. Khách vãng lai cần nhập
+thêm email hoặc số điện thoại.
+
+\clearpage
+\subsection{Phân loại và đồng bộ trạng thái}
+\label{subsec:anhthu:state}
+
+\subsubsection{Phạm vi sử dụng và vòng đời của dữ liệu}
+% Slide tuần 8, tr. 2–4, 7–8 — Phân loại trạng thái, dữ liệu dẫn xuất và đồng bộ dữ liệu máy chủ.
+Bảng~\ref{tab:anhthu:state} phân loại trạng thái theo nguồn và phạm vi sử dụng~\cite{anhthu-csc13008}.
+Số ghế, tiền vé và tổng tiền tạm tính được suy ra từ lựa chọn và bảng giá
+khi hiển thị. Core API xác định số tiền cuối cùng khi tạo đơn.
+
+\begin{table}[!htbp]
+\centering
+\caption{Nơi lưu, vòng đời và cách đồng bộ trạng thái}
+\label{tab:anhthu:state}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.06}
+\newcommand{\atCell}[1]{\raggedright #1}
+\begin{tabular}{@{}p{3.55cm}p{3.30cm}p{3.05cm}p{5.15cm}@{}}
+\toprule
+\atCell{\textbf{Loại và nơi lưu}} &
+\atCell{\textbf{Ví dụ}} &
+\atCell{\textbf{Vòng đời}} &
+\atCell{\textbf{Lý do và cách đồng bộ}} \tabularnewline
+\midrule
+\atCell{\textbf{Dữ liệu máy chủ}\par Bộ nhớ đệm TanStack Query} &
+\atCell{Phim, suất chiếu, tình trạng ghế.} &
+\atCell{\texttt{gcTime} là thời gian giữ dữ liệu khi không còn ai theo dõi truy vấn.} &
+\atCell{\texttt{staleTime} quy định thời gian dữ liệu còn mới. Sơ đồ ghế có lịch cập nhật riêng.} \tabularnewline
+\addlinespace
+\atCell{\textbf{Tham số URL}\par React Router} &
+\atCell{Mã suất chiếu, bộ lọc và số trang.} &
+\atCell{Giữ nguyên khi tải lại hoặc chia sẻ URL.} &
+\atCell{Khi đổi bộ lọc, ứng dụng trở về trang~1 và cập nhật điều kiện truy vấn.} \tabularnewline
+\addlinespace
+\atCell{\textbf{Đặt vé dùng chung}\par BookingProvider, \texttt{useReducer}} &
+\atCell{Ghế đã chọn, bản sao lượt giữ và combo.} &
+\atCell{Qua các bước đặt vé trong SPA.} &
+\atCell{BookingContext chia sẻ lựa chọn. Reducer đặt lại trạng thái khi đổi suất.} \tabularnewline
+\addlinespace
+\atCell{\textbf{Phiên đăng nhập}\par AuthProvider, \texttt{apiClient}} &
+\atCell{Tài khoản và mã truy cập trong RAM.} &
+\atCell{Mã truy cập có hạn, mất khi tải lại trang.} &
+\atCell{AuthContext chia sẻ tài khoản. Máy chủ cấp mã truy cập mới nếu mã làm mới trong cookie còn hiệu lực.} \tabularnewline
+\addlinespace
+\atCell{\textbf{Khách vãng lai}\par \texttt{apiClient}} &
+\atCell{Mã phiên khách trong RAM.} &
+\atCell{Mất khi tải lại trang.} &
+\atCell{Mã phiên xác định chủ lượt giữ và được xóa sau khi chuyển quyền thành công.} \tabularnewline
+\addlinespace
+\atCell{\textbf{Chủ đề giao diện}\par ThemeContext, \texttt{localStorage}} &
+\atCell{Chế độ sáng hoặc tối.} &
+\atCell{Qua nhiều phiên nếu cho phép lưu.} &
+\atCell{Trình duyệt lưu chế độ đã chọn để áp dụng khi mở lại trang.} \tabularnewline
+\addlinespace
+\atCell{\textbf{Trạng thái cục bộ}\par \texttt{useState}} &
+\atCell{Từ khóa đang nhập, trạng thái mở hộp gợi ý.} &
+\atCell{Đến khi ô tìm kiếm bị gỡ khỏi trang.} &
+\atCell{Ô tìm kiếm cập nhật ngay khi nhập. Truy vấn gợi ý chờ 300~ms sau lần gõ cuối.} \tabularnewline
+\addlinespace
+\atCell{\textbf{Biểu mẫu}\par React Hook Form} &
+\atCell{Email nhận vé và lỗi nhập liệu.} &
+\atCell{Theo suất chiếu và người đặt vé.} &
+\atCell{Zod kiểm tra dữ liệu. Bản nháp liên hệ được lưu trong phiên đặt vé.} \tabularnewline
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Khôi phục trạng thái khi tải lại trang}
+Khi tải lại trang, ứng dụng đọc lại bộ lọc phim từ URL. Các dữ liệu chỉ
+lưu trong bộ nhớ như lựa chọn bắp nước, bản nháp liên hệ và mã truy cập
+đều bị mất.
+
+Nếu cookie làm mới phiên (\texttt{HttpOnly}) còn hiệu lực, ứng dụng có thể
+nhận mã truy cập mới và khôi phục lượt giữ của tài khoản cho suất chiếu
+đang xem. Khách vãng lai phải chọn lại ghế vì mã phiên đã mất. Khi người
+dùng đổi tài khoản, ứng dụng xóa lựa chọn cũ và kiểm tra lượt giữ của
+tài khoản mới.
+
+\endgroup

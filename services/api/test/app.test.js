@@ -18,7 +18,6 @@ import { buildHelmetMiddleware, createGlobalRateLimiter } from '../src/middlewar
 import { validateBody, validateParams, validateQuery } from '../src/middlewares/validate.js';
 import { getCloudinaryCloudName } from '../src/utils/posterUrl.js';
 
-
 describe('@cinema/api base app', () => {
   const app = createApp();
 
@@ -68,6 +67,36 @@ describe('@cinema/api base app', () => {
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe('3.1.0');
     expect(res.body.paths['/health']).toBeDefined();
+
+    // Booking security schemes & standardized error response schemas (#22)
+    expect(res.body.paths['/api/v1/bookings'].post.security).toEqual([
+      { bearerAuth: [] },
+      { guestToken: [] },
+    ]);
+    for (const [pathKey, method] of [
+      ['/api/v1/bookings/lookup', 'post'],
+      ['/api/v1/bookings/{id}/payment-sessions', 'post'],
+      ['/api/v1/bookings/{id}/cancel', 'post'],
+    ]) {
+      expect(res.body.paths[pathKey][method].security).toEqual([{ bearerAuth: [] }, {}]);
+    }
+    for (const [pathKey, method] of [
+      ['/api/v1/bookings', 'post'],
+      ['/api/v1/bookings/lookup', 'post'],
+      ['/api/v1/bookings/me', 'get'],
+      ['/api/v1/bookings/{id}', 'get'],
+      ['/api/v1/bookings/{id}/payment-sessions', 'post'],
+      ['/api/v1/bookings/{id}/cancel', 'post'],
+    ]) {
+      const responses = res.body.paths[pathKey][method].responses;
+      for (const code of ['400', '429', '500']) {
+        expect(responses[code], `${method.toUpperCase()} ${pathKey} missing ${code}`).toBeDefined();
+        expect(
+          responses[code].content?.['application/json']?.schema?.properties?.error,
+          `${method.toUpperCase()} ${pathKey} ${code} missing apiErrorResponse schema`,
+        ).toBeDefined();
+      }
+    }
   });
 
   it('GET /share/movies/:slug escapes HTML to prevent XSS', async () => {
@@ -88,7 +117,14 @@ describe('@cinema/api base app', () => {
       },
       showtimeModel: {
         async listShareShowtimes() {
-          return [{ startsAt: '2026-12-20T12:00:00Z', format: '2D', cinemaName: 'Rạp <1>', screenName: 'Screen 1' }];
+          return [
+            {
+              startsAt: '2026-12-20T12:00:00Z',
+              format: '2D',
+              cinemaName: 'Rạp <1>',
+              screenName: 'Screen 1',
+            },
+          ];
         },
       },
     });
@@ -99,23 +135,37 @@ describe('@cinema/api base app', () => {
     expect(res.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(res.text).toContain('property="og:image"');
     expect(res.text).toContain('http://localhost:5173/images/movies/demo.svg');
-    expect(res.headers['content-security-policy']).toMatch(/img-src [^;]*http:\/\/localhost:5173(?: |;|$)/);
+    expect(res.headers['content-security-policy']).toMatch(
+      /img-src [^;]*http:\/\/localhost:5173(?: |;|$)/,
+    );
     expect(res.text).toContain('Rạp &lt;1&gt;');
   });
 
   it('allows only local poster paths and the configured Cloudinary cloud', () => {
-    expect(resolveSharePosterUrl('/images/movies/demo.svg', {
-      clientOrigin: 'https://cinevn.example', cloudinaryCloudName: 'cinevn-demo',
-    })).toBe('https://cinevn.example/images/movies/demo.svg');
-    expect(resolveSharePosterUrl('https://res.cloudinary.com/cinevn-demo/image/upload/posters/demo.jpg', {
-      cloudinaryCloudName: 'cinevn-demo',
-    })).toBe('https://res.cloudinary.com/cinevn-demo/image/upload/posters/demo.jpg');
-    expect(resolveSharePosterUrl('https://res.cloudinary.com/other-cloud/image/upload/demo.jpg', {
-      cloudinaryCloudName: 'cinevn-demo',
-    })).toBeNull();
-    expect(resolveSharePosterUrl('https://evil.example/images/demo.jpg', {
-      cloudinaryCloudName: 'cinevn-demo',
-    })).toBeNull();
+    expect(
+      resolveSharePosterUrl('/images/movies/demo.svg', {
+        clientOrigin: 'https://cinevn.example',
+        cloudinaryCloudName: 'cinevn-demo',
+      }),
+    ).toBe('https://cinevn.example/images/movies/demo.svg');
+    expect(
+      resolveSharePosterUrl(
+        'https://res.cloudinary.com/cinevn-demo/image/upload/posters/demo.jpg',
+        {
+          cloudinaryCloudName: 'cinevn-demo',
+        },
+      ),
+    ).toBe('https://res.cloudinary.com/cinevn-demo/image/upload/posters/demo.jpg');
+    expect(
+      resolveSharePosterUrl('https://res.cloudinary.com/other-cloud/image/upload/demo.jpg', {
+        cloudinaryCloudName: 'cinevn-demo',
+      }),
+    ).toBeNull();
+    expect(
+      resolveSharePosterUrl('https://evil.example/images/demo.jpg', {
+        cloudinaryCloudName: 'cinevn-demo',
+      }),
+    ).toBeNull();
   });
 
   it('uses the fixed Cloudinary cloud and a clean share URL when optional env values are empty', async () => {
@@ -140,7 +190,11 @@ describe('@cinema/api base app', () => {
             };
           },
         },
-        showtimeModel: { async listShareShowtimes() { return []; } },
+        showtimeModel: {
+          async listShareShowtimes() {
+            return [];
+          },
+        },
         clientOrigin: '',
         publicApiUrl: 'https://api.cinevn.example',
         cloudinaryCloudName,
@@ -160,8 +214,16 @@ describe('@cinema/api base app', () => {
 
   it('validates share slugs and returns 404 when the movie does not exist', async () => {
     const shareApp = createApp({
-      catalogModel: { async findMovieBySlug() { return null; } },
-      showtimeModel: { async listShareShowtimes() { return []; } },
+      catalogModel: {
+        async findMovieBySlug() {
+          return null;
+        },
+      },
+      showtimeModel: {
+        async listShareShowtimes() {
+          return [];
+        },
+      },
     });
 
     const missingMovie = await request(shareApp).get('/share/movies/unknown-movie');
@@ -199,6 +261,8 @@ describe('@cinema/api base app', () => {
   it('enforces real secrets & DB URL in production while keeping dev/test defaults', () => {
     const devEnv = loadEnv({ NODE_ENV: 'development' });
     expect(devEnv.JWT_ACCESS_SECRET).toContain('dev_jwt_access_secret');
+    expect(devEnv.COOKIE_SECURE).toBe(false);
+    expect(loadEnv({ NODE_ENV: 'development', COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
 
     const { privateKey } = generateKeyPairSync('ed25519');
     const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' });
@@ -228,13 +292,15 @@ describe('@cinema/api base app', () => {
       expect(() =>
         loadEnv({
           ...baseProdEnv,
-          CORE_DATABASE_URL: 'postgresql://prod_user:core_dev_pass@db.prod.internal:5432/cinema_core',
+          CORE_DATABASE_URL:
+            'postgresql://prod_user:core_dev_pass@db.prod.internal:5432/cinema_core',
         }),
       ).toThrow(/Insecure production environment/);
       expect(() =>
         loadEnv({
           ...baseProdEnv,
-          CORE_DATABASE_URL: 'postgresql://prod_user:%63ore_dev_pass@db.prod.internal:5432/cinema_core',
+          CORE_DATABASE_URL:
+            'postgresql://prod_user:%63ore_dev_pass@db.prod.internal:5432/cinema_core',
         }),
       ).toThrow(/Insecure production environment/);
       expect(() =>
@@ -249,12 +315,20 @@ describe('@cinema/api base app', () => {
           SERVICE_TOKEN_PRIVATE_KEY_PEM: otherPem,
         }),
       ).toThrow(/Environment validation failed/);
+      expect(() =>
+        loadEnv({
+          NODE_ENV: 'test',
+          COOKIE_SECURE: 'invalid',
+        }),
+      ).toThrow(/Environment validation failed/);
     } finally {
       errSpy.mockRestore();
     }
 
     const prodEnv = loadEnv(baseProdEnv);
     expect(prodEnv.NODE_ENV).toBe('production');
+    expect(prodEnv.COOKIE_SECURE).toBe(true);
+    expect(loadEnv({ ...baseProdEnv, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
   });
 
   it('returns 429 RATE_LIMITED with Retry-After and requestId when requests exceed global rate limit', async () => {
@@ -312,9 +386,15 @@ describe('@cinema/api base app', () => {
       ),
     });
 
-    testApp.post('/test-validate/:id', validateParams(z.object({ id: z.string().uuid() })), validateQuery(z.object({ page: z.coerce.number().int().min(1) })), validateBody(nestedBodySchema), (_req, res) => {
-      res.json({ ok: true });
-    });
+    testApp.post(
+      '/test-validate/:id',
+      validateParams(z.object({ id: z.string().uuid() })),
+      validateQuery(z.object({ page: z.coerce.number().int().min(1) })),
+      validateBody(nestedBodySchema),
+      (_req, res) => {
+        res.json({ ok: true });
+      },
+    );
     testApp.use(errorHandler);
 
     const badParams = await request(testApp)
@@ -399,29 +479,19 @@ describe('@cinema/api base app', () => {
   });
 
   it('parses TRUST_PROXY environment values correctly', () => {
-    expect(
-      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'true' }).TRUST_PROXY,
-    ).toBe(true);
+    expect(loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
 
-    expect(
-      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'false' }).TRUST_PROXY,
-    ).toBe(false);
+    expect(loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false);
 
-    expect(
-      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '1' }).TRUST_PROXY,
-    ).toBe(1);
+    expect(loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
 
-    expect(
-      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'loopback' }).TRUST_PROXY,
-    ).toBe('loopback');
+    expect(loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'loopback' }).TRUST_PROXY).toBe('loopback');
 
-    expect(
-      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'loopback, 10.0.0.0/8' }).TRUST_PROXY,
-    ).toBe('loopback, 10.0.0.0/8');
+    expect(loadEnv({ NODE_ENV: 'test', TRUST_PROXY: 'loopback, 10.0.0.0/8' }).TRUST_PROXY).toBe(
+      'loopback, 10.0.0.0/8',
+    );
 
-    expect(
-      loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '::1' }).TRUST_PROXY,
-    ).toBe('::1');
+    expect(loadEnv({ NODE_ENV: 'test', TRUST_PROXY: '::1' }).TRUST_PROXY).toBe('::1');
 
     expect(loadEnv({ NODE_ENV: 'test' }).TRUST_PROXY).toBe(false);
 

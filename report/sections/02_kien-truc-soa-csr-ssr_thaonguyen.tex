@@ -8,8 +8,8 @@ Hệ thống gồm một SPA React và ba dịch vụ Express: Core API, Payment
 Notification. Hình~\ref{fig:thaonguyen:soa} mô tả các đường gọi chính; mũi tên
 chỉ hướng khởi tạo yêu cầu, không vẽ riêng mọi phản hồi HTTP. Mã nguồn nằm
 trong một monorepo nhưng các dịch vụ có tiến trình, cấu hình và migration
-riêng. Sơ đồ phản ánh commit ứng dụng \texttt{c4f3e14}; không giả định các
-nhánh đang review đã được triển khai.
+riêng. Sơ đồ phản ánh commit được sử dụng để đánh giá \texttt{9f2a737}
+trên \texttt{main}.
 
 \begin{figure}[htbp]
 \centering
@@ -122,7 +122,8 @@ sang SPA. Đây là HTML dựng bởi Express, không phải React SSR/hydration
 toàn bộ ứng dụng. Nội dung HTML sẵn có giúp phía đọc link xem metadata mà
 không phải thực thi SPA. Trang share không thay thế luồng đặt vé tương tác.
 
-Đo cùng phim \texttt{bat-ca-ba-tay-2026}, cùng stack/commit. Môi trường,
+Đo cùng phim \texttt{bat-ca-ba-tay-2026}, cùng stack/commit \texttt{9f2a737}.
+Môi trường,
 raw samples và phương pháp đầy đủ ở mục~\ref{sec:thaonguyen:hieu-nang} và
 \path{docs/PERFORMANCE-MEASUREMENTS.md}.
 
@@ -132,14 +133,14 @@ raw samples và phương pháp đầy đủ ở mục~\ref{sec:thaonguyen:hieu-n
 \toprule
 Chỉ số & Trang phim CSR & Trang share SSR \\
 \midrule
-HTTP trung vị (ms), 20 mẫu & 7.97 & 8.45 \\
-HTTP p95 (ms), 20 mẫu & 9.77 & 11.51 \\
-Lighthouse Desktop, trung vị 3 lượt & 92 & 100 \\
-FCP trung vị (ms) & 258 & 190 \\
-LCP trung vị (ms) & 578 & 222 \\
-TBT trung vị (ms) & 8 & 0 \\
-CLS trung vị & 0.174 & 0 \\
-JS tải ban đầu, kB gzip & 201.348 & 0 \\
+HTTP trung vị (ms), 20 mẫu & 9.62 & 17.42 \\
+HTTP p95 (ms), 20 mẫu & 13.85 & 27.93 \\
+Lighthouse Desktop, trung vị 3 lượt & 100 (100--100) & 100 (100--100) \\
+FCP trung vị (ms) & 300 & 210 \\
+LCP trung vị (ms) & 656 & 296 \\
+TBT trung vị (ms) & 2 & 0 \\
+CLS trung vị & 0.008394 & 0 \\
+JS tải ban đầu, kB gzip & 189.939 & 0 \\
 \bottomrule
 \end{tabular}
 \caption{Hai trang hiện hữu trên snapshot local; không coi chúng có chức năng tương đương.}
@@ -148,11 +149,17 @@ JS tải ban đầu, kB gzip & 201.348 & 0 \\
 
 HTTP CSR trong phép đo chỉ cộng HTML và API chi tiết phim; không gồm tải
 JS/CSS, render hoặc các request khác của trang. HTML SSR đã có lịch chiếu.
-Do đó 7.97 so với 8.45 ms không có nghĩa CSR hiển thị nhanh hơn SSR.
+Do đó 9.62 so với 17.42 ms không có nghĩa CSR hiển thị nhanh hơn SSR: hai
+đường đo có payload và phạm vi khác nhau.
 Lighthouse đo các trang trong trình duyệt với Desktop simulated throttling;
 FCP/LCP không phải các số HTTP trên được đổi tên. Trong snapshot này, trang
 SSR có LCP thấp hơn và không tải JS, nhưng cũng ít UI/chức năng hơn SPA.
 Không suy rộng thành kết luận SSR luôn nhanh hơn cho mọi ứng dụng.
 
-Hệ thống kết hợp SPA cho đặt vé/quản trị và SSR cho chia sẻ phim. Các việc
-còn lại gồm cải thiện CLS, đo Cloud/tải đồng thời và bổ sung queue bền vững.
+Lighthouse và bundle dùng lần đo mới nhất lúc 09:02 UTC ngày 28/12/2026;
+HTTP dùng lần đo lúc 07:22 UTC cùng ngày. CLS Movie CSR trung vị là
+0.008394 (dao động 0.008394--0.008411); kết quả vẫn
+phụ thuộc môi trường và không thay thế phép đo
+Cloud/tải đồng thời. Hệ thống kết hợp SPA cho đặt vé/quản trị và SSR cho
+chia sẻ phim. Các việc còn lại gồm đo Cloud/tải đồng thời và bổ sung queue
+bền vững.

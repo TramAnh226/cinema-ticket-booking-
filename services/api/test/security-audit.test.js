@@ -104,6 +104,32 @@ describe('Section 3.1 Security Audit (9-item verification)', () => {
       .setExpirationTime(Math.floor(Date.now() / 1000) - 60)
       .sign(secretKey);
 
+    const wrongIssuerToken = await new SignJWT({
+      role: ROLES.CUSTOMER,
+      cinemaIds: [],
+      tokenVersion: 2,
+    })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setSubject(userId)
+      .setIssuer('wrong-issuer')
+      .setAudience(env.JWT_AUDIENCE)
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .sign(secretKey);
+
+    const wrongAudienceToken = await new SignJWT({
+      role: ROLES.CUSTOMER,
+      cinemaIds: [],
+      tokenVersion: 2,
+    })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setSubject(userId)
+      .setIssuer(env.JWT_ISSUER)
+      .setAudience('wrong-audience')
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .sign(secretKey);
+
     const staleVersionToken = await signAccessToken({
       userId,
       role: ROLES.CUSTOMER,
@@ -111,7 +137,14 @@ describe('Section 3.1 Security Audit (9-item verification)', () => {
       tokenVersion: 1,
     });
 
-    for (const badToken of [tamperedToken, algNoneToken, expiredToken, staleVersionToken]) {
+    for (const badToken of [
+      tamperedToken,
+      algNoneToken,
+      expiredToken,
+      wrongIssuerToken,
+      wrongAudienceToken,
+      staleVersionToken,
+    ]) {
       const res = await request(app)
         .get('/api/v1/auth/me')
         .set('Authorization', `Bearer ${badToken}`);
@@ -212,11 +245,48 @@ describe('Section 3.1 Security Audit (9-item verification)', () => {
     expect(reuseRes.body.error.code).toBe('REFRESH_TOKEN_REUSED');
 
     // Legitimate rotated token from the same family is now also revoked!
-    const blockedNewest = await request(app)
-      .post('/api/v1/auth/refresh')
-      .set('Cookie', cookie2);
+    const blockedNewest = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie2);
     expect(blockedNewest.status).toBe(401);
     expect(blockedNewest.body.error.code).toBe('REFRESH_TOKEN_REUSED');
+
+    // When COOKIE_SECURE=true (default in production), refresh & logout Set-Cookie headers include Secure
+    const rawSecure = 'raw-refresh-token-secure-flag-at-least-32';
+    tokens.set(hashToken(rawSecure), {
+      id: crypto.randomUUID(),
+      user_id: userId,
+      token_hash: hashToken(rawSecure),
+      family_id: crypto.randomUUID(),
+      revoked_at: null,
+      expires_at: new Date(Date.now() + 600_000),
+    });
+
+    const prevCookieSecure = env.COOKIE_SECURE;
+    env.COOKIE_SECURE = true;
+    try {
+      const secureRefresh = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', `cinema_refresh_token=${rawSecure}`);
+      expect(secureRefresh.status).toBe(200);
+      const secureRefreshCookie = (secureRefresh.headers['set-cookie'] || []).find((c) =>
+        c.startsWith('cinema_refresh_token='),
+      );
+      expect(secureRefreshCookie).toContain('HttpOnly');
+      expect(secureRefreshCookie).toContain('Secure');
+      expect(secureRefreshCookie).toContain('SameSite=Strict');
+      expect(secureRefreshCookie).toContain('Path=/api/v1/auth');
+
+      const secureLogout = await request(app).post('/api/v1/auth/logout');
+      expect(secureLogout.status).toBe(200);
+      const clearedCookie = (secureLogout.headers['set-cookie'] || []).find((c) =>
+        c.startsWith('cinema_refresh_token='),
+      );
+      expect(clearedCookie).toContain('HttpOnly');
+      expect(clearedCookie).toContain('Secure');
+      expect(clearedCookie).toContain('SameSite=Strict');
+      expect(clearedCookie).toContain('Path=/api/v1/auth');
+    } finally {
+      env.COOKIE_SECURE = prevCookieSecure;
+    }
   });
 
   it('3. enforces RBAC 403 and scopeToCinema 404 anti-IDOR across cinemas', async () => {

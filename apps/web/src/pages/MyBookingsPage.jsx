@@ -36,14 +36,20 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { getMyBookingById, listMyBookings } from '@/lib/bookingApi';
 
 const VALID_STATUS_FILTERS = new Set(['all', ...Object.values(BOOKING_STATUSES)]);
 
 export default function MyBookingsPage({ onRedirectToPayment }) {
+  const auth = useOptionalAuth();
+  const userId = auth?.user?.id ?? null;
+  const canQueryBookings = auth ? Boolean(userId) : true;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedBookingId, setSelectedBookingId] = useState(null);
+  const [selectedBooking, setSelectedBooking] = useState(null);
+  const selectedBookingId =
+    selectedBooking && selectedBooking.userId === userId ? selectedBooking.bookingId : null;
 
   const rawStatus = searchParams.get('status') || 'all';
   const status = VALID_STATUS_FILTERS.has(rawStatus) ? rawStatus : 'all';
@@ -51,14 +57,19 @@ export default function MyBookingsPage({ onRedirectToPayment }) {
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
 
   const listQuery = useQuery({
-    queryKey: ['my-bookings', { page, status }],
+    queryKey: ['my-bookings', userId, { page, status }],
     queryFn: ({ signal }) => listMyBookings({ page, pageSize: 10, status, signal }),
+    enabled: canQueryBookings,
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const detailQuery = useQuery({
-    queryKey: ['my-booking', selectedBookingId],
+    queryKey: ['my-booking', userId, selectedBookingId],
     queryFn: ({ signal }) => getMyBookingById(selectedBookingId, { signal }),
-    enabled: Boolean(selectedBookingId),
+    enabled: canQueryBookings && Boolean(selectedBookingId),
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const updateParams = ({ nextStatus = status, nextPage = page }) => {
@@ -78,9 +89,9 @@ export default function MyBookingsPage({ onRedirectToPayment }) {
 
   const handleBookingUpdated = (updated) => {
     if (updated?.bookingId) {
-      queryClient.setQueryData(['my-booking', updated.bookingId], updated);
+      queryClient.setQueryData(['my-booking', userId, updated.bookingId], updated);
     }
-    queryClient.invalidateQueries({ queryKey: ['my-bookings'] });
+    queryClient.invalidateQueries({ queryKey: ['my-bookings', userId] });
   };
 
   const items = listQuery.data?.data ?? [];
@@ -256,7 +267,7 @@ export default function MyBookingsPage({ onRedirectToPayment }) {
                   <Button
                     type="button"
                     size="sm"
-                    onClick={() => setSelectedBookingId(item.bookingId)}
+                    onClick={() => setSelectedBooking({ userId, bookingId: item.bookingId })}
                   >
                     <QrCode className="size-4" aria-hidden="true" />
                     <span>Xem vé &amp; QR</span>
@@ -278,7 +289,7 @@ export default function MyBookingsPage({ onRedirectToPayment }) {
       {pagination.totalPages > 1 && (
         <nav
           aria-label="Phân trang lịch sử đặt vé"
-          className="flex items-center justify-between gap-3 border-t border-border pt-4"
+          className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
         >
           <p className="text-xs text-muted-foreground">
             Trang {pagination.page} / {pagination.totalPages} ({pagination.total} đơn)
@@ -312,7 +323,7 @@ export default function MyBookingsPage({ onRedirectToPayment }) {
       <Dialog
         open={Boolean(selectedBookingId)}
         onOpenChange={(open) => {
-          if (!open) setSelectedBookingId(null);
+          if (!open) setSelectedBooking(null);
         }}
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">

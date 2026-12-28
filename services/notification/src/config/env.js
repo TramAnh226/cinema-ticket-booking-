@@ -43,6 +43,33 @@ const envSchema = z.object({
   SMTP_FROM: z.string().default('Cinema Booking <no-reply@cinema.local>'),
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
+  BREVO_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  BREVO_API_TIMEOUT_MS: z.preprocess(
+    (value) => (value === undefined || value === null || String(value).trim() === '' ? undefined : value),
+    z.coerce.number().int().positive().default(8000),
+  ),
+  EMAIL_WEBHOOK_URL: z
+    .string()
+    .optional()
+    .default('')
+    .transform((v) => v.trim())
+    .refine(
+      (value) => {
+        if (!value) return true;
+        try {
+          const parsed = new URL(value);
+          return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+        } catch {
+          return false;
+        }
+      },
+      'EMAIL_WEBHOOK_URL phải là URL http:// hoặc https:// hợp lệ',
+    ),
+  EMAIL_WEBHOOK_SECRET: z.string().optional().default('').transform((v) => v.trim()),
+  EMAIL_WEBHOOK_TIMEOUT_MS: z.preprocess(
+    (value) => (value === undefined || value === null || String(value).trim() === '' ? undefined : value),
+    z.coerce.number().int().positive().default(8000),
+  ),
 }).refine((data) => Boolean(data.SMTP_USER) === Boolean(data.SMTP_PASS), {
   message: 'SMTP_USER và SMTP_PASS phải được cấu hình cùng nhau',
   path: ['SMTP_USER'],
