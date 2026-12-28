@@ -134,11 +134,11 @@ Chỉ số & Trang phim CSR & Trang share SSR \\
 \midrule
 HTTP trung vị (ms), 20 mẫu & 9.62 & 17.42 \\
 HTTP p95 (ms), 20 mẫu & 13.85 & 27.93 \\
-Lighthouse Desktop, trung vị 3 lượt & 94 (76--97) & 100 (93--100) \\
-FCP trung vị (ms) & 244 & 231 \\
-LCP trung vị (ms) & 542 & 329 \\
-TBT trung vị (ms) & 197 & 11 \\
-CLS trung vị & 0 & 0 \\
+Lighthouse Desktop, trung vị 3 lượt & 100 (100--100) & 100 (100--100) \\
+FCP trung vị (ms) & 300 & 210 \\
+LCP trung vị (ms) & 656 & 296 \\
+TBT trung vị (ms) & 2 & 0 \\
+CLS trung vị & 0.008394 & 0 \\
 JS tải ban đầu, kB gzip & 189.939 & 0 \\
 \bottomrule
 \end{tabular}
@@ -155,7 +155,9 @@ FCP/LCP không phải các số HTTP trên được đổi tên. Trong snapshot 
 SSR có LCP thấp hơn và không tải JS, nhưng cũng ít UI/chức năng hơn SPA.
 Không suy rộng thành kết luận SSR luôn nhanh hơn cho mọi ứng dụng.
 
-Trong snapshot cuối này, CLS của Movie CSR bằng 0 qua ba lượt đo; kết quả vẫn
+Lighthouse và bundle dùng lần đo mới nhất lúc 09:02 UTC ngày 28/12/2026;
+HTTP dùng lần đo lúc 07:22 UTC cùng ngày. CLS Movie CSR trung vị là
+0.008394 (dao động 0.008394--0.008411); kết quả vẫn
 phụ thuộc môi trường và không thay thế phép đo
 Cloud/tải đồng thời. Hệ thống kết hợp SPA cho đặt vé/quản trị và SSR cho
 chia sẻ phim. Các việc còn lại gồm đo Cloud/tải đồng thời và bổ sung queue

@@ -49,11 +49,11 @@ CSR HTTP chỉ gồm HTML + movie detail API, không gồm tải JS/CSS, render 
 
 | Trang | Điểm median (min–max) | FCP median ms | LCP median ms | TBT median ms | CLS median | JS gzip byte | CSS ngoài gzip byte |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Home CSR | 71 (70–83) | 289 | 842 | 800 | 0.000212 | 192550 | 18130 |
-| Movie CSR | 94 (76–97) | 244 | 542 | 197 | 0 | 189939 | 18130 |
-| Movie SSR | 100 (93–100) | 231 | 329 | 11 | 0 | 0 | 0 |
+| Home CSR | 95 (79–100) | 300 | 729 | 173 | 0.000212 | 192550 | 18130 |
+| Movie CSR | 100 (100–100) | 300 | 656 | 2 | 0.008394 | 189939 | 18130 |
+| Movie SSR | 100 (100–100) | 210 | 296 | 0 | 0 | 0 | 0 |
 
-Metric lấy trung vị riêng từng cột. Screenshot là lượt có **điểm** trung vị, nên metric trong ảnh có thể khác median riêng của bảng. Giữ đủ ba lượt; Home dao động 70–83 điểm và Movie CSR dao động 76–97 điểm trong môi trường đo này. Cả ba LHR Movie CSR trong snapshot này đều ghi CLS bằng 0. Giá trị này có thể thay đổi giữa các lần đo, kể cả khi dùng cùng phiên bản trình duyệt. SSR có ít UI/chức năng hơn SPA, không có React hydration; so sánh này chỉ áp dụng hai trang hiện hữu.
+Các cột dùng trung vị riêng của ba lượt đo mới nhất lúc 09:02 UTC ngày 28/12/2026; thời gian làm tròn đến ms. Home đạt 79, 95, 100 điểm; Movie CSR và SSR đều đạt 100 cả ba lượt. Home đạt ngưỡng ≥80 theo trung vị nhưng một lượt 79 chưa đạt. CLS Movie CSR trung vị 0.008394, dao động 0.008394–0.008411. Ảnh minh chứng là lượt 2 của từng trang, nên metric ảnh có thể khác trung vị từng cột. SSR có ít UI/chức năng hơn SPA, không có React hydration.
 
 Bundle đo các script/stylesheet thực tải đến `networkidle` trong browser context mới, không tương tác; gzip mức 9 từng tài nguyên rồi cộng. Gồm entry, vendor và lazy chunk của route đang mở. Không cộng toàn bộ `dist/assets/*.js`. Không gồm HTML/header/ảnh/font. 1 kB = 1000 byte; hai route được đo dưới 250 kB kể cả cộng CSS ngoài. SSR có CSS inline trong HTML, nên CSS ngoài = 0. Không mở rộng kết luận sang mọi route admin/checkout.
 
@@ -67,7 +67,7 @@ Bundle đo các script/stylesheet thực tải đến `networkidle` trong browse
 | Movie CSR | 100, 100, 100 | 100 | 2 | 0.008394 |
 | Movie SSR | 100, 100, 100 | 100 | 0 | 0 |
 
-Home đạt mục tiêu ≥80 theo trung vị trong lần đối chiếu, nhưng lượt 79 cho thấy chưa ổn định ở mọi lượt. Snapshot gốc có median 71, chưa đạt mục tiêu đó. CLS Movie CSR bằng 0 chỉ mô tả ba lượt gốc, không bảo đảm mọi lần đo đều bằng 0. Cả chín LHR mới không có runtime error hoặc run warning; bước thu thập bundle không ghi nhận tài nguyên lỗi. Các bảng snapshot gốc được giữ để đối chiếu với artifacts tương ứng. Kết quả mới và đủ chín LHR được lưu riêng tại [performance-rerun/browser.json](../report/figures/thaonguyen/performance-rerun/browser.json).
+Home đạt mục tiêu ≥80 theo trung vị trong lần đối chiếu, nhưng lượt 79 cho thấy chưa ổn định ở mọi lượt. Snapshot gốc có median 71, chưa đạt mục tiêu đó. CLS Movie CSR bằng 0 chỉ mô tả ba lượt gốc, không bảo đảm mọi lần đo đều bằng 0. Cả chín LHR mới không có runtime error hoặc run warning; bước thu thập bundle không ghi nhận tài nguyên lỗi. Bảng Lighthouse và hình trong chương 02/09 dùng kết quả mới nhất này. Kết quả Lighthouse cũ chỉ lưu trong repo để đối chiếu. Kết quả mới và đủ chín LHR được lưu riêng tại [performance-rerun/browser.json](../report/figures/thaonguyen/performance-rerun/browser.json).
 
 ## Tái lập
 
@@ -156,7 +156,9 @@ docker @dc down -v
 Remove-Item -LiteralPath $override.FullName, $emptyEnv.FullName
 ```
 
-## Minh chứng lưu kèm snapshot
+## Minh chứng lưu kèm
+
+SQL và HTTP dùng các JSON trong `performance/`. Lighthouse và bundle hiện hành dùng `performance-rerun/browser.json`, chín LHR và ba ảnh báo cáo trong cùng thư mục. Các tệp browser/LHR/ảnh cũ dưới `performance/` là dữ liệu lưu trữ, không dùng làm số liệu hiện hành của PDF.
 
 - [database.json](../report/figures/thaonguyen/performance/database.json): SQL/bindings, mọi mẫu, plan/buffers, số dòng hai dataset và phiên bản PostgreSQL.
 - [http.json](../report/figures/thaonguyen/performance/http.json): URL, mọi mẫu, tổng thời gian/TTFB từng request và decoded bytes.

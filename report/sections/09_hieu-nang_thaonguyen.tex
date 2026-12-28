@@ -4,7 +4,7 @@
 
 \subsection{Môi trường và phương pháp đo}
 
-Số liệu được đo ngày 28/12/2026 trên commit cuối cùng \texttt{9f2a737} của
+Số liệu được đo ngày 28/12/2026 trên commit ứng dụng \texttt{9f2a737} của
 \texttt{main}. Stack Docker Compose riêng gồm PostgreSQL 17, Core API chạy
 Node.js 22 và SPA build bằng Vite, phục vụ bằng Nginx. Máy đo chạy Windows,
 AMD Ryzen 5 6600HS (12 luồng logic), hệ điều hành báo khoảng 14 GiB RAM;
@@ -15,7 +15,10 @@ lúc gửi đến khi đọc hết phản hồi; và render do Lighthouse đo/m�
 SQL không bao gồm mạng, xác thực, serialize JSON hay render. Không dùng
 thời gian SQL để kết luận trực tiếp toàn bộ API đạt ngưỡng.
 
-Dữ liệu gốc nằm tại \path{report/figures/thaonguyen/performance/}; cách tái lập
+SQL và HTTP mới nhất đo lúc 07:23 và 07:22 UTC; Lighthouse và bundle
+đo lúc 09:02 UTC cùng ngày. Mỗi hạng mục dùng bộ số liệu mới nhất.
+Lighthouse và bundle nằm tại \path{report/figures/thaonguyen/performance-rerun/}.
+Dữ liệu SQL và HTTP nằm tại \path{report/figures/thaonguyen/performance/}; cách tái lập
 nằm tại \path{docs/PERFORMANCE-MEASUREMENTS.md}. Seed khi đo có 15 phim,
 2 rạp, 6 phòng, 320 ghế, 4 suất chiếu và 1 booking. Không chọn riêng lượt
 nhanh nhất.
@@ -75,6 +78,38 @@ chiếu theo ngày từ 0.315 xuống 0.204 ms và trạng thái ghế từ 0.64
 hưởng đến chênh lệch; cần thử nghiệm cold-cache hoặc lặp lại đối xứng để kết
 luận chắc hơn.
 
+\subsubsection{Minh chứng kế hoạch thực thi}
+Trích các node từ plan JSON lưu trong bộ dữ liệu tổng hợp, truy vấn suất
+chiếu theo ngày (statement 0). Các node con khác được lược bỏ có ghi chú.
+Actual time là thời gian của node trong plan lưu kèm, không phải trung vị
+Execution Time của mười mẫu ở bảng. Hit/read là số shared buffer blocks.
+\begin{quote}\small
+\begin{verbatim}
+without-dashboard-indexes
+Limit
+  actual time=0.102..0.105 rows=1 loops=1
+  shared hit=6 read=0
+Index Scan on showtimes
+  Index: idx_showtimes_status_start
+  actual time=0.041..0.043 rows=1 loops=1
+  shared hit=3 read=0
+  [other nodes omitted]
+
+with-dashboard-indexes
+Limit
+  actual time=0.051..0.052 rows=1 loops=1
+  shared hit=6 read=0
+Index Scan on showtimes
+  Index: idx_showtimes_analytics_range
+  actual time=0.018..0.019 rows=1 loops=1
+  shared hit=3 read=0
+  [other nodes omitted]
+
+\end{verbatim}
+\end{quote}
+Các chỉ số trên được trích trực tiếp từ \texttt{database.json};
+plan đầy đủ, SQL và bindings được lưu kèm trong repo.
+
 \subsection{Độ trễ HTTP của API}
 
 \path{scripts/benchmark-http.mjs} dùng một client tuần tự, ba lượt làm nóng
@@ -116,36 +151,38 @@ trường\cite{thaonguyen-lighthouse-scoring}.
 \toprule
 Trang & Điểm (min--max) & FCP (ms) & LCP (ms) & TBT (ms) & CLS \\
 \midrule
-Trang chủ CSR & 71 (70--83) & 289 & 842 & 800 & 0.000212 \\
-Phim CSR & 94 (76--97) & 244 & 542 & 197 & 0 \\
-Chia sẻ SSR & 100 (93--100) & 231 & 329 & 11 & 0 \\
+Trang chủ CSR & 95 (79--100) & 300 & 729 & 173 & 0.000212 \\
+Phim CSR & 100 (100--100) & 300 & 656 & 2 & 0.008394 \\
+Chia sẻ SSR & 100 (100--100) & 210 & 296 & 0 & 0 \\
 \bottomrule
 \end{tabular}
 \caption{Trung vị riêng từng chỉ số qua ba lượt; CLS không có đơn vị.}
 \label{tab:thaonguyen:lighthouse}
 \end{table}
 
-Trang chủ có điểm dao động 70--83 và Phim CSR dao động 76--97 trong ba lượt
-đo; SSR dao động 93--100. Phim CSR có CLS trung vị 0 qua ba lượt đo.
-Ảnh minh chứng chọn lượt có điểm trung vị; metric
-trong ảnh có thể khác trung vị riêng của bảng.
-
-Đo đối chiếu ngày 28/12/2026 lúc 09:02 UTC trên cùng image ứng dụng,
-script và phiên bản trình duyệt sau khi dựng lại stack riêng cho điểm
-Home 79, 95, 100 (trung vị 95, TBT trung vị 173 ms); Phim CSR và SSR
-đều đạt 100 trong cả ba lượt. Home vượt mục tiêu 80 theo trung vị ở lần
-đối chiếu, nhưng lượt 79 cho thấy còn dao động; trung vị 71 của snapshot
-gốc chưa đạt mục tiêu. CLS Phim CSR lần đối chiếu là 0.008394 theo trung vị,
-nên CLS bằng 0 chỉ mô tả các lượt gốc. Không thu thập tải CPU và tiến trình
-nền, nên chưa xác định nguyên nhân long task 846 ms có nguồn
-\texttt{Unattributable} trong lượt Home thứ hai ban đầu. Chín LHR đối chiếu
-được lưu riêng trong \path{report/figures/thaonguyen/performance-rerun/};
-bảng trên vẫn mô tả snapshot gốc.
+Trang chủ đạt 79, 95, 100 điểm; hai trang phim CSR và SSR đều đạt
+100 trong cả ba lượt. Mỗi cột lấy trung vị riêng, thời gian làm tròn đến ms;
+CLS giữ sáu chữ số thập phân. Home đạt ngưỡng 80 theo trung vị nhưng một
+lượt chỉ đạt 79, nên chưa đạt ổn định trên mọi lượt. Không chạy build hoặc
+benchmark CPU khác đồng thời; không thu thập tải CPU và tiến trình nền,
+nên không quy chênh lệch điểm cho một nguyên nhân cụ thể.
+Ảnh minh chứng chọn lượt có điểm trung vị (Home lượt 2, CSR và SSR lượt 2);
+metric của một lượt có thể khác trung vị riêng từng cột.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.92\textwidth]{figures/thaonguyen/performance/movie-csr-lighthouse.png}
-\caption{Lighthouse phim CSR, lượt có điểm trung vị: 94 điểm; báo cáo gốc ở tệp LHR nén.}
+\includegraphics[width=0.92\textwidth]{figures/thaonguyen/performance-rerun/home-lighthouse.png}
+\caption{Lighthouse Home ngày 28/12, lượt 2 đạt 95 điểm.}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/thaonguyen/performance-rerun/movie-csr-lighthouse.png}
+\caption{Lighthouse phim CSR ngày 28/12, lượt 2 đạt 100 điểm.}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/thaonguyen/performance-rerun/movie-ssr-lighthouse.png}
+\caption{Lighthouse share SSR ngày 28/12, lượt 2 đạt 100 điểm.}
 \end{figure}
 
 Mỗi tệp JavaScript thực tải được nén gzip mức 9 rồi cộng dung lượng.
@@ -173,3 +210,25 @@ Hai route SPA được đo đều dưới 250 kB gzip cho JS ban đầu, kể c�
 ngoài vẫn dưới ngưỡng. \texttt{React.lazy()} trì hoãn mã component đến lần
 render đầu; chunk dùng chung vẫn có thể tải cùng route\cite{thaonguyen-react-lazy}.
 Kết quả chưa bao phủ việc mở trực tiếp mọi route quản trị hoặc checkout.
+
+\subsection{Đối chiếu mục tiêu hiệu năng mục 3.3}
+Theo ngưỡng trong đề được ghi tại \path{docs/01-TONG-QUAN-HE-THONG.md},
+kết quả local được đối chiếu như sau. Báo cáo dùng trung vị các lượt
+Lighthouse và công bố cả khoảng dao động.
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{p{3.2cm}p{3cm}p{6.4cm}}
+\toprule
+Hạng mục & Ngưỡng & Kết quả và mức đáp ứng \\
+\midrule
+API danh sách & $<200$ ms & Phim p95 80.24 ms; suất chiếu p95 160.21 ms. Đạt ở p95 và trung vị. \\
+API trạng thái ghế & $<100$ ms & p95 17.92 ms, trung vị 10.04 ms. Đạt. \\
+Bundle đầu SPA & $\le250$ kB gzip & Home 192.550 kB, phim 189.939 kB JS. Cộng CSS lần lượt 210.680 và 208.069 kB. Đạt ở hai route đã đo. \\
+Lighthouse Desktop & $\ge80$ điểm & Trung vị Home/CSR/SSR là 95/100/100. Đạt theo trung vị; Home có một lượt 79 chưa đạt. \\
+\bottomrule
+\end{tabular}
+\caption{Mức đáp ứng trong phạm vi seed local và các route đã đo.}
+\end{table}
+Minh chứng kế hoạch SQL, ảnh Lighthouse và bảng kết quả được đưa trực tiếp
+vào PDF để đọc độc lập theo mục 4.1. Chưa suy rộng kết quả sang Cloud,
+tải đồng thời hoặc mọi route; ba lượt Lighthouse còn ít để đánh giá độ ổn định.
