@@ -1,13 +1,691 @@
-% Người phụ trách: Anh Thư (anhthu)
-% Mục đề 4.1: Mô tả các chức năng chính, kèm ảnh chụp màn hình trên desktop và mobile
-% Việc phải viết: Mô tả các màn hình chính của khách hàng, nhân viên, quản lý, quản trị viên kèm ảnh desktop (1280px) và mobile (360px).
-% Checklist tự kiểm: Không dùng \documentclass hay \usepackage; ảnh lưu tại figures/anhthu/; che bí mật nếu có.
-
-\section{Các Chức năng chính và Giao diện}
+% Nguyễn Anh Thư (24120145) -- CSC13008-WAD, mục 4.1.
+% Mã nguồn đối chiếu: main bc46ee1. Các mục tham chiếu: 2, 2.1, 2.2, 3.4 và 4.1.
+% 06-01-1280 dùng LoginPage tại 8e8ed3b với dữ liệu đăng nhập thử.
+% Kịch bản đặt vé chạy cục bộ trên main 4c00780 (cây bd5bee3), Chromium, DPR 2, SMTP cục bộ.
+% Dữ liệu thử: Bắt Cá Ba Tay, 19:30 ngày 28/12/2026, Screen 3.
+% Đơn A: C4, C5 và Combo Solo, đã soát vé. Đơn B: A1, A2 và Combo Couple, đã hủy.
+% Các bước 04--06 được tái hiện với cùng cấu hình. Ảnh 768 px của 09b, 10 và 13
+% dùng dữ liệu thử riêng. Nhóm 06-12 dùng main bc46ee1, khoảng ngày chiếu
+% 26--29/12/2026 và dữ liệu thử tái hiện hai đơn cùng các suất chiếu từ bộ dữ liệu ngày 27/12.
+% Ảnh 06-03 (1280, 360), 06-09d-1280, 06-09g-1280, 06-10-1280, 06-12 (1280, 768) và 06-13a-1280
+% dùng phản hồi API mô phỏng, locale vi-VN, múi giờ Asia/Ho_Chi_Minh.
+% 06-06b-360 minh họa riêng CheckoutContact với useForm và guestCheckoutInfoSchema
+% của CheckoutPage. 06-07b-360 là bản xem trước mẫu ticket-issued của Notification Service.
+% Cả hai dùng dữ liệu đơn B đã hủy, không gửi thư mới. 06-07-360 là email vé thực nhận của A.
+\section{Các chức năng chính và giao diện}
 \label{sec:anhthu:chuc-nang-man-hinh}
 
-\subsection{Chức năng phía khách hàng và khách vãng lai}
-% TODO(anhthu): Mô tả trang chủ, tìm kiếm/lọc, sơ đồ ghế SeatMap, checkout, tra cứu vé kèm ảnh desktop và mobile.
+\begingroup
+\setlength{\emergencystretch}{2em}
+\setlength{\intextsep}{7pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{7pt}
 
-\subsection{Chức năng vận hành và quản trị}
-% TODO(anhthu): Mô tả trang soát vé Staff, quản lý suất chiếu Manager và quản trị Admin kèm ảnh desktop và mobile.
+% Mỗi ảnh được kiểm tra độc lập. Khung chờ chỉ xuất hiện khi thiếu tệp.
+% Khi thiếu ảnh, macro ghi "Thieu anh" kèm đường dẫn vào log.
+\definecolor{anhthuKhung}{HTML}{EFF4F8}
+\definecolor{anhthuChu}{HTML}{18324B}
+\newcommand{\anhthuCao}{5.5cm}
+\newcommand{\anhthuManHinh}[3][0 0 0 0]{%
+  \IfFileExists{figures/anhthu/#2.png}{%
+    \includegraphics[trim={#1},clip,width=\linewidth,height=\anhthuCao,keepaspectratio]{figures/anhthu/#2.png}%
+  }{%
+    \typeout{Thieu anh: figures/anhthu/#2.png}%
+    \setlength{\fboxsep}{0pt}%
+    \colorbox{anhthuKhung}{%
+      \parbox[c][\anhthuCao][c]{\linewidth}{%
+        \centering\color{anhthuChu}\sffamily\small
+        \textbf{#3}\par\medskip
+        \footnotesize\texttt{#2.png}\par
+      }%
+    }%
+  }%
+}
+% Hai bước khác nhau dùng chung chú thích, căn giữa theo chiều dọc.
+\newcommand{\anhthuAnhKeBen}[4][0 0 0 0]{%
+  \begin{minipage}[c]{#2\linewidth}
+    \centering\anhthuManHinh[#1]{#3}{#4}%
+  \end{minipage}%
+}
+% Chỉ ghi chiều rộng khi so sánh cùng một giao diện ở nhiều kích thước.
+\newcommand{\anhthuNhan}[1]{\par{\footnotesize\sffamily\color{anhthuChu}#1\par}}
+\newcommand{\anhthuAnhCoNhan}[5][0 0 0 0]{%
+  \begin{minipage}[b]{#2\linewidth}
+    \centering\anhthuManHinh[#1]{#3-#4}{#5}%
+    \anhthuNhan{#4~px}
+  \end{minipage}%
+}
+% #1 là tên gốc, #2 và #3 là nội dung hai khung, #4 là chú thích chung.
+\newcommand{\anhthuCapAnh}[4]{%
+  \begin{figure}[!htbp]
+    \centering
+    \anhthuAnhCoNhan{.72}{#1}{1280}{#2}\hfill
+    \anhthuAnhCoNhan{.26}{#1}{360}{#3}
+    \caption{#4}
+    \label{fig:anhthu:#1}
+  \end{figure}%
+}
+
+CineVN cho phép khách đặt vé trực tuyến ngay cả khi chưa có tài khoản.
+Tại rạp, nhân viên dùng mã đặt chỗ để soát vé và đối chiếu với danh sách khán giả.
+
+Các hình minh họa dùng dữ liệu thử nghiệm cục bộ. Với các màn hình có ô
+nhập ngày giờ, nhóm mô phỏng phản hồi API và chụp trên Chromium với
+thiết lập tiếng Việt (vi-VN). Trong các hình so sánh bố cục, chiều rộng khung nhìn được
+tính bằng pixel CSS.
+
+\subsection{Đăng ký và quản lý tài khoản}
+\label{subsec:anhthu:tai-khoan}
+\renewcommand{\anhthuCao}{5.3cm}
+
+\subsubsection{Đăng ký và xác thực email}
+Khách chọn \emph{Đăng ký}, điền họ tên, email, số điện thoại rồi nhập và
+xác nhận mật khẩu. CineVN gửi liên kết xác thực qua email. Khi khách mở
+liên kết hợp lệ, CineVN báo xác thực thành công và hiển thị nút
+\emph{Đăng nhập ngay} (Hình~\ref{fig:anhthu:06-00}).
+
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhKeBen[796 200 796 152]{.41}{06-00-1280}{Đăng ký}\quad
+  \anhthuAnhKeBen[0 234 0 202]{.41}{06-00-360}{Xác thực email}
+  \caption{Biểu mẫu đăng ký và kết quả sau khi khách mở liên kết xác thực.}
+  \label{fig:anhthu:06-00}
+\end{figure}
+
+\subsubsection{Đăng nhập và quản lý thông tin cá nhân}
+Sau khi xác thực email, khách đăng nhập bằng email và mật khẩu.
+Trong mục \emph{Hồ sơ}, khách có thể cập nhật họ tên, số điện thoại
+và đổi mật khẩu. Sau khi đặt vé, khách vào mục \emph{Vé của tôi} để
+xem lịch sử và lọc đơn theo trạng thái (Hình~\ref{fig:anhthu:06-01}).
+
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhKeBen[796 370 796 152]{.41}{06-01-1280}{Đăng nhập}\quad
+  \anhthuAnhKeBen[0 0 0 294]{.41}{06-01-360}{Vé của tôi}
+  \caption{Đăng nhập và xem lịch sử đặt vé theo trạng thái đơn.}
+  \label{fig:anhthu:06-01}
+\end{figure}
+
+\clearpage
+\subsection{Tìm kiếm phim và đặt vé trực tuyến}
+\label{subsec:anhthu:khach-dat-ve}
+CineVN điền sẵn thông tin nhận vé cho khách đã đăng nhập và lưu đơn trong
+mục \emph{Vé của tôi}. Khách vãng lai tự nhập thông tin và tra cứu đơn bằng
+mã đặt chỗ kèm email hoặc số điện thoại
+(mục~\ref{subsubsec:anhthu:thanh-vien} và~\ref{subsubsec:anhthu:vang-lai}).
+
+\subsubsection{Tìm kiếm phim và lựa chọn suất chiếu}
+\renewcommand{\anhthuCao}{7cm}
+Khi khách nhập một phần tên phim trên trang chủ, CineVN hiển thị các
+gợi ý dưới ô tìm kiếm. Với từ khóa \emph{ba}, khách có thể chọn ngay
+\emph{Bắt Cá Ba Tay} hoặc xem danh sách kết quả rồi lọc theo trạng thái
+chiếu, thể loại và độ tuổi (Hình~\ref{fig:anhthu:06-02}).
+
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhKeBen{.72}{06-02-1280}{Gợi ý theo tên phim}\hfill
+  \anhthuAnhKeBen{.26}{06-02-360}{Kết quả lọc phim}
+  \caption{Gợi ý khi nhập tên phim và kết quả sau khi áp dụng bộ lọc.}
+  \label{fig:anhthu:06-02}
+\end{figure}
+
+Trang chi tiết nêu nội dung phim, thời lượng và phân loại độ tuổi.
+Khách lọc lịch theo ngày, cụm rạp, định dạng (2D, 3D hoặc IMAX) và khung giờ.
+Hai trường hợp minh họa cùng dùng suất 2D lúc 19:30 ngày 28/12/2026
+tại phòng số~3, cụm rạp Quận~1 (Hình~\ref{fig:anhthu:06-03}).
+
+\anhthuCapAnh{06-03}{Bộ lọc và lịch chiếu của phim}{Suất chiếu tại rạp}
+  {Hai suất chiếu 2D của phim \emph{Bắt Cá Ba Tay} vào buổi tối tại cùng một rạp.}
+
+\clearpage
+\renewcommand{\anhthuCao}{6.9cm}
+\subsubsection{Lựa chọn và giữ ghế}
+Sơ đồ cho biết vị trí màn chiếu, các hàng ghế và lối đi. Chú thích
+giúp khách phân biệt ghế thường, ghế VIP và ghế đôi, đồng thời nhận
+biết ghế còn trống, đang chọn, đang được giữ hoặc đã đặt
+(Hình~\ref{fig:anhthu:06-04}).
+
+Mỗi đơn được chọn tối đa tám ghế. CineVN chỉ cảnh báo khi lượt chọn
+làm phát sinh ghế trống riêng lẻ và chỉ rõ ghế đó để khách điều chỉnh.
+
+\anhthuCapAnh{06-04}{Sơ đồ phòng và hai ghế đang chọn}{Ghế và tạm tính}
+  {Hai ghế VIP C4 và C5 đang được chọn, với giá tạm tính 187.500~đồng.}
+
+Trong lúc khách chọn ghế, CineVN cập nhật sơ đồ định kỳ, thông thường
+mỗi 5~giây. Khi khách nhấn \emph{Tiếp tục chọn bắp nước}, hệ thống kiểm
+tra lại tình trạng ghế trước khi xác nhận giữ ghế.
+
+Trong tình huống mô phỏng, hai khách cùng chọn ghế C4. Khi khách thứ nhất giữ thành công
+hai ghế C4 và C5, CineVN loại C4 khỏi danh sách đã chọn của khách còn lại
+và thông báo để khách chọn ghế khác (Hình~\ref{fig:anhthu:06-04b}).
+
+\begin{figure}[!htbp]
+  \centering
+  \anhthuManHinh[580 0 580 504]{06-04b-1280}{Cảnh báo khi ghế không còn trống}
+  \caption{Thông báo khi khách khác đã giữ ghế C4 trước.}
+  \label{fig:anhthu:06-04b}
+\end{figure}
+
+\clearpage
+\renewcommand{\anhthuCao}{6.9cm}
+\subsubsection{Chọn bắp nước và kiểm tra chi phí}
+CineVN giữ ghế trong 10~phút để khách hoàn tất các bước tạo đơn.
+Đồng hồ đếm ngược hiển thị thời gian giữ ghế còn lại. Nếu hết thời gian
+này mà chưa tạo đơn, khách phải chọn lại ghế.
+
+Khách có thể tiếp tục mà không mua bắp nước. Nếu khách chọn combo
+hoặc thay đổi số lượng, CineVN cập nhật tiền bắp nước và tổng tiền
+trong phần tóm tắt. Hình~\ref{fig:anhthu:06-05} minh họa đơn đặt hai ghế VIP
+C4 và C5 của khách đã đăng nhập.
+
+\anhthuCapAnh{06-05}{Chọn combo và xem lại đơn}{Tóm tắt đơn vé}
+  {Một Combo Solo giá 65.000~đồng nâng tổng tiền của đơn lên 252.500~đồng.}
+
+\subsubsection{Hoàn tất đặt vé đối với khách hàng đã đăng nhập}
+\label{subsubsec:anhthu:thanh-vien}
+Khi khách chọn \emph{Tiếp tục}, CineVN hiển thị họ tên, email và số điện
+thoại từ hồ sơ. Khách kiểm tra địa chỉ email nhận vé, suất chiếu, ghế
+và tổng tiền trước khi chọn \emph{Thanh toán} (Hình~\ref{fig:anhthu:06-06}).
+Nếu giá thay đổi, CineVN yêu cầu khách xác nhận mức giá mới.
+
+\begin{figure}[!htbp]
+  \centering
+  \anhthuManHinh[84 40 84 120]{06-06-1280}{Thông tin nhận vé của thành viên}
+  \caption{Thông tin từ tài khoản và tổng tiền của đơn đặt hai ghế C4 và C5.}
+  \label{fig:anhthu:06-06}
+\end{figure}
+
+\clearpage
+\renewcommand{\anhthuCao}{6.6cm}
+\noindent\textbf{Thanh toán và nhận vé.}
+CineVN tạo đơn \emph{Chờ thanh toán} rồi chuyển khách đến cổng thanh toán
+giả lập. Khi xác minh được webhook báo thanh toán thành công từ Payment
+Service, Core API chuyển đơn sang \emph{Đã xác nhận} và yêu cầu Notification
+Service gửi vé qua email. Khi khách trở về, nếu vẫn đăng nhập, trình duyệt
+tự tra cứu trạng thái đơn tại Core API.
+
+Trong mục \emph{Vé của tôi}, khách chọn \emph{Xem vé \& QR} để mở lại vé.
+Mã đặt chỗ trên giao diện trùng với mã trong email
+(Hình~\ref{fig:anhthu:06-07}). Nhân viên sử dụng mã này để soát vé tại rạp.
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[c]{.72\linewidth}
+    \centering\anhthuManHinh{06-07-1280}{Vé đã xác nhận}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.26\linewidth}
+    \centering\anhthuManHinh{06-07-360}{Vé trong email}
+  \end{minipage}
+  \caption{Vé cho hai ghế C4 và C5 trong mục \emph{Vé của tôi} và trong email xác nhận.}
+  \label{fig:anhthu:06-07}
+\end{figure}
+
+\subsubsection{Hoàn tất đặt vé đối với khách vãng lai}
+\label{subsubsec:anhthu:vang-lai}
+Với cùng suất chiếu, khách vãng lai chọn hai ghế thường A1 và A2
+cùng một Combo Couple. Ở bước \emph{Thông tin nhận vé}, khách nhập họ
+tên, email và số điện thoại, sau đó kiểm tra đơn và chọn \emph{Thanh toán}.
+
+Tổng tiền của đơn là 259.000~đồng, gồm 150.000~đồng tiền vé và
+109.000~đồng tiền bắp nước. Khi đơn được xác nhận, hệ thống gửi vé
+có mã QR đến email đã nhập (Hình~\ref{fig:anhthu:06-07b}).
+
+\renewcommand{\anhthuCao}{7.5cm}
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[c]{.4\linewidth}
+    \centering\anhthuManHinh{06-06b-360}{Thông tin khách vãng lai}
+  \end{minipage}\quad
+  \begin{minipage}[c]{.4\linewidth}
+    \centering\anhthuManHinh[44 56 44 56]{06-07b-360}{Mẫu email vé của khách vãng lai}
+  \end{minipage}
+  \caption{Minh họa biểu mẫu của khách vãng lai và bản xem trước mẫu email vé cho hai ghế A1 và A2.}
+  \label{fig:anhthu:06-07b}
+\end{figure}
+
+\clearpage
+\renewcommand{\anhthuCao}{6.6cm}
+\noindent\textbf{Tra cứu vé.} Khi khách vãng lai trở về từ cổng thanh toán,
+CineVN điền sẵn mã đặt chỗ. Khách nhập thêm email hoặc số điện thoại
+đã dùng khi đặt vé. Để tra cứu vào lần sau, khách chọn \emph{Tra cứu vé}
+và nhập cả mã đặt chỗ lẫn một trong hai thông tin liên hệ trên.
+
+Kết quả tra cứu hiển thị trạng thái và chi tiết đơn. Với đơn ở trạng thái
+\emph{Đã xác nhận}, khách còn có thể xem mã QR. CineVN che một phần họ tên,
+email và số điện thoại trong kết quả (Hình~\ref{fig:anhthu:06-08}).
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[c]{.49\linewidth}
+    \centering\anhthuManHinh[490 575 490 170]{06-08-1280}{Tra cứu bằng mã và email}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.49\linewidth}
+    \centering\anhthuManHinh[490 570 490 68]{06-08a-1280}{Chi tiết đơn và thông tin được che}
+  \end{minipage}
+  \caption{Tra cứu bằng mã đặt chỗ và email của khách đặt hai ghế A1 và A2.}
+  \label{fig:anhthu:06-08}
+\end{figure}
+
+Nếu trạng thái đơn chưa cập nhật, khách chọn \emph{Làm mới trạng thái}.
+Nếu giao dịch thất bại và đơn còn đủ điều kiện, khách có thể chọn
+\emph{Tiếp tục thanh toán} trên cùng đơn.
+
+\subsubsection{Hủy vé theo chính sách}
+\label{subsubsec:anhthu:huy-ve}
+Khách đã đăng nhập mở đơn trong mục \emph{Vé của tôi}. Khách vãng lai
+mở đơn từ kết quả tra cứu. Với cả hai cách đặt vé, khách có thể hủy đơn
+ở trạng thái \emph{Chờ thanh toán} hoặc \emph{Đã xác nhận} nếu còn ít nhất
+hai giờ trước giờ chiếu và không có phiên thanh toán đang hoạt động.
+
+Khi khách chọn \emph{Hủy vé}, hộp thoại hiển thị mã đặt chỗ, suất chiếu
+và ghế để khách kiểm tra. Sau khi khách xác nhận, CineVN chuyển đơn
+sang \emph{Đã hủy} và giải phóng ghế. Hệ thống chưa hỗ trợ hoàn tiền tự động.
+Hình~\ref{fig:anhthu:06-08b} minh họa khách vãng lai hủy đơn cho hai ghế A1 và A2.
+
+\renewcommand{\anhthuCao}{7.8cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhKeBen[752 408 752 410]{.57}{06-08b-1280}{Xác nhận hủy}\quad
+  \anhthuAnhKeBen[0 365 0 0]{.31}{06-08-360}{Đơn đã hủy}
+  \caption{Hộp thoại xác nhận và trạng thái của cùng một đơn sau khi khách hủy vé.}
+  \label{fig:anhthu:06-08b}
+\end{figure}
+
+\clearpage
+\subsection{Quản trị và thiết lập hệ thống}
+\label{subsec:anhthu:thiet-lap}
+
+\subsubsection{Quản lý cụm rạp, phòng chiếu và sơ đồ ghế}
+Trước khi lập lịch chiếu, quản trị viên đăng nhập, tạo cụm rạp, khai báo
+địa chỉ và thêm phòng chiếu. Cụm rạp Quận~1 trong ví dụ đặt vé ở
+mục~\ref{subsec:anhthu:khach-dat-ve} có ba phòng đang hoạt động
+(Hình~\ref{fig:anhthu:06-09a}).
+
+\begingroup
+\setlength{\intextsep}{4pt plus 1pt minus 1pt}
+\renewcommand{\anhthuCao}{4.7cm}
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[c]{.46\linewidth}
+    \centering\anhthuManHinh[514 567 35 154]{06-09a-1280}{Các cụm rạp}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.52\linewidth}
+    \centering\anhthuManHinh[36 228 36 156]{06-09f-1280}{Danh sách phòng chiếu}
+  \end{minipage}
+  \caption{Danh sách cụm rạp và các phòng chiếu tại cụm rạp Quận~1.}
+  \label{fig:anhthu:06-09a}
+\end{figure}
+
+Với mỗi phòng chiếu, quản trị viên tạo từng hàng ghế bằng cách nhập
+ký hiệu hàng, số ghế và loại ghế. Khi cần bảo trì, quản trị viên có thể
+tạm ngừng sử dụng từng ghế. Sơ đồ phòng số~3 ở Hình~\ref{fig:anhthu:06-09-seats}
+là cơ sở để hiển thị các vị trí ghế cho khách ở Hình~\ref{fig:anhthu:06-04}.
+
+\begin{figure}[!htbp]
+  \centering
+  \anhthuManHinh[532 327 48 158]{06-09-1280}{Quản lý sơ đồ ghế}
+  \caption{Cấu hình các hàng ghế thường, ghế VIP và ghế đôi trong phòng số~3.}
+  \label{fig:anhthu:06-09-seats}
+\end{figure}
+
+\subsubsection{Quản lý phim và thể loại}
+Quản trị viên có thể thêm, sửa và xóa thể loại phim. Khi thêm hoặc sửa phim,
+quản trị viên nhập thông tin phim, chọn ít nhất một thể loại và thiết lập
+trạng thái phát hành. Phim đang chiếu phải có phân loại độ tuổi.
+
+Đối với áp phích, quản trị viên có thể chọn ảnh từ thiết bị, cắt theo tỉ lệ
+2:3 và xem trước ngay trên biểu mẫu (Hình~\ref{fig:anhthu:06-09}).
+Ảnh chỉ được tải lên khi lưu phim.
+
+\renewcommand{\anhthuCao}{4.8cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhKeBen[524 96 42 160]{.46}{06-09e-1280}{Danh mục thể loại}\hfill
+  \anhthuAnhKeBen[564 452 76 8]{.52}{06-09g-1280}{Biểu mẫu sửa phim và ảnh xem trước}
+  \caption{Danh mục thể loại và biểu mẫu sửa phim có phần xem trước áp phích.}
+  \label{fig:anhthu:06-09}
+\end{figure}
+
+\clearpage
+\endgroup
+\subsubsection{Cấu hình bảng giá và combo bắp nước}
+Quản trị viên thiết lập giá gốc, phụ thu theo định dạng chiếu và hệ số
+giá ghế cho ngày thường và cuối tuần (Hình~\ref{fig:anhthu:06-09b}).
+Với suất 2D ngày thường, giá ghế thường là 75.000~đồng. Hệ số giá ghế VIP
+là 1,25 nên mỗi ghế có giá 93.750~đồng. Tổng tiền vé cho hai ghế C4
+và C5 là 187.500~đồng.
+
+\renewcommand{\anhthuCao}{5.6cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuManHinh[524 240 42 156]{06-09b-1280}{Quy tắc tính giá}
+  \caption{Bảng giá vé theo định dạng chiếu, loại ngày và loại ghế.}
+  \label{fig:anhthu:06-09b}
+\end{figure}
+
+Quản trị viên thiết lập giá và trạng thái của từng combo. Khách có thể
+chọn các combo đang bán khi đặt vé (Hình~\ref{fig:anhthu:06-09c}).
+
+\renewcommand{\anhthuCao}{4.3cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuManHinh[528 520 42 156]{06-09c-1280}{Quản lý combo}
+  \caption{Giá bán và trạng thái hoạt động của các combo bắp nước.}
+  \label{fig:anhthu:06-09c}
+\end{figure}
+
+\subsubsection{Quản lý tài khoản và phân công nhân sự}
+\begin{figure}[!htbp]
+\begin{minipage}[c]{.57\linewidth}
+Quản trị viên tạo tài khoản nhân sự, cập nhật vai trò và khóa hoặc mở
+khóa tài khoản. Với nhân viên và quản lý rạp, quản trị viên chọn
+\emph{Gán rạp}, đánh dấu cụm rạp phụ trách rồi chọn
+\emph{Lưu phân công} (Hình~\ref{fig:anhthu:06-09-user}).
+
+\medskip
+Nhân viên chỉ soát vé tại cụm rạp được phân công. Trong cùng phạm vi,
+quản lý rạp còn có thể lập lịch, tra cứu đơn và xem thống kê.
+\end{minipage}\hfill
+\begin{minipage}[c]{.40\linewidth}
+  \centering
+  \renewcommand{\anhthuCao}{5cm}
+  \anhthuManHinh[300 518 300 518]{06-09b-768}{Phân công quản lý rạp}
+  \par\smallskip
+  \caption{Phân công quản lý rạp.}
+  \label{fig:anhthu:06-09-user}
+\end{minipage}
+\end{figure}
+
+\clearpage
+\subsection{Vận hành suất chiếu và quản lý đặt vé}
+\label{subsec:anhthu:van-hanh}
+
+\subsubsection{Lập lịch và mở bán suất chiếu}
+Quản trị viên có thể lập lịch cho mọi cụm rạp. Quản lý rạp chỉ lập lịch
+tại cụm rạp được phân công. Mỗi suất có phim, rạp, phòng, định dạng,
+giờ bắt đầu và giờ kết thúc. CineVN báo lỗi nếu hai suất trong cùng phòng
+chồng lấn thời gian.
+
+\renewcommand{\anhthuCao}{5.2cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhKeBen[804 266 804 266]{.40}{06-09d-1280}{Tạo suất chiếu}\quad
+  \anhthuAnhKeBen[236 560 236 560]{.49}{06-10-768}{Xác nhận mở bán}
+  \caption{Lập lịch suất 2D lúc 19:30 tại phòng số~3 và xác nhận mở bán.}
+  \label{fig:anhthu:06-10-setup}
+\end{figure}
+
+Quản lý rạp có thể điều chỉnh suất ở trạng thái \emph{Đã lên lịch}.
+Sau khi kiểm tra thông tin, quản lý rạp chọn \emph{Mở bán} và xác nhận
+(Hình~\ref{fig:anhthu:06-10-setup}). Khi suất chuyển sang \emph{Đang mở bán}
+(Hình~\ref{fig:anhthu:06-10}), khách có thể đặt vé như ở mục~\ref{subsec:anhthu:khach-dat-ve}.
+
+\renewcommand{\anhthuCao}{4.2cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuManHinh[568 333 56 165]{06-10-1280}{Suất chiếu đang mở bán}
+  \caption{Suất chiếu đã mở bán trong danh sách của quản lý rạp.}
+  \label{fig:anhthu:06-10}
+\end{figure}
+
+\subsubsection{Tra cứu và quản lý đơn đặt vé}
+Trong phạm vi được phân công, quản lý rạp có thể tìm đơn theo mã đặt
+chỗ, email hoặc số điện thoại và lọc theo cụm rạp, trạng thái hoặc
+ngày tạo đơn (Hình~\ref{fig:anhthu:06-13a}).
+
+\renewcommand{\anhthuCao}{3.8cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuManHinh[557 486 65 603]{06-13a-1280}{Đơn thuộc cụm rạp phụ trách}
+  \caption{Kết quả tra cứu đơn đặt vé trong phạm vi cụm rạp được phân công.}
+  \label{fig:anhthu:06-13a}
+\end{figure}
+
+\clearpage
+Khi mở chi tiết đơn, quản lý rạp xem được suất chiếu, ghế, combo và
+tổng tiền. Hình~\ref{fig:anhthu:06-13} cho thấy đơn đặt hai ghế A1 và A2
+trước khi khách vãng lai hủy vé ở mục~\ref{subsubsec:anhthu:huy-ve}.
+
+Trên trang quản lý đặt chỗ, chỉ quản trị viên được hủy đơn. Quyền này
+áp dụng cho đơn \emph{Chờ thanh toán} hoặc \emph{Đã xác nhận} tại mọi cụm rạp
+trước giờ chiếu, kể cả khi còn dưới hai giờ. CineVN yêu cầu nhập lý do và
+không cho hủy khi phiên thanh toán đang được khởi tạo hoặc đang hoạt động.
+Hệ thống không tự động hoàn tiền khi hủy đơn.
+
+\renewcommand{\anhthuCao}{6.6cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhKeBen[590 260 590 260]{.52}{06-13-1280}{Chi tiết đơn tại rạp phụ trách}\hfill
+  \anhthuAnhKeBen[300 385 300 385]{.46}{06-13-768}{Lý do hủy đơn}
+  \caption{Quản lý rạp xem đơn (trái). Quản trị viên mở hộp thoại hủy đơn (phải).}
+  \label{fig:anhthu:06-13}
+\end{figure}
+
+\subsubsection{Soát vé và quản lý danh sách khán giả}
+Nhân viên và quản lý soát vé tại rạp được phân công. Quản trị viên
+có quyền soát vé toàn hệ thống. Khi chọn suất và nhấn \emph{Tải danh sách
+khán giả}, nhân viên thấy mỗi đơn đã xác nhận hoặc đã soát vé trên một
+dòng. Suất 19:30 có đơn C4 và C5. Đơn A1 và A2 đã hủy nên không xuất hiện.
+
+Mã QR chứa mã đặt chỗ của cả đơn. Nhân viên nhập mã hoặc dùng máy quét
+QR ở chế độ bàn phím rồi chọn \emph{Xác nhận vé}. Chỉ cần soát một lần
+để cả đơn hai ghế C4 và C5 chuyển sang \emph{Đã check-in}
+(Hình~\ref{fig:anhthu:06-11}).
+
+\anhthuCapAnh{06-11}{Kết quả soát vé và danh sách khán giả}{Vé hợp lệ}
+  {Nhân viên đối chiếu các ghế trên vé với danh sách khán giả của suất chiếu.}
+
+\clearpage
+Trong mục \emph{Vé của tôi}, khách thấy cùng đơn này ở trạng thái
+\emph{Đã soát vé}. Nếu nhân viên nhập lại cùng mã đặt chỗ, CineVN từ chối
+soát vé lần thứ hai (Hình~\ref{fig:anhthu:06-11c}).
+
+\renewcommand{\anhthuCao}{4.4cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhKeBen[220 654 220 156]{.72}{06-11c-1280}{Vé đã soát}\hfill
+  \anhthuAnhKeBen[0 168 0 56]{.26}{06-11c-360}{Từ chối soát lại}
+  \caption{Trạng thái vé trong tài khoản của khách và kết quả khi soát lại cùng mã.}
+  \label{fig:anhthu:06-11c}
+\end{figure}
+
+\subsubsection{Cập nhật trạng thái suất chiếu}
+Khi phim bắt đầu, quản lý rạp chọn \emph{Bắt đầu chiếu} để chuyển suất
+sang \emph{Đang chiếu}. Sau buổi chiếu, quản lý chọn \emph{Hoàn tất} để
+chuyển suất sang \emph{Đã kết thúc} (Hình~\ref{fig:anhthu:06-11ab}).
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}{.84\linewidth}
+    \anhthuManHinh[600 532 112 868]{06-11a-1280}{Đang chiếu}\par
+    \smallskip
+    \anhthuManHinh[600 532 112 868]{06-11b-1280}{Đã kết thúc}
+  \end{minipage}
+  \caption{Suất chiếu lúc 19:30 ở hai trạng thái \emph{Đang chiếu} và \emph{Đã kết thúc}.}
+  \label{fig:anhthu:06-11ab}
+\end{figure}
+
+\subsubsection{Thống kê doanh thu và tình hình bán vé}
+Quản lý rạp chọn khoảng ngày chiếu để xem doanh thu, số đơn, số vé bán
+và tỉ lệ lấp đầy tại các cụm rạp được phân công. Hệ thống chỉ tính các
+đơn có trạng thái \emph{Đã xác nhận} hoặc \emph{Đã soát vé}.
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[c]{.46\linewidth}
+    Từ ngày 26 đến 29/12/2026, cụm rạp Quận~1 ghi nhận ba đơn với
+    bốn vé, tổng doanh thu 507.500~đồng (Hình~\ref{fig:anhthu:06-12}).
+
+    \medskip
+    Trong đó, đơn đặt hai ghế C4 và C5 đóng góp 252.500~đồng, gồm
+    tiền vé và bắp nước. Đơn đặt hai ghế A1 và A2 đã hủy nên không
+    được tính vào doanh thu và số vé bán.
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.51\linewidth}
+    \centering
+    \renewcommand{\anhthuCao}{5.1cm}
+    \anhthuManHinh[100 956 100 20]{06-12-768}{Số liệu của cụm rạp Quận 1}
+    \caption{Thống kê tại cụm rạp Quận~1.}
+    \label{fig:anhthu:06-12}
+  \end{minipage}
+\end{figure}
+
+Tỉ lệ lấp đầy tính theo số vé bán, kể cả vé chưa soát, chia cho tổng số
+lượt ghế trong kỳ. Mỗi ghế đang hoạt động được tính một lần cho mỗi suất
+đang mở bán, đang chiếu hoặc đã kết thúc. Tại Quận~1, bốn vé trên 213 lượt
+ghế tương ứng với tỉ lệ lấp đầy 1,9\%.
+
+\clearpage
+Quản trị viên theo dõi số liệu của toàn hệ thống. Trong cùng kỳ,
+cụm rạp Thủ Đức bán được một vé với doanh thu 140.000~đồng. Tổng cộng,
+hai cụm rạp ghi nhận bốn đơn, năm vé và 647.500~đồng doanh thu.
+
+Để thuận tiện cho việc đối chiếu, Hình~\ref{fig:anhthu:06-12-admin} sắp xếp
+các ảnh chụp biểu đồ thành ba hàng theo ngày chiếu, phim và cụm rạp.
+Ba cột lần lượt thể hiện doanh thu, số vé bán và tỉ lệ lấp đầy.
+
+\newcommand{\anhthuBieuDo}[2]{%
+  \begin{minipage}[c]{.324\linewidth}
+    \centering\anhthuManHinh{06-12#1}{#2}
+  \end{minipage}%
+}
+\begin{figure}[!htbp]
+  \centering
+  \renewcommand{\anhthuCao}{4.3cm}
+  \anhthuManHinh[613 1255 122 18]{06-12-1280}{Thống kê toàn hệ thống}\par
+  \medskip
+  \anhthuBieuDo{a-1280}{Doanh thu theo ngày}\hfill
+  \anhthuBieuDo{c-1280}{Số vé theo ngày}\hfill
+  \anhthuBieuDo{b-1280}{Tỉ lệ lấp đầy theo ngày}\par
+  \smallskip
+  \anhthuBieuDo{d-1280}{Doanh thu theo phim}\hfill
+  \anhthuBieuDo{e-1280}{Số vé theo phim}\hfill
+  \anhthuBieuDo{f-1280}{Tỉ lệ lấp đầy theo phim}\par
+  \smallskip
+  \anhthuBieuDo{g-768}{Doanh thu theo cụm rạp}\hfill
+  \anhthuBieuDo{h-768}{Số vé theo cụm rạp}\hfill
+  \anhthuBieuDo{i-768}{Tỉ lệ lấp đầy theo cụm rạp}
+  \caption{Doanh thu, số vé bán và tỉ lệ lấp đầy theo ngày chiếu, phim và cụm rạp.}
+  \label{fig:anhthu:06-12-admin}
+\end{figure}
+
+Các biểu đồ theo phim hiển thị tối đa mười phim có doanh thu cao nhất
+trong kỳ. Khi di chuyển con trỏ đến một thanh trên biểu đồ, quản trị viên
+xem được tên phim và giá trị tương ứng. Chẳng hạn, \emph{Bắt Cá Ba Tay}
+đứng đầu về doanh thu với 327.500~đồng. Tỉ lệ lấp đầy của phim là
+2,9\%, tương ứng với ba vé trên 103 lượt ghế.
+
+\clearpage
+\subsection{Giao diện và khả năng sử dụng}
+\label{subsec:anhthu:giao-dien}
+
+\subsubsection{Bố cục thích ứng theo chiều rộng khung nhìn}
+Trên trang \emph{Danh sách phim}, mỗi hàng hiển thị hai phim ở 360~px,
+ba phim ở 768~px và bốn phim ở 1280~px (Hình~\ref{fig:anhthu:06-14}).
+Dù một số tên phim chiếm hai dòng, thời lượng vẫn nằm ở cùng độ cao
+trên các thẻ để khách dễ so sánh.
+
+\renewcommand{\anhthuCao}{3.6cm}
+\begin{figure}[!htbp]
+  \centering
+  \anhthuAnhCoNhan{.188}{06-14}{360}{Danh sách phim}\hfill
+  \anhthuAnhCoNhan{.299}{06-14}{768}{Danh sách phim}\hfill
+  \anhthuAnhCoNhan{.478}{06-14}{1280}{Danh sách phim}
+  \caption{Hàng đầu tiên của danh sách phim đang chiếu ở ba chiều rộng khung nhìn.}
+  \label{fig:anhthu:06-14}
+\end{figure}
+
+Ở 360~px, khách có thể cuộn ngang sơ đồ ghế mà vẫn thấy ký hiệu hàng
+ở mép trái. Bên dưới sơ đồ, khách có thể kiểm tra lại số ghế đã chọn,
+vị trí ghế và số tiền tạm tính (Hình~\ref{fig:anhthu:06-04}). Ở 768~px,
+sơ đồ phòng số~3 vừa với khung nhìn (Hình~\ref{fig:anhthu:06-14ab}, bên trái).
+
+Trên trang quản lý phòng chiếu, thanh điều hướng nằm bên trái ở 1280~px
+(Hình~\ref{fig:anhthu:06-09a}, bên phải). Ở 768~px, thanh này chuyển lên
+phía trên bảng để dành chỗ cho các cột tên phòng, trạng thái và thao tác
+(Hình~\ref{fig:anhthu:06-14ab}, bên phải).
+
+\renewcommand{\anhthuCao}{6.7cm}
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[c]{.47\linewidth}
+    \centering\anhthuManHinh[0 148 0 330]{06-14a-768}{Sơ đồ ghế ở 768 px}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.51\linewidth}
+    \centering\anhthuManHinh[0 0 0 210]{06-14b-768}{Quản lý phòng ở 768 px}
+  \end{minipage}
+  \caption{Sơ đồ ghế và danh sách phòng chiếu ở chiều rộng 768~px.}
+  \label{fig:anhthu:06-14ab}
+\end{figure}
+
+Ở bước chọn bắp nước, danh sách combo và phần tóm tắt đơn nằm cạnh nhau
+ở 1280~px. Ở 360~px, khách cuộn xuống cuối danh sách để xem tổng tiền
+và chọn \emph{Tiếp tục} (Hình~\ref{fig:anhthu:06-05}).
+
+Trên trang soát vé, nhân viên thấy hướng dẫn bên phải biểu mẫu ở 1280~px.
+Ở 360~px, CineVN ẩn phần hướng dẫn để dành toàn bộ chiều rộng cho thao tác
+soát vé và danh sách khán giả (Hình~\ref{fig:anhthu:06-11}).
+
+\clearpage
+\subsubsection{Tính nhất quán và chế độ hiển thị}
+Các biểu mẫu dùng chung nhãn, ô nhập và nút của shadcn/ui. Nút chính
+có màu nổi bật. Ở bước kiểm tra thông tin, nút \emph{Thanh toán} ghi kèm
+số tiền cần trả (Hình~\ref{fig:anhthu:06-06}). CineVN dùng \texttt{Intl} để
+hiển thị giá bằng đồng Việt Nam và lịch chiếu theo múi giờ \texttt{Asia/Ho\_Chi\_Minh}.
+
+CineVN mặc định dùng giao diện tối. Khách chọn biểu tượng mặt trời
+ở góc trên bên phải để chuyển sang giao diện sáng, hoặc biểu tượng
+mặt trăng để trở về giao diện tối (Hình~\ref{fig:anhthu:06-15}).
+Nếu trình duyệt cho phép lưu dữ liệu, CineVN ghi nhớ lựa chọn này
+cho lần truy cập sau.
+
+Nhóm sử dụng tiêu chí WCAG mức AA để kiểm tra độ tương phản của văn bản
+và các thành phần đồ họa trên giao diện.
+
+\renewcommand{\anhthuCao}{5.6cm}
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}[b]{.485\linewidth}
+    \centering\anhthuManHinh{06-15-dark-768}{Giao diện tối}
+    \anhthuNhan{Giao diện tối}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{.485\linewidth}
+    \centering\anhthuManHinh{06-15-light-768}{Giao diện sáng}
+    \anhthuNhan{Giao diện sáng}
+  \end{minipage}
+  \caption{Trang chi tiết phim \emph{Bắt Cá Ba Tay} ở chiều rộng 768~px.}
+  \label{fig:anhthu:06-15}
+\end{figure}
+
+\subsubsection{Phản hồi và hỗ trợ người dùng}
+Khi tải danh sách phim, giao diện giữ chỗ cho áp phích và tên phim.
+Thuộc tính \texttt{alt} của áp phích chứa tên phim. Khách có thể dùng
+\emph{Tab} và \emph{Enter} để mở liên kết \emph{Chuyển đến nội dung chính}.
+Trong ô tìm kiếm, khách dùng phím mũi tên để duyệt gợi ý, \emph{Enter}
+để chọn phim và \emph{Escape} để đóng danh sách.
+
+\begin{figure}[!htbp]
+\begin{minipage}[c]{.63\linewidth}
+Trên biểu mẫu nhận vé, các trường bắt buộc có dấu sao bên cạnh nhãn.
+Nếu dữ liệu không hợp lệ, CineVN báo lỗi ngay dưới ô cần sửa.
+Ví dụ, khi khách vãng lai nhập email sai định dạng, hệ thống hiển thị
+thông báo \emph{Email nhận vé không hợp lệ} (Hình~\ref{fig:anhthu:06-email-error}).
+
+\medskip
+Khi hệ thống tạo đơn, nút \emph{Thanh toán} chuyển sang \emph{Đang xử lý}.
+Sau khi soát vé, nhân viên nhận được thông báo xác nhận vé hợp lệ
+(Hình~\ref{fig:anhthu:06-11}).
+
+\medskip
+Với thao tác hủy vé, hộp thoại nêu rõ việc hủy không thể hoàn tác.
+Khách có thể chọn \emph{Giữ lại vé} để đóng hộp thoại mà vẫn giữ
+nguyên đơn (Hình~\ref{fig:anhthu:06-08b}).
+\end{minipage}\hfill
+\begin{minipage}[c]{.34\linewidth}
+  \centering
+  \renewcommand{\anhthuCao}{5.1cm}
+  \anhthuManHinh[0 605 0 0]{06-06-360}{Lỗi email nhận vé}
+  \caption{Email sai định dạng.}
+  \label{fig:anhthu:06-email-error}
+\end{minipage}
+\end{figure}
+\endgroup
