@@ -23,7 +23,7 @@ Nhóm thực hiện tự đánh giá kết quả đồ án dựa trên 5 tiêu c
     Tổ chức component module hóa kết hợp \texttt{shadcn/ui}; React Router Data Router với 27 thành phần trang tải bất đồng bộ qua \texttt{React.lazy()} và \texttt{route.lazy} (trên 28 route) kèm skeleton fallback; luồng đặt vé theo mẫu Flux (\texttt{BookingContext} + \texttt{bookingReducer}); \texttt{AuthContext} giữ Access Token trong RAM; TanStack Query 5 quản lý cache/đồng bộ server state; biểu mẫu \texttt{react-hook-form} + schema Zod dùng chung từ \texttt{@cinema/shared}. \\
     \midrule
     4 & \textbf{Bảo mật, kiểm thử} (15\%) & \textbf{100\%} (15,0\% / 15\%) &
-    Đáp ứng 9/9 hạng mục bảo mật Mục 3.1 (JWT 15p + Refresh rotation/reuse detection, RBAC + anti-IDOR \texttt{scopeToCinema}, CSRF \texttt{Origin}, rate limit \texttt{429}, API key \texttt{timingSafeEqual}, HMAC-SHA256 chống replay 5p, Ed25519 60s, che PII/\texttt{no-store}). Tự động hóa: \texttt{eslint} đạt; Vitest đạt 221 ca \texttt{shared}, 532 ca \texttt{web}, 238 ca \texttt{api} (độ phủ V8 62,32\% Stmts / 65,15\% Lines $\ge 60\%$), 62 ca \texttt{notification}, 54 ca \texttt{payment}; CI chạy 8 bộ tích hợp PostgreSQL 17 thật cùng 5 kịch bản E2E Playwright. \\
+    Đáp ứng 9/9 hạng mục bảo mật Mục 3.1 (JWT 15p + Refresh rotation/reuse detection, \texttt{COOKIE\_SECURE} mặc định \texttt{true} ở production, RBAC + anti-IDOR \texttt{scopeToCinema}, CSRF \texttt{Origin}, rate limit \texttt{429}, API key \texttt{timingSafeEqual}, HMAC-SHA256 chống replay 5p, Ed25519 60s, che PII/\texttt{no-store}). Tự động hóa: \texttt{eslint} đạt; Vitest đạt 221 ca \texttt{shared}, 541 ca \texttt{web}, 238 ca \texttt{api} (độ phủ V8 62,32\% Stmts / 65,15\% Lines $\ge 60\%$), 73 ca \texttt{notification}, 54 ca \texttt{payment}; CI chạy 8 bộ tích hợp PostgreSQL 17 thật cùng 5 kịch bản E2E Playwright. \\
     \midrule
     5 & \textbf{Giao diện, responsive} (5\%) & \textbf{100\%} (5,0\% / 5\%) &
     Áp dụng design token thống nhất, hỗ trợ giao diện sáng/tối (\texttt{ThemeContext}), responsive trên 360/768/1280~px (0 tràn ngang qua 164 lượt quét), tối ưu \texttt{MoviePoster} giảm CLS 360~px từ 0,23141 xuống 0,00007, đạt 0 cảnh báo \texttt{axe-core} WCAG AA sau rà soát, hỗ trợ bàn phím và định dạng \texttt{Intl} (\texttt{VND}, \texttt{Asia/Ho\_Chi\_Minh}). \\
@@ -35,6 +35,6 @@ Nhóm thực hiện tự đánh giá kết quả đồ án dựa trên 5 tiêu c
 
 \subsection{Tổng hợp đóng góp và danh sách phát video minh chứng}
 \begin{itemize}
-  \item \textbf{Tệp Project Contribution Report:} Cấu trúc 2 sheet \texttt{Summary} và \texttt{Tasks} (mỗi thành viên tối thiểu 10 task, không trùng lặp, kèm minh chứng commit/PR/issue; cần hoàn thiện đủ dữ liệu của cả 5 thành viên và kiểm tra lại công thức ô \texttt{I20:I21} trên sheet \texttt{Summary} trước khi nộp).
+  \item \textbf{Tệp Project Contribution Report:} Cấu trúc 2 sheet \texttt{Summary} và \texttt{Tasks} (đã hoàn thiện đủ dữ liệu của cả 5 thành viên với 100 task không trùng lặp kèm minh chứng commit/PR/issue, tỉ lệ đóng góp đồng đều 20\% mỗi thành viên và đã khắc phục công thức cột \texttt{Git - Percent} tại các ô \texttt{I20:I21} trên sheet \texttt{Summary}).
   \item \textbf{YouTube Playlist của nhóm:} \textit{[Điền đường dẫn YouTube Playlist gồm 5 video cá nhân 1080p có webcam, caption mã Task và thao tác minh chứng trực tiếp trên GitHub]}.
 \end{itemize}
