@@ -4,10 +4,10 @@
 % Kịch bản đặt vé chạy cục bộ trên main 4c00780 (cây bd5bee3), Chromium, DPR 2, SMTP cục bộ.
 % Dữ liệu thử: Bắt Cá Ba Tay, 19:30 ngày 28/12/2026, Screen 3.
 % Đơn A: C4, C5 và Combo Solo, đã soát vé. Đơn B: A1, A2 và Combo Couple, đã hủy.
-% Các bước 04--06 được tái hiện với cùng cấu hình. Ảnh 768 px của 09, 09b, 10 và 13
+% Các bước 04--06 được tái hiện với cùng cấu hình. Ảnh 768 px của 09b, 10 và 13
 % dùng dữ liệu thử riêng. Nhóm 06-12 dùng main bc46ee1, khoảng ngày chiếu
 % 26--29/12/2026 và dữ liệu thử tái hiện hai đơn cùng các suất chiếu từ bộ dữ liệu ngày 27/12.
-% Ảnh 06-03 (1280, 360), 06-09d-1280, 06-10-1280, 06-12 (1280, 768) và 06-13a-1280
+% Ảnh 06-03 (1280, 360), 06-09d-1280, 06-09g-1280, 06-10-1280, 06-12 (1280, 768) và 06-13a-1280
 % dùng phản hồi API mô phỏng, locale vi-VN, múi giờ Asia/Ho_Chi_Minh.
 % 06-06b-360 minh họa riêng CheckoutContact với useForm và guestCheckoutInfoSchema
 % của CheckoutPage. 06-07b-360 là bản xem trước mẫu ticket-issued của Notification Service.
@@ -300,6 +300,8 @@ Trước khi lập lịch chiếu, quản trị viên đăng nhập, tạo cụm
 mục~\ref{subsec:anhthu:khach-dat-ve} có ba phòng đang hoạt động
 (Hình~\ref{fig:anhthu:06-09a}).
 
+\begingroup
+\setlength{\intextsep}{4pt plus 1pt minus 1pt}
 \renewcommand{\anhthuCao}{4.7cm}
 \begin{figure}[!htbp]
   \centering
@@ -325,22 +327,26 @@ là cơ sở để hiển thị các vị trí ghế cho khách ở Hình~\ref{f
   \label{fig:anhthu:06-09-seats}
 \end{figure}
 
-\subsubsection{Quản lý thể loại và danh mục phim}
-Quản trị viên khai báo tên và chuỗi định danh
-(\texttt{slug}) cho từng thể loại. Khi thêm phim, quản trị viên chọn thể loại,
-nhập thời lượng, ngày khởi chiếu và cập nhật áp phích
-(Hình~\ref{fig:anhthu:06-09}).
+\subsubsection{Quản lý phim và thể loại}
+Quản trị viên có thể thêm, sửa và xóa thể loại phim. Khi thêm hoặc sửa phim,
+quản trị viên nhập thông tin phim, chọn ít nhất một thể loại và thiết lập
+trạng thái phát hành. Phim đang chiếu phải có phân loại độ tuổi.
+
+Đối với áp phích, quản trị viên có thể chọn ảnh từ thiết bị, cắt theo tỉ lệ
+2:3 và xem trước ngay trên biểu mẫu (Hình~\ref{fig:anhthu:06-09}).
+Ảnh chỉ được tải lên khi lưu phim.
 
 \renewcommand{\anhthuCao}{4.8cm}
 \begin{figure}[!htbp]
   \centering
-  \anhthuAnhKeBen[524 448 42 160]{.54}{06-09e-1280}{Danh mục thể loại}\hfill
-  \anhthuAnhKeBen[78 326 78 326]{.44}{06-09-768}{Thông tin phim}
-  \caption{Danh mục thể loại và thông tin chi tiết của phim \emph{Bắt Cá Ba Tay}.}
+  \anhthuAnhKeBen[524 96 42 160]{.46}{06-09e-1280}{Danh mục thể loại}\hfill
+  \anhthuAnhKeBen[564 452 76 8]{.52}{06-09g-1280}{Biểu mẫu sửa phim và ảnh xem trước}
+  \caption{Danh mục thể loại và biểu mẫu sửa phim có phần xem trước áp phích.}
   \label{fig:anhthu:06-09}
 \end{figure}
 
 \clearpage
+\endgroup
 \subsubsection{Cấu hình bảng giá và combo bắp nước}
 Quản trị viên thiết lập giá gốc, phụ thu theo định dạng chiếu và hệ số
 giá ghế cho ngày thường và cuối tuần (Hình~\ref{fig:anhthu:06-09b}).
