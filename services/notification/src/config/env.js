@@ -43,6 +43,11 @@ const envSchema = z.object({
   SMTP_FROM: z.string().default('Cinema Booking <no-reply@cinema.local>'),
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
+  BREVO_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  BREVO_API_TIMEOUT_MS: z.preprocess(
+    (value) => (value === undefined || value === null || String(value).trim() === '' ? undefined : value),
+    z.coerce.number().int().positive().default(8000),
+  ),
 }).refine((data) => Boolean(data.SMTP_USER) === Boolean(data.SMTP_PASS), {
   message: 'SMTP_USER và SMTP_PASS phải được cấu hình cùng nhau',
   path: ['SMTP_USER'],

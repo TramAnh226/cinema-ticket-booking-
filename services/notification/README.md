@@ -23,3 +23,11 @@ npm test --workspace=@cinema/notification
 ## Xác thực Service Token ở Production
 
 Đặt biến `SERVICE_TOKEN_PUBLIC_KEY_PEM` thành khóa công khai Ed25519 định dạng SPKI hợp lệ trước khi khởi chạy với `NODE_ENV=production`. Khóa rỗng, placeholder hoặc sai định dạng sẽ chặn quá trình khởi động (fail-fast); hệ thống chấp nhận chuỗi có ký tự xuống dòng escape `\n`. Service JWT bắt buộc phải có claim `iat`, `exp`, đúng `iss`/`aud` và thời gian sống tối đa 60 giây.
+
+## Gửi email qua Brevo HTTP API (tùy chọn cho Render Free)
+
+Trên Render Free, outbound SMTP (cổng `25`/`465`/`587`) bị chặn nên có thể cấu hình thêm:
+
+* `BREVO_API_KEY` — Khi có giá trị (sau `.trim()`), dịch vụ tự động gửi qua `POST https://api.brevo.com/v3/smtp/email` (HTTPS cổng `443`) và dùng `SMTP_FROM` làm `sender`. Khi để trống, giữ nguyên luồng Nodemailer SMTP/Mailpit.
+* `BREVO_API_TIMEOUT_MS` — Timeout cho lời gọi Brevo HTTP API (ms, tùy chọn, mặc định `8000`).
+

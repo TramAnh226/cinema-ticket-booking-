@@ -127,10 +127,111 @@ export function renderEmailTemplate(template, data = {}) {
 const DEFAULT_SMTP_CONNECTION_TIMEOUT_MS = 10_000;
 const DEFAULT_SMTP_GREETING_TIMEOUT_MS = 10_000;
 const DEFAULT_SMTP_SOCKET_TIMEOUT_MS = 15_000;
+const DEFAULT_BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
+const DEFAULT_BREVO_API_TIMEOUT_MS = 8_000;
 
 function parsePositiveTimeoutMs(value, fallback) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function parseSenderAddress(rawFrom) {
+  const value = String(rawFrom ?? '').trim();
+  const angleMatch = value.match(/^(.*?)<([^<>]+)>$/);
+  if (angleMatch) {
+    const email = angleMatch[2].trim();
+    const name = angleMatch[1].trim().replace(/^"(.*)"$/, '$1').trim();
+    if (!email) {
+      const err = new Error('SMTP_FROM thiếu địa chỉ email hợp lệ');
+      err.code = 'EENVELOPE';
+      throw err;
+    }
+    return name ? { name, email } : { email };
+  }
+  if (!value || !value.includes('@')) {
+    const err = new Error('SMTP_FROM không đúng định dạng email');
+    err.code = 'EENVELOPE';
+    throw err;
+  }
+  return { email: value };
+}
+
+function mapBrevoAttachments(attachments = []) {
+  return attachments.map((att) => {
+    const content = Buffer.isBuffer(att.content)
+      ? att.content.toString('base64')
+      : String(att.content ?? '');
+    return {
+      name: att.filename || att.name || 'attachment',
+      content,
+    };
+  });
+}
+
+export function createBrevoMailer(config = env, { fetchImpl = null } = {}) {
+  const apiKey = String(config.BREVO_API_KEY ?? '').trim();
+  const timeoutMs = parsePositiveTimeoutMs(
+    config.BREVO_API_TIMEOUT_MS ?? process.env.BREVO_API_TIMEOUT_MS,
+    DEFAULT_BREVO_API_TIMEOUT_MS,
+  );
+
+  return {
+    async sendMail(mail) {
+      const sender = parseSenderAddress(mail.from ?? config.SMTP_FROM);
+      const recipients = (Array.isArray(mail.to) ? mail.to : [mail.to])
+        .map((item) => String(item ?? '').trim())
+        .filter(Boolean)
+        .map((email) => ({ email }));
+
+      const payload = {
+        sender,
+        to: recipients,
+        subject: mail.subject,
+        htmlContent: mail.html,
+      };
+      if (mail.text) {
+        payload.textContent = mail.text;
+      }
+      if (Array.isArray(mail.attachments) && mail.attachments.length > 0) {
+        payload.attachment = mapBrevoAttachments(mail.attachments);
+      }
+
+      let response;
+      try {
+        response = await (fetchImpl ?? globalThis.fetch)(DEFAULT_BREVO_API_URL, {
+          method: 'POST',
+          headers: {
+            'api-key': apiKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (err) {
+        const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+        const wrapped = new Error(
+          isTimeout
+            ? 'Yêu cầu gửi email qua Brevo HTTP API quá thời gian chờ'
+            : 'Không thể kết nối Brevo HTTP API',
+        );
+        wrapped.name = err?.name || 'Error';
+        wrapped.code = isTimeout ? 'ETIMEDOUT' : 'ECONNECTION';
+        throw wrapped;
+      }
+
+      if (!response.ok) {
+        const err = new Error(`Brevo HTTP API từ chối yêu cầu (HTTP ${response.status})`);
+        err.responseCode = response.status;
+        throw err;
+      }
+
+      const body = await response.json().catch(() => null);
+      return {
+        messageId: body?.messageId ?? mail.messageId ?? null,
+      };
+    },
+  };
 }
 
 export function buildTransportOptions(config = env) {
@@ -149,6 +250,9 @@ export function buildTransportOptions(config = env) {
 }
 
 export function createDefaultMailer(config = env) {
+  if (String(config.BREVO_API_KEY ?? '').trim()) {
+    return createBrevoMailer(config);
+  }
   return nodemailer.createTransport({
     ...buildTransportOptions(config),
     connectionTimeout: parsePositiveTimeoutMs(
