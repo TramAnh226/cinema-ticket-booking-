@@ -43,9 +43,9 @@ E2E_API_URL=http://localhost:4000/api/v1 \
 E2E_PAYMENT_URL=http://localhost:4001 \
 E2E_NOTIFICATION_URL=http://localhost:4002 \
 E2E_MAILPIT_URL=http://localhost:8025 \
-E2E_STAFF_EMAIL=staff@cinema.local \
-E2E_STAFF_PASSWORD=StaffPassword123 \
-E2E_ADMIN_EMAIL=admin@cinema.local \
-E2E_ADMIN_PASSWORD=AdminPassword123 \
+E2E_STAFF_EMAIL=staff@demo.cinema.local \
+E2E_STAFF_PASSWORD=CinemaDemo@2026 \
+E2E_ADMIN_EMAIL=admin@demo.cinema.local \
+E2E_ADMIN_PASSWORD=CinemaDemo@2026 \
 npm run test:e2e
 ```

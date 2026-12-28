@@ -4,11 +4,11 @@ Module quản lý migration và seed của `genres`, `movies`, `movie_genres`. �
 
 ## Schema
 
-| Bảng           | Cột                                                                                                                                                                                                                            | Ràng buộc và chỉ mục                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `genres`       | `id`, `name`, `slug`, `created_at`, `updated_at`                                                                                                                                                                               | UUID PK; slug unique; name không rỗng                                                      |
+| Bảng           | Cột                                                                                                                                                                                                                                                | Ràng buộc và chỉ mục                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `genres`       | `id`, `name`, `slug`, `created_at`, `updated_at`                                                                                                                                                                                                   | UUID PK; slug unique; name không rỗng                                                      |
 | `movies`       | `id`, `title`, `original_title`, `slug`, `description`, `duration_minutes`, `director`, `cast_members`, `country`, `language`, `age_rating`, `release_date`, `poster_url`, `poster_public_id`, `trailer_url`, `status`, `created_at`, `updated_at` | UUID PK; slug unique; title không rỗng; thời lượng > 0; index `(status, release_date, id)` |
-| `movie_genres` | `movie_id`, `genre_id`                                                                                                                                                                                                         | PK ghép; FK phim CASCADE, FK thể loại RESTRICT; index `(genre_id, movie_id)`               |
+| `movie_genres` | `movie_id`, `genre_id`                                                                                                                                                                                                                             | PK ghép; FK phim CASCADE, FK thể loại RESTRICT; index `(genre_id, movie_id)`               |
 
 UUID do PostgreSQL sinh. Slug sử dụng chữ thường, số và dấu gạch ngang. `release_date` có kiểu DATE; `status` thuộc `coming_soon`, `now_showing`, `ended`. `age_rating` nhận `P`, `K`, `T13`, `T16`, `T18` hoặc null; phim `now_showing` bắt buộc có phân loại. CRUD kiểm tra ít nhất một thể loại và ghi quan hệ trong transaction; điều kiện tối thiểu một thể loại không được bảo đảm riêng bằng FK.
 
@@ -56,7 +56,7 @@ Thời lượng lấy từ `movies.duration_minutes`; rạp, phòng, giờ chi�
 npm test --workspace=@cinema/api
 ```
 
-Bộ integration gồm 19 test Vitest + Supertest, sử dụng PostgreSQL 17 riêng. Biến `CATALOG_TEST_DATABASE_URL` phải trỏ tới DB kiểm thử có tên kết thúc `_test`. Test tạo/dọn schema ngẫu nhiên, chỉ chạy các migration auth, catalog và tìm kiếm cần thiết; không chạy trên DB phát triển hoặc production.
+Bộ integration gồm 25 test Vitest + Supertest, sử dụng PostgreSQL 17 riêng. Biến `CATALOG_TEST_DATABASE_URL` phải trỏ tới DB kiểm thử có tên kết thúc `_test`. Test tạo/dọn schema ngẫu nhiên, chỉ chạy các migration auth, catalog và tìm kiếm cần thiết; không chạy trên DB phát triển hoặc production.
 
 Ví dụ PowerShell với PostgreSQL test đang chạy tại cổng 55432 (thay mật khẩu bằng mật khẩu của container test):
 
@@ -66,6 +66,6 @@ npm run test:catalog:db --workspace=@cinema/api
 npm run test:coverage:db --workspace=@cinema/api
 ```
 
-Bộ test kiểm tra seed chạy lại, constraint, rollback, CRUD, tìm kiếm/lọc/gợi ý, phân trang, DATE/timezone, RBAC và lỗi HTTP. Kiểm thử FK suất chiếu sử dụng bảng mô phỏng; migration và FK suất chiếu thực tế cần kiểm thử sau khi tích hợp module.
+Bộ test kiểm tra seed chạy lại, constraint, rollback, CRUD, tìm kiếm/lọc/gợi ý, phân trang, DATE/timezone, RBAC và lỗi HTTP. Kiểm thử riêng của catalog tạo bảng `showtimes` giả lập tối giản để cô lập module; migration `showtimes` và ràng buộc FK thực tế giữa các bảng được kiểm chứng trực tiếp trong các suite tích hợp toàn hệ thống (như `booking.integration.js`).
 
 Trên mỗi PR vào `main`, CI tự khởi động PostgreSQL 17 riêng, đặt `CATALOG_TEST_DATABASE_URL` và chạy `test:catalog:db`. Khi chạy local, dùng URL database test riêng và lệnh ở trên. Dùng `test:coverage:db` để đo coverage chung của API.

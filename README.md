@@ -67,14 +67,14 @@ docker compose exec api ./node_modules/.bin/knex seed:run --knexfile services/ap
 
 Theo `docker-compose.yml` và `.env.example`:
 
-| Thành phần | Cổng mặc định | Địa chỉ cục bộ |
-| --- | --- | --- |
-| Front-end SPA (`web`) | `5173` (`WEB_PORT`) | `http://localhost:5173` |
-| Core API (`api`) | `4000` (`API_PORT`) | `http://localhost:4000` (`/health`, `/api-docs`) |
-| Payment Service (`payment`) | `4001` (`PAYMENT_PORT`) | `http://localhost:4001` (`/health`) |
-| Notification Service (`notification`) | `4002` (`NOTIFICATION_PORT`) | `http://localhost:4002` (`/health`) |
-| Mailpit Web UI / SMTP (`mailpit`) | `8025` / `1025` | `http://localhost:8025` |
-| PostgreSQL 17 (`postgres`) | `5432` (`POSTGRES_PORT`) | `localhost:5432` |
+| Thành phần                            | Cổng mặc định                | Địa chỉ cục bộ                                   |
+| ------------------------------------- | ---------------------------- | ------------------------------------------------ |
+| Front-end SPA (`web`)                 | `5173` (`WEB_PORT`)          | `http://localhost:5173`                          |
+| Core API (`api`)                      | `4000` (`API_PORT`)          | `http://localhost:4000` (`/health`, `/api-docs`) |
+| Payment Service (`payment`)           | `4001` (`PAYMENT_PORT`)      | `http://localhost:4001` (`/health`)              |
+| Notification Service (`notification`) | `4002` (`NOTIFICATION_PORT`) | `http://localhost:4002` (`/health`)              |
+| Mailpit Web UI / SMTP (`mailpit`)     | `8025` / `1025`              | `http://localhost:8025`                          |
+| PostgreSQL 17 (`postgres`)            | `5432` (`POSTGRES_PORT`)     | `localhost:5432`                                 |
 
 ## Chạy dev không cần Docker cho mã nguồn
 
@@ -83,6 +83,9 @@ Theo [docs/03-HANDOFF-CAI-DAT-VA-CONG-VIEC.md](docs/03-HANDOFF-CAI-DAT-VA-CONG-V
 ```bash
 docker compose up -d postgres mailpit
 npm run migrate --workspace=@cinema/api
+npm run migrate --workspace=@cinema/payment
+npm run migrate --workspace=@cinema/notification
+npm run seed --workspace=@cinema/api
 npm run dev:api
 npm run dev:payment
 npm run dev:notification
@@ -108,11 +111,11 @@ npm run build
 
 Sau khi seed thành công, dùng mật khẩu chung **`CinemaDemo@2026`**:
 
-| Email | Vai trò | Phạm vi rạp |
-| --- | --- | --- |
-| `admin@demo.cinema.local` | admin | Toàn hệ thống |
-| `manager@demo.cinema.local` | manager | Cinema Demo Quan 1 |
-| `staff@demo.cinema.local` | staff | Cinema Demo Quan 1 |
+| Email                         | Vai trò  | Phạm vi rạp            |
+| ----------------------------- | -------- | ---------------------- |
+| `admin@demo.cinema.local`     | admin    | Toàn hệ thống          |
+| `manager@demo.cinema.local`   | manager  | Cinema Demo Quan 1     |
+| `staff@demo.cinema.local`     | staff    | Cinema Demo Quan 1     |
 | `customer1@demo.cinema.local` | customer | Tài khoản khách hàng 1 |
 | `customer2@demo.cinema.local` | customer | Tài khoản khách hàng 2 |
 

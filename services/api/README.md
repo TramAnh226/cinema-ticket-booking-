@@ -1,23 +1,26 @@
 # @cinema/api (Dịch vụ Lõi)
 
 ## Chức năng
+
 Xử lý xác thực/phân quyền (JWT + Refresh token rotation), quản lý cụm rạp/phòng/phim/suất chiếu, giữ ghế & đặt vé, soát vé, thống kê, tài liệu hóa OpenAPI 3.1 và SSR cho trang chia sẻ.
 
 ## Endpoints chính (khung nền + lộ trình)
-* `GET /health` — Kiểm tra trạng thái dịch vụ (thêm `?db=true` để kiểm tra PostgreSQL)
-* `GET /api-docs` & `GET /openapi.json` — Tài liệu Swagger UI / OpenAPI 3.1
-* `GET /share/movies/:slug` — Trang chia sẻ SSR
-* `/api/v1/auth/*`, `/api/v1/movies/*`, `/api/v1/showtimes/*`, `/api/v1/bookings/*`, `/api/v1/admin/*`, `/api/v1/webhooks/payment`
+
+- `GET /health` — Kiểm tra trạng thái dịch vụ (thêm `?db=true` để kiểm tra PostgreSQL)
+- `GET /api-docs` & `GET /openapi.json` — Tài liệu Swagger UI / OpenAPI 3.1
+- `GET /share/movies/:slug` — Trang chia sẻ SSR
+- `/api/v1/auth/*`, `/api/v1/movies/*`, `/api/v1/showtimes/*`, `/api/v1/bookings/*`, `/api/v1/admin/*`, `/api/v1/webhooks/payment`
 
 ### Catalog phim và thể loại
-* `GET /api/v1/genres` & `GET /api/v1/genres/:id` — Danh sách và chi tiết thể loại (công khai)
-* `GET /api/v1/movies`, `GET /api/v1/movies/:id` & `GET /api/v1/movies/by-slug/:slug` — Danh sách và chi tiết phim (công khai)
-* `GET /api/v1/movies/suggest` — Gợi ý tên phim theo từ khóa (công khai, tối đa 10 kết quả)
-* `POST /api/v1/genres` & `POST /api/v1/movies` — Tạo thể loại và phim (Admin)
-* `PATCH /api/v1/genres/:id` & `PATCH /api/v1/movies/:id` — Cập nhật thể loại và phim (Admin)
-* `DELETE /api/v1/genres/:id` & `DELETE /api/v1/movies/:id` — Xóa thể loại và phim (Admin)
-* `PUT /api/v1/movies/:id/poster` — Tải lên hoặc thay poster, trả 200 với `data` là phim đã cập nhật.
-* `DELETE /api/v1/movies/:id/poster` — Gỡ poster, không gửi body, trả 204 kể cả khi phim chưa có ảnh.
+
+- `GET /api/v1/genres` & `GET /api/v1/genres/:id` — Danh sách và chi tiết thể loại (công khai)
+- `GET /api/v1/movies`, `GET /api/v1/movies/:id` & `GET /api/v1/movies/by-slug/:slug` — Danh sách và chi tiết phim (công khai)
+- `GET /api/v1/movies/suggest` — Gợi ý tên phim theo từ khóa (công khai, tối đa 10 kết quả)
+- `POST /api/v1/genres` & `POST /api/v1/movies` — Tạo thể loại và phim (Admin)
+- `PATCH /api/v1/genres/:id` & `PATCH /api/v1/movies/:id` — Cập nhật thể loại và phim (Admin)
+- `DELETE /api/v1/genres/:id` & `DELETE /api/v1/movies/:id` — Xóa thể loại và phim (Admin)
+- `PUT /api/v1/movies/:id/poster` — Tải lên hoặc thay poster, trả 200 với `data` là phim đã cập nhật.
+- `DELETE /api/v1/movies/:id/poster` — Gỡ poster, không gửi body, trả 204 kể cả khi phim chưa có ảnh.
 
 #### Poster phim
 
@@ -37,12 +40,12 @@ Danh sách hỗ trợ `page` (mặc định 1), `pageSize` (mặc định 20, t�
 
 Mỗi Customer hoặc Guest có tối đa một lượt giữ còn hiệu lực. Một lượt giữ kéo dài 10 phút và gồm 1–8 ghế khác nhau của cùng suất đang mở bán. Nếu có ghế không hợp lệ, đã bị giữ, đã đặt hoặc lựa chọn tạo ghế lẻ, hệ thống từ chối cả nhóm.
 
-| Endpoint | Kết quả thành công | Giới hạn mặc định mỗi phút | Biến cấu hình |
-| --- | --- | --- | --- |
-| `POST /api/v1/seat-holds` | `201` kèm `Location` và thông tin lượt giữ | 10 theo IP và 10 theo chủ | `SEAT_HOLD_RATE_LIMIT_MAX` |
-| `GET /api/v1/seat-holds/active` | `200` với lượt hiện tại hoặc `{"data": null}` | 240 theo IP, tách khỏi giới hạn chung | `SEAT_POLLING_RATE_LIMIT_MAX` |
-| `DELETE /api/v1/seat-holds/{id}` | `204` không có body, nhả toàn bộ ghế | 20 theo IP và 20 theo chủ | `SEAT_HOLD_RELEASE_RATE_LIMIT_MAX` |
-| `PUT /api/v1/seat-holds/{id}/owner` | `200`, chuyển lượt Guest sang Customer, giữ nguyên ghế và thời hạn | 10 theo Customer, độc lập với POST | `SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX` |
+| Endpoint                            | Kết quả thành công                                                 | Giới hạn mặc định mỗi phút            | Biến cấu hình                       |
+| ----------------------------------- | ------------------------------------------------------------------ | ------------------------------------- | ----------------------------------- |
+| `POST /api/v1/seat-holds`           | `201` kèm `Location` và thông tin lượt giữ                         | 10 theo IP và 10 theo chủ             | `SEAT_HOLD_RATE_LIMIT_MAX`          |
+| `GET /api/v1/seat-holds/active`     | `200` với lượt hiện tại hoặc `{"data": null}`                      | 240 theo IP, tách khỏi giới hạn chung | `SEAT_POLLING_RATE_LIMIT_MAX`       |
+| `DELETE /api/v1/seat-holds/{id}`    | `204` không có body, nhả toàn bộ ghế                               | 20 theo IP và 20 theo chủ             | `SEAT_HOLD_RELEASE_RATE_LIMIT_MAX`  |
+| `PUT /api/v1/seat-holds/{id}/owner` | `200`, chuyển lượt Guest sang Customer, giữ nguyên ghế và thời hạn | 10 theo Customer, độc lập với POST    | `SEAT_HOLD_TRANSFER_RATE_LIMIT_MAX` |
 
 **Thử trên Swagger UI** tại `/api-docs`, mục **Seat Hold**.
 
@@ -66,17 +69,20 @@ Guest còn dưới 10 phút vẫn có thể nhận lại kết quả cũ và nh�
 **Giới hạn tần suất.** POST, DELETE và PUT còn chịu giới hạn chung theo IP. Khi nhận `429 RATE_LIMITED`, chờ số giây trong `Retry-After`. Xem [hợp đồng V22](../../docs/HOLD-CHECKOUT-API-CONTRACT.md) để đối chiếu luồng Checkout.
 
 ## Bảng dữ liệu (`cinema_core`)
-`users`, `refresh_tokens`, `cinema_staff_assignments`, `cinemas`, `screens`, `seats`, `genres`, `movies`, `movie_genres`, `pricing_rules`, `combos`, `showtimes`, `guest_sessions`, `idempotency_keys`, `seat_holds`, `seat_hold_items`, `bookings`, `booking_seats`, `booking_combos`, `processed_webhook_events`.
+
+`users`, `refresh_tokens`, `cinema_staff_assignments`, `password_reset_tokens`, `cinemas`, `screens`, `seats`, `genres`, `movies`, `movie_genres`, `pricing_rules`, `combos`, `showtimes`, `guest_sessions`, `idempotency_keys`, `seat_holds`, `seat_hold_items`, `bookings`, `booking_seats`, `booking_combos`, `processed_webhook_events`.
 
 ## Cấu trúc thư mục (`src/` theo MVC)
-* `routes/` — Ánh xạ URL $\rightarrow$ middleware $\rightarrow$ controller (`api/v1.routes.js`, `share.routes.js`)
-* `controllers/` — Xử lý request/response (`system.controller.js`, `share.controller.js`, `api/*.controller.js`)
-* `models/` — Truy cập dữ liệu Knex và quy tắc từng thực thể (`system.model.js`, ...)
-* `services/` — Nghiệp vụ phối hợp nhiều model hoặc gọi service ngoài
-* `middlewares/` — Xác thực JWT/RBAC, validate Zod, bảo mật, xử lý lỗi
-* `db/` — Kết nối Knex, migrations và seeds
+
+- `routes/` — Ánh xạ URL → middleware → controller (`api/v1.routes.js`, `share.routes.js`)
+- `controllers/` — Xử lý request/response (`system.controller.js`, `share.controller.js`, `api/*.controller.js`)
+- `models/` — Truy cập dữ liệu Knex và quy tắc từng thực thể (`system.model.js`, ...)
+- `services/` — Nghiệp vụ phối hợp nhiều model hoặc gọi service ngoài
+- `middlewares/` — Xác thực JWT/RBAC, validate Zod, bảo mật, xử lý lỗi
+- `db/` — Kết nối Knex, migrations và seeds
 
 ## Kiểm thử
+
 ```bash
 npm test --workspace=@cinema/api
 npm run test:coverage --workspace=@cinema/api
